@@ -253,6 +253,21 @@ targets:
         MTL_DEBUG_LAYER: "0"
       enableMetalAPIValidation: false
 
+  # Drives the app in a simulator and saves the screens the App Store pictures are made
+  # from. Not part of the Yoru scheme's tests; it has the Screenshots scheme to itself.
+  YoruScreenshots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Screenshots
+    dependencies:
+      - target: Yoru
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.hankunyu.YoruScreenshots
+        TEST_TARGET_NAME: Yoru
+
   # Unit tests for the app's pure logic. They run inside the app on a simulator:
   #   xcodebuild test -project Yoru.xcodeproj -scheme Yoru -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)'
   YoruTests:
@@ -268,3 +283,14 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.hankunyu.YoruTests
         # The app module imports CSMBClient, so its module map must be visible here too.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CSMBClient
+
+schemes:
+  # Saves the screens the App Store pictures are made from; see Screenshots/.
+  Screenshots:
+    build:
+      targets:
+        Yoru: all
+        YoruScreenshots: [test]
+    test:
+      targets:
+        - YoruScreenshots
