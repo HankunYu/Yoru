@@ -55,8 +55,10 @@ final class MetalLayer: CAMetalLayer {
         // The flag is the request up to iOS 25. From iOS 26 a layer states the dynamic
         // range it prefers and how much headroom its drawables use.
         wantsExtendedDynamicRangeContent = isOn
-        preferredDynamicRange = isOn ? .high : .standard
-        contentsHeadroom = isOn && potentialHeadroom > 1 ? potentialHeadroom : 0
+        if #available(iOS 26, *) {
+            preferredDynamicRange = isOn ? .high : .standard
+            contentsHeadroom = isOn && potentialHeadroom > 1 ? potentialHeadroom : 0
+        }
         updateMetadata()
     }
 

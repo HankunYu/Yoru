@@ -18,6 +18,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     private var resumeSaveTask: Task<Void, Never>?
     private var touchInput: TouchInput?
     private var postureMonitor: PostureMonitor?
+    private lazy var displayRegions = DisplayRegions.makeSource(hingeView: playerView)
     private var nowPlaying: NowPlayingSession?
     private var systemVolume: SystemVolume?
     private var controlHosts: [UIView] = []
@@ -109,7 +110,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             holdEnded: { [weak self] in self?.model.endHoldSpeed() }
         )
 
-        let monitor = PostureMonitor(view: playerView)
+        let monitor = PostureMonitor(view: playerView, source: displayRegions)
         monitor.onChange = { [weak self] posture in self?.apply(posture) }
         postureMonitor = monitor
         // Driven by the player view's own layout pass, which runs after the controller's.
@@ -613,9 +614,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     /// housing in a corner. An iPad reports its whole status bar strip as one occlusion;
     /// nothing fits beside that, and treating it like a camera would squeeze a row to nothing.
     private var sideOcclusions: [CGRect] {
-        view.reservedRegions(kind: .occlusion)
-            .filter(\.isActive)
-            .map(\.frame)
+        displayRegions.occlusions(in: view)
             .filter { $0.width < view.bounds.width / 2 }
     }
 
@@ -852,18 +851,11 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         }
         if let monitor = postureMonitor {
             lines.append("posture: \(monitor.posture)")
-            if let hinge = monitor.hinge {
-                lines.append(String(format: "hinge: status=%d %.1f°", hinge.status.rawValue, hinge.angle * 180 / .pi))
-            }
-            for region in monitor.divisionRegions {
-                lines.append("division: \(region.frame.integral) active=\(region.isActive)")
-            }
         }
         let insets = view.safeAreaInsets
         lines.append(String(format: "safe area: t=%.0f l=%.0f b=%.0f r=%.0f", insets.top, insets.left, insets.bottom, insets.right))
-        for region in view.reservedRegions(kind: .occlusion, options: .includeInactive) {
-            lines.append("occlusion: \(region.frame.integral) active=\(region.isActive)")
-        }
+        // The player view fills this one, so both read regions in the same coordinates.
+        lines.append(contentsOf: displayRegions.diagnostics(in: view))
         return lines
     }
 }

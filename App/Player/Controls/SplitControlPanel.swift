@@ -90,7 +90,7 @@ struct SplitControlPanel: View {
             .font(.system(size: 38, weight: .medium))
             .contentTransition(.symbolEffect(.replace))
             .frame(width: 88, height: 88)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .surface(in: .circle, isInteractive: true)
 
             Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }
                 .font(.system(size: 32, weight: .medium))
@@ -146,7 +146,7 @@ struct SplitControlPanel: View {
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity)
         .frame(height: 58)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
+        .surface(in: .rect(cornerRadius: 18), isInteractive: true)
         .contentShape(Rectangle())
     }
 }

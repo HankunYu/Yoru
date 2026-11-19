@@ -152,7 +152,7 @@ struct PlayerBottomBar: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 44)
-        .glassEffect(.regular, in: .capsule)
+        .surface(in: .capsule)
     }
 
     private func timeLabel(_ seconds: Double) -> some View {
@@ -194,7 +194,7 @@ private struct QuickPanel: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 6)
         .frame(height: 44)
-        .glassEffect(.regular, in: .capsule)
+        .surface(in: .capsule)
         .simultaneousGesture(TapGesture().onEnded { model.keepControlsVisible() })
     }
 
@@ -284,7 +284,7 @@ struct GlassCircleButtonStyle: ButtonStyle {
             .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 40, height: 40)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .surface(in: .circle, isInteractive: true)
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

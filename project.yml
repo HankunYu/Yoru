@@ -2,7 +2,7 @@ name: Yoru
 options:
   bundleIdPrefix: com.hankunyu
   deploymentTarget:
-    iOS: "27.1"
+    iOS: "18.0"
   createIntermediateGroups: true
   developmentLanguage: en
 

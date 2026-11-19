@@ -11,48 +11,38 @@ enum Posture: Equatable {
     case closed
 }
 
-/// Derives `Posture` from the hinge state and the view's fold (division) reserved region.
+/// Derives `Posture` from what a `DisplayRegionSource` reports for the observed view.
 ///
-/// The fold position comes from `UIView.reservedRegions(kind: .division)`; it is never
-/// assumed to be the middle of the screen. Call `invalidate()` from the observed view's
-/// layout pass so region changes are picked up.
+/// Call `invalidate()` from the observed view's layout pass so region changes are picked up.
 @MainActor
 final class PostureMonitor {
     private(set) var posture: Posture = .flat
-    private(set) var hinge: UIHinge?
-    private(set) var divisionRegions: [UIView.ReservedRegion] = []
 
     var onChange: ((Posture) -> Void)?
-    /// Called on every re-evaluation, for diagnostics.
-    var onUpdate: (() -> Void)?
 
     private weak var view: UIView?
+    private let source: any DisplayRegionSource
 
-    init(view: UIView) {
+    init(view: UIView, source: any DisplayRegionSource) {
         self.view = view
-        let interaction = UIHingeInteraction { [weak self] _, update in
-            self?.hinge = update.hinge
-            self?.invalidate()
-        }
-        view.addInteraction(interaction)
+        self.source = source
+        source.onHingeChange = { [weak self] in self?.invalidate() }
     }
 
     func invalidate() {
         guard let view else { return }
-        divisionRegions = view.reservedRegions(kind: .division, options: .includeInactive)
-        let newPosture = Self.posture(hinge: hinge, regions: divisionRegions)
-        onUpdate?()
+        let newPosture = Self.posture(isClosed: source.isClosed, fold: source.fold(in: view))
         guard newPosture != posture else { return }
         posture = newPosture
         Log.player.info("Posture changed: \(String(describing: newPosture), privacy: .public)")
         onChange?(newPosture)
     }
 
-    private static func posture(hinge: UIHinge?, regions: [UIView.ReservedRegion]) -> Posture {
-        if hinge?.status == .closed {
+    nonisolated static func posture(isClosed: Bool, fold: CGRect?) -> Posture {
+        if isClosed {
             return .closed
         }
-        if let fold = regions.first(where: { $0.isActive })?.frame {
+        if let fold {
             return .halfFolded(fold: fold)
         }
         return .flat

@@ -12,7 +12,8 @@
 - 片源:本地文件、SMB、WebDAV。
 - 需要:HDR、后台播放。
 - 不需要:弹幕、PiP、AirPlay、媒体库刮削。
-- 最低 iOS 27.1(目标机 iPhone Duo;折叠屏 API 无需可用性分支)。
+- 最低 iOS 18(目标机 iPhone Duo)。新系统才有的东西各收在一个入口里分版本:折叠屏与遮挡区域在 `DisplayRegionSource`,
+  玻璃效果在 `surface(in:)`,见文末「Older systems」。
 
 ## 技术栈
 
@@ -95,7 +96,7 @@ Yoru/
   在 hinge 回调与每次 layout pass 重新查询区域,不缓存。
 - **遮挡区域**:全屏视频画面不避让,但控制层与 OSD 按钮避开 occlusion 区域。
 - **布局按 size class 与容器尺寸自适应**,不按机型写死;内屏近方形下竖屏也是可用的观看姿态,捏合缩放 / `panscan` 对裁边有用。
-- 状态抽成 `PostureMonitor`(Player 模块内):输入 hinge 状态 + division 区域,输出 `flat / tabletop(foldRect) / closed`,
+- 状态抽成 `PostureMonitor`(Player 模块内):输入来自 `DisplayRegionSource`(hinge 状态 + division 区域),输出 `flat / tabletop(foldRect) / closed`,
   播放视图只消费 posture,不直接碰 `UIHinge` 与 reserved region。
 
 ## Spike(M0)验证清单
@@ -408,7 +409,8 @@ speed, A-B loop).
 - **The layer asks for HDR itself.** MoltenVK only gives `MetalLayer` the color space of
   the surface mpv chose; mpv's code that turns EDR on exists for macOS alone. `MetalLayer`
   watches its `colorspace` and, for an HDR one, sets `wantsExtendedDynamicRangeContent`,
-  `preferredDynamicRange = .high` and `contentsHeadroom` (the request since iOS 26).
+  `preferredDynamicRange = .high` and `contentsHeadroom` (the request since iOS 26; before
+  that the flag alone, which has not been checked on a device running iOS 18).
   Without it the picture is clipped at SDR white unless another app has the display in HDR.
 - **The system fits the highlights.** The layer carries `CAEDRMetadata` (HDR10 with a peak
   of 1000 nits and white at 100, or HLG), so the system maps to what the display can show
@@ -490,3 +492,22 @@ speed, A-B loop).
 - **In the player** (Adjustments > Picture): groups as exclusive switches, single shaders in the order they were switched on, a color table picker. The selection is kept in `yoru.conf` (`shaders`, `shader-group`, `color-table`). A group that is on is read again at each attach, so editing it changes what plays.
 - **In Settings > Shaders**: groups (reorder, rename, duplicate), built-in and imported shaders, import. A shader's page lists its `#define NAME number // comment` lines as editable values (`ShaderSource`), edits the source, and runs `ShaderCheck`: a second of bundled video through an off-screen gpu-next with only that shader on, showing what the renderer objected to, since mpv otherwise drops a broken shader silently.
 - **Tests** check every built-in shader compiles (`ShaderCheckTests`).
+
+## Older systems
+
+The app runs from iOS 18. What only newer systems have is behind one entry point each, so
+no view or controller checks a version itself:
+
+- **Display regions** (`DisplayRegionSource`): from iOS 27.1 the hinge and the view's
+  reserved regions. Before that there is no folding device, so there is no fold, and the
+  safe area's side insets stand in for the occlusions: a strip down the whole side, and
+  with a phone on its side only at the end that is its top when upright, where the camera
+  is. This matches what iOS 27.1 reports for a Dynamic Island turned sideways.
+- **Surfaces** (`surface(in:)`, `surfaceButtonStyle()`): Liquid Glass from iOS 26, a dark
+  thin material with a hairline edge before. The side panel's outline is concentric with
+  the display from iOS 26 and a fixed 22 pt rounded rectangle before.
+- **HDR**: see "HDR output on iOS".
+- Checked in the iOS 18.6 simulator only, on an iPhone and an iPad: browser, selection,
+  settings, a WebDAV server and a download from it, a disc folder, playback, controls and
+  the side panels. Not yet on a device running iOS 18 to 26, and HDR output cannot be
+  checked in a simulator: it reports no EDR headroom, so the layer stays in SDR.

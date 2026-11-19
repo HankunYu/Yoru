@@ -20,7 +20,7 @@ installed by building it yourself; it is not on the App Store.
 
 ## Building
 
-Requirements: Xcode with the iOS 27.1 SDK, [XcodeGen](https://github.com/yonaskolb/XcodeGen),
+Requirements: Xcode with the iOS 27.1 SDK (the app itself runs on iOS 18 and later), [XcodeGen](https://github.com/yonaskolb/XcodeGen),
 and a device (the project is not set up for the simulator).
 
 ```sh

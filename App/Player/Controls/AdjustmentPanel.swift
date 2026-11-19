@@ -23,14 +23,26 @@ struct SidePanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
-        // The scrolling content is cut off along the panel's outline, not its bounding box.
-        .clipShape(Self.outline)
-        .glassEffect(.regular, in: Self.outline)
+        .modifier(SidePanelOutline())
+    }
+}
+
+/// Gives the panel its surface and cuts the scrolling content off along the same outline,
+/// not its bounding box.
+private struct SidePanelOutline: ViewModifier {
+    private static let minimumRadius: CGFloat = 22
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            // Concentric with the display's own corners, whatever the panel's distance from them.
+            outlined(content, by: ConcentricRectangle(corners: .concentric(minimum: .fixed(Self.minimumRadius)), isUniform: true))
+        } else {
+            outlined(content, by: RoundedRectangle(cornerRadius: Self.minimumRadius, style: .continuous))
+        }
     }
 
-    /// Concentric with the display's own corners, whatever the panel's distance from them.
-    private static var outline: ConcentricRectangle {
-        ConcentricRectangle(corners: .concentric(minimum: 22), isUniform: true)
+    private func outlined(_ content: Content, by shape: some Shape) -> some View {
+        content.clipShape(shape).surface(in: shape)
     }
 }
 

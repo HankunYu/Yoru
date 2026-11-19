@@ -131,7 +131,7 @@ struct BrowserView: View {
                 .font(.footnote)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .glassEffect(.regular, in: .capsule)
+                .surface(in: .capsule)
                 .padding(.bottom, 8)
             }
         }
@@ -157,7 +157,7 @@ struct BrowserView: View {
                     Text(failure)
                 } actions: {
                     Button("Retry") { reload() }
-                        .buttonStyle(.glass)
+                        .surfaceButtonStyle()
                 }
             } else if isLoading || (isReadingDisc && query.isEmpty && !showsDiscFiles) {
                 ProgressView()
@@ -168,7 +168,7 @@ struct BrowserView: View {
                     Text("Copy videos into YORU with the Files app, or import them here.")
                 } actions: {
                     Button("Import") { isImporting = true }
-                        .buttonStyle(.glass)
+                        .surfaceButtonStyle()
                 }
             } else if !query.isEmpty {
                 if shownItems.isEmpty, !isSearchingDeep {
@@ -184,7 +184,10 @@ struct BrowserView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
             }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            // Keeps the two glass groups apart; older toolbars have no groups to separate.
+            if #available(iOS 26, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
             if selection != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { selection = nil }
@@ -496,7 +499,7 @@ struct BrowserView: View {
         .disabled(picked.isEmpty)
         .padding(.horizontal, 20)
         .frame(height: 52)
-        .glassEffect(.regular, in: .capsule)
+        .surface(in: .capsule)
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
     }

@@ -60,7 +60,7 @@ private struct DiscTitleRow: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .surface(in: .rect(cornerRadius: 16))
         .task {
             guard let cover else { return }
             let item = BrowserItem(url: cover, kind: .file, name: cover.lastPathComponent, size: nil, modified: nil)

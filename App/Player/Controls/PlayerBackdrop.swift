@@ -41,7 +41,7 @@ struct PlayerBackdrop: View {
                         .font(.footnote)
                         .foregroundStyle(.white)
                         .padding(12)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+                        .surface(in: .rect(cornerRadius: 14))
                 }
                 if model.showsDiagnostics {
                     diagnostics
@@ -106,6 +106,6 @@ private struct OSDPill: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .glassEffect(.regular, in: .capsule)
+        .surface(in: .capsule)
     }
 }
