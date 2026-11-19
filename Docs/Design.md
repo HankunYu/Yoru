@@ -511,3 +511,13 @@ no view or controller checks a version itself:
   settings, a WebDAV server and a download from it, a disc folder, playback, controls and
   the side panels. Not yet on a device running iOS 18 to 26, and HDR output cannot be
   checked in a simulator: it reports no EDR headroom, so the layer stays in SDR.
+
+## Files handed over by other apps
+
+- A file opened in place (from the Files app) plays where it is. A copy handed over (share
+  sheet, AirDrop, "Copy to YORU") is put by the system into `Documents/Inbox`, a folder the
+  app can take files out of but cannot remove.
+- `Inbox` moves such a file into the library's root before it plays, and at launch moves
+  out whatever is waiting there. A name already taken keeps both files (`Film 2.mkv`).
+  The folder itself is left out of every listing.
+

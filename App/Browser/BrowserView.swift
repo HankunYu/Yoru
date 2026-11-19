@@ -567,6 +567,7 @@ struct BrowserView: View {
             try source.delete(item)
         } catch {
             Log.app.error("Deleting \(item.name, privacy: .public) failed: \(error, privacy: .public)")
+            operationFailure = error.localizedDescription
             return
         }
         items.removeAll { $0 == item }

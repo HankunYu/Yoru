@@ -99,7 +99,8 @@ struct LocalSource: MediaSource {
     }
 
     /// The visible entries of `directory`, minus the mpv config directory, which is managed
-    /// through Settings and the Files app rather than played from.
+    /// through Settings and the Files app rather than played from, and the system's inbox,
+    /// which is emptied into the library and cannot be removed.
     static func items(in directory: URL) -> [BrowserItem] {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let urls = (try? FileManager.default.contentsOfDirectory(
@@ -108,7 +109,7 @@ struct LocalSource: MediaSource {
             options: [.skipsHiddenFiles]
         )) ?? []
         return urls
-            .filter { $0.standardizedFileURL != ConfigDirectory.url.standardizedFileURL }
+            .filter { $0.standardizedFileURL != ConfigDirectory.url.standardizedFileURL && !Inbox.shared.isInbox($0) }
             .map { url in
                 let values = try? url.resourceValues(forKeys: keys)
                 return BrowserItem(

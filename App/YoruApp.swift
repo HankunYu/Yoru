@@ -12,6 +12,8 @@ struct YoruApp: App {
         // with EPIPE instead, which is handled like any other error.
         signal(SIGPIPE, SIG_IGN)
         ConfigDirectory.prepare()
+        // Files handed over while the app was not running, or left by an earlier version.
+        Inbox.shared.sweep()
         // The container directory is named by its ID; skip anything that does not look like one.
         let containerID = URL.homeDirectory.lastPathComponent
         if UUID(uuidString: containerID) != nil {
@@ -65,11 +67,12 @@ struct RootView: View {
         } message: {
             Text(transfers.errorMessage ?? "")
         }
-        // Files opened from other apps (Files, share sheet) arrive here and play in place.
+        // Files opened from other apps arrive here. One opened in place (Files) plays where
+        // it is; a copy handed over (share sheet, AirDrop) is moved into the library first.
         .onOpenURL { url in
             guard url.isFileURL else { return }
             playing?.endAccess()
-            playing = PlaybackTarget(openedInPlace: url)
+            playing = PlaybackTarget(openedInPlace: Inbox.shared.claim(url))
         }
         .fullScreenCover(item: $playing, onDismiss: nil) { target in
             PlayerScreen(target: target) {
