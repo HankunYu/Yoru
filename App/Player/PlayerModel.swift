@@ -219,6 +219,9 @@ final class PlayerModel {
     /// Raw string values of observed diagnostic properties.
     private(set) var diagnostics: [String: String] = [:]
     private(set) var errorMessage: String?
+    /// The first error mpv logged for the file being opened: the reason given when it
+    /// fails. The first, as what follows tends to be its consequence ("Failed to open").
+    @ObservationIgnored private var firstMPVError: String?
 
     /// Called for `script-message yoru brightness <delta>`; returns the new 0...1 level.
     var adjustBrightness: ((Double) -> Double)?
@@ -445,6 +448,7 @@ final class PlayerModel {
         isLoading = true
         // What was said about the previous file does not apply to this one.
         errorMessage = nil
+        firstMPVError = nil
         updateSpeedSampling()
     }
 
@@ -513,14 +517,23 @@ final class PlayerModel {
             // mpv has made its own selection by now; the track list reporting it is still
             // on its way, so the choice is made when that arrives.
             awaitsInitialSubtitleChoice = initialSubtitleChoice != nil
-        case .endFile:
+        case .endFile(let reason):
             // Covers a file that failed to open; a new one sets it again.
             isLoading = false
+            if reason == .error, errorMessage == nil {
+                let message = String(localized: "This file or address couldn't be opened (´；ω；`)")
+                report(error: firstMPVError.map { message + "\n" + $0 } ?? message)
+            }
             // Seeks belong to the file that ended.
             seekInFlight = false
             pendingSeek = nil
             updateSpeedSampling()
-        case .videoReconfig, .log, .shutdown:
+        case .log(_, let level, let text):
+            // Kept to say why a file fails to open; shown, never acted on.
+            if firstMPVError == nil, level == "error" || level == "fatal" {
+                firstMPVError = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        case .videoReconfig, .shutdown:
             break
         }
     }

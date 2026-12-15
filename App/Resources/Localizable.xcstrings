@@ -7684,6 +7684,34 @@
         }
       },
       "extractionState": "manual"
+    },
+    "This file or address couldn't be opened (´；ω；`)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开这个文件或地址 (´；ω；`)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟這個檔案或位址 (´；ω；`)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルまたはアドレスを開けませんでした (´；ω；`)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일 또는 주소를 열 수 없습니다 (´；ω；`)"
+          }
+        }
+      }
     }
   }
 }

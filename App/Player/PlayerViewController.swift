@@ -183,6 +183,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             ("gpu-context", "moltenvk"),
             ("hwdec", "videotoolbox"),
             ("keep-open", "yes"),
+            // Its hook runs youtube-dl, and iOS lets an app start no other process: all it
+            // adds is errors and a delay to an address that fails to open.
+            ("ytdl", "no"),
             // Without this mpv's audio output asks to mix with other apps, and an app
             // that mixes never becomes the system's "now playing" app: nothing shows on
             // the lock screen or in Control Center, and remote controls do nothing.
@@ -408,6 +411,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             // os.Logger doesn't reach `devicectl --console`; mirror mpv logs to stdout while debugging.
             print("[mpv/\(prefix)] \(level): \(text)", terminator: "")
             #endif
+            model.handle(event)
         case .endFile(.endOfFile):
             // Only reached when mpv.conf sets `keep-open=no`; otherwise mpv pauses on the
             // last frame and the model reports the end. There is no frame to stay on here.
