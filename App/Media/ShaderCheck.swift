@@ -23,10 +23,13 @@ enum ShaderCheck {
     /// With an error the renderer also prints the whole program it built around the
     /// shader, hundreds of numbered lines; the complaint itself is what is wanted.
     static func isWorthShowing(_ text: String) -> Bool {
-        // Nor the renderer's own call stack and the internal call that failed.
+        // Nor the renderer's own call stack and the internal call that failed, nor its
+        // notes on time taken ("Spent 2569.448 ms creating vulkan device (slow!)"),
+        // which say how busy the GPU was, not what is wrong with the shader.
         !text.isEmpty && text.wholeMatch(of: /\[\s*\d+\].*/) == nil
             && !text.hasSuffix("shader source:") && text != "shaderc output:"
             && text != "Backtrace:" && text.wholeMatch(of: /#\d+\s.*/) == nil && !text.contains("VK_ERROR_")
+            && text.wholeMatch(of: /Spent .* \(slow!\)/) == nil
     }
 
     /// Blocks for up to a few seconds; call off the main thread.
