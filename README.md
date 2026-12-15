@@ -1,9 +1,30 @@
-# YORU
+<p align="center">
+  <img src="Docs/images/icon.png" alt="YORU app icon" width="128" height="128">
+</p>
 
-A video player for iPhone built on [mpv](https://mpv.io), in the spirit of IINA: open a file
-and play it, with mpv's formats, options and scripting underneath and a native interface on
-top. It is a personal project, built for and tested on one device (an iPhone Duo), and is
-installed by building it yourself; it is not on the App Store.
+<h1 align="center">YORU</h1>
+
+<p align="center">
+  A video player for iPhone and iPad, built on <a href="https://mpv.io">mpv</a>.<br>
+  Free, and open source under the GPLv3.
+</p>
+
+<p align="center">
+  <a href="https://apps.apple.com/app/id6834421053"><img src="Docs/images/app-store-badge-en.svg" alt="Download on the App Store" height="48"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/iOS-18%2B-black?logo=apple" alt="iOS 18+">
+  <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License: GPLv3">
+  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/README-中文-lightgrey" alt="中文说明"></a>
+</p>
+
+---
+
+YORU is an mpv player for iOS, in the spirit of IINA: open a file and play it, with mpv's
+formats, options and scripting underneath and a native interface on top. It is on the
+[App Store](https://apps.apple.com/app/id6834421053) for free, and can also be built from
+this repository.
 
 ## What it does
 
@@ -11,17 +32,21 @@ installed by building it yourself; it is not on the App Store.
   decoding, HDR output, ASS subtitles.
 - Local files (imported, or opened in place from the Files app), SMB and WebDAV servers,
   and http / https / ftp / rtsp / rtmp addresses.
-- Touch gestures that are ordinary mpv key bindings (`GESTURE_*` in `input.conf`), a panel
-  for subtitle, audio, picture and playback adjustments, and a split layout when the
-  device is half-folded.
+- Touch gestures that are ordinary mpv key bindings (`GESTURE_*` in `input.conf`), and a
+  panel for subtitle, audio, picture and playback adjustments.
+- GLSL picture shaders in mpv's hook format: CRT, VHS and handheld-console looks come with
+  the app, and others (Anime4K, FSRCNNX and the like) can be added, along with `.cube`
+  colour tables.
+- iPhone and iPad, and a split layout when a foldable device is half-folded.
 - `mpv.conf`, `input.conf`, fonts and Lua scripts live in `mpv/` inside the app's folder in
   the Files app, in the same layout as `~/.config/mpv`. Settings edits those same files.
 - Resume per file, playing on through a folder, thumbnails, background audio.
 
 ## Building
 
-Requirements: Xcode with the iOS 27.1 SDK (the app itself runs on iOS 18 and later), [XcodeGen](https://github.com/yonaskolb/XcodeGen),
-and a device (the project is not set up for the simulator).
+Requirements: Xcode with the iOS 27.1 SDK (the app itself runs on iOS 18 and later),
+[XcodeGen](https://github.com/yonaskolb/XcodeGen), and a device (the project is not set up
+for the simulator).
 
 ```sh
 xcodegen generate
@@ -50,6 +75,7 @@ host-driven resizing, and the `GESTURE_*` key names). The GPL build is used.
   `Config` the readers and writers of the config files, `Settings` the settings screens.
 - `Docs/Design.md` — design notes: decisions, what was verified on the device, and why
   things are the way they are.
+- `Screenshots/` — the UI test that captures the App Store screenshots.
 - `Vendor/CSMBClient` — a module map exposing `libsmbclient.h`.
 - `Design/` — app icon drafts.
 
@@ -59,6 +85,8 @@ YORU is free software, licensed under the GNU General Public License, version 3 
 your option) any later version; see [LICENSE](LICENSE). The libraries it links (mpv and
 FFmpeg in their GPL builds, and libsmbclient, which is GPLv3 or later) make any built copy
 of the app a GPLv3 work as well.
+
+See [PRIVACY.md](PRIVACY.md) for the privacy policy.
 
 ## Third-party
 
