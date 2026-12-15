@@ -278,7 +278,8 @@ final class PlayerModel {
     private var isScrubbing = false
     private var seekInFlight = false
     private var pendingSeek: (target: Double, exact: Bool)?
-    private var seekFlushTask: Task<Void, Never>?
+    /// Whether the file can seek outside what is cached; seeks are paced only if so.
+    private var isSeekable = true
     // Whether the current scrub paused playback and must resume it when it ends.
     private var resumesAfterScrub = false
     // Position when a swipe scrub began; the swipe seeks relative to it.
@@ -309,6 +310,7 @@ final class PlayerModel {
         player.observe("demuxer-cache-time", format: .double)
         player.observe("idle-active", format: .flag)
         player.observe("eof-reached", format: .flag)
+        player.observe("seekable", format: .flag)
         player.observe("time-pos", format: .double)
         player.observe("duration", format: .double)
         player.observe("speed", format: .double)
@@ -488,7 +490,6 @@ final class PlayerModel {
         speedSamplingTask?.cancel()
         hideControlsTask?.cancel()
         hideOSDTask?.cancel()
-        seekFlushTask?.cancel()
         player = nil
     }
 
@@ -515,6 +516,9 @@ final class PlayerModel {
         case .endFile:
             // Covers a file that failed to open; a new one sets it again.
             isLoading = false
+            // Seeks belong to the file that ended.
+            seekInFlight = false
+            pendingSeek = nil
             updateSpeedSampling()
         case .videoReconfig, .log, .shutdown:
             break
@@ -707,7 +711,7 @@ final class PlayerModel {
     func endScrub() {
         guard isScrubbing else { return }
         isScrubbing = false
-        requestSeek(to: position, exact: true)
+        finishSeeking(at: position)
         if resumesAfterScrub {
             resumesAfterScrub = false
             player?.setProperty("pause", "no")
@@ -916,32 +920,40 @@ final class PlayerModel {
 
     /// Sends a scrub seek, but never while the previous one is still being decoded.
     ///
-    /// mpv aborts an in-progress seek when a new one arrives. A finger moving faster than
-    /// seeks complete would therefore keep cancelling them and the picture would freeze
-    /// until it stops. Waiting for `playback-restart` and then sending only the newest
-    /// target shows every frame the decoder can actually deliver.
+    /// mpv paces seeks itself, but for 0.3 s only; after that a new seek aborts the one in
+    /// progress. A finger moving faster than seeks complete (4K HEVC, a slow server) would
+    /// therefore keep cancelling them and the picture would freeze until it stops. Waiting
+    /// for the seek to finish and then sending only the newest target shows every frame
+    /// the decoder can actually deliver.
+    ///
+    /// A seek finishes when playback restarts, or when the file ends on the way. mpv
+    /// reports nothing at all for a seek that fails (no restart, no error), so a stream
+    /// that cannot seek is not paced, and the end of a scrub sends its position whatever
+    /// is in flight (`finishSeeking(at:)`).
     private func requestSeek(to target: Double, exact: Bool) {
         if seekInFlight {
             pendingSeek = (target, exact)
-            // Safety net in case mpv never reports the restart (e.g. seeking at end of file).
-            seekFlushTask?.cancel()
-            seekFlushTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(400))
-                guard !Task.isCancelled else { return }
-                self?.seekDidComplete()
-            }
         } else {
-            seekInFlight = true
-            player?.command("seek", String(target), exact ? "absolute+exact" : "absolute+keyframes")
+            sendSeek(to: target, exact: exact)
         }
     }
 
+    /// Sends the last seek of a scrub now, replacing any that waits.
+    private func finishSeeking(at target: Double) {
+        pendingSeek = nil
+        sendSeek(to: target, exact: true)
+    }
+
+    private func sendSeek(to target: Double, exact: Bool) {
+        seekInFlight = isSeekable
+        player?.command("seek", String(target), exact ? "absolute+exact" : "absolute+keyframes")
+    }
+
     private func seekDidComplete() {
-        seekFlushTask?.cancel()
         seekInFlight = false
         if let (target, exact) = pendingSeek {
             pendingSeek = nil
-            requestSeek(to: target, exact: exact)
+            sendSeek(to: target, exact: exact)
         }
     }
 
@@ -963,11 +975,15 @@ final class PlayerModel {
             cacheSpeed = value.intValue ?? 0
         case "demuxer-cache-time":
             bufferedEnd = value.doubleValue ?? 0
+        case "seekable":
+            isSeekable = value.flagValue ?? true
         case "eof-reached":
             let reached = value.flagValue ?? false
             guard reached != hasReachedEnd else { return }
             hasReachedEnd = reached
             if reached {
+                // A seek that runs into the end of the file never restarts playback.
+                seekDidComplete()
                 onReachedEnd?()
             }
         case "idle-active":
