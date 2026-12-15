@@ -160,12 +160,12 @@ both choices are app UI state in UserDefaults. One `UICollectionView` serves bot
 - **Thumbnails** come from libmpv itself, since AVFoundation cannot read mkv: `ThumbnailRenderer`
   runs a short-lived offscreen instance (`vo=libmpv`, software render API, software decoding,
   `start=10%`) and reads duration, resolution and transfer function in the same pass.
-- **HDR**: the software renderer leaves pixels in the video's transfer function.
-  `HDRToneMap` converts them with white where the player puts it: PQ at 100 nits, HLG at
-  its diffuse white (75 %, 203 nits through the OOTF for a 1000-nit display), highlights
-  rolled off. Core Graphics' own conversion puts PQ white at 203 nits and looked gray, and
-  clipped bright HLG. Read as plain BT.2020 instead, HLG came out darker and magenta next
-  to the same video in PQ.
+- **HDR**: the software renderer leaves pixels in the video's transfer function. They are
+  tagged as BT.2100 PQ or HLG and drawn into sRGB with Core Graphics' ITU-R tone mapping
+  (`.ituRecommended`, iOS 18), which matches the system's own SDR pictures of the same
+  video (AVFoundation) to within a few levels. Drawn plainly, PQ clips; a hand-written
+  mapping with HLG's diffuse white at SDR white came out over a stop brighter than the
+  system's.
 - **Placeholders**: files without a thumbnail (everything remote) show a symbol and color
   for their `MediaKind`, judged by extension, over the extension itself. Subtitles and
   unknown types are dimmed and do not open.

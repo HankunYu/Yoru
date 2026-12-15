@@ -10,7 +10,7 @@ import Libmpv
 /// from one file to the next. Calls block; run them off the main thread.
 enum ThumbnailRenderer {
     /// Bumped whenever rendering changes in a way that makes cached thumbnails stale.
-    static let version = 4
+    static let version = 5
     static let width = 640
     static let height = 360
 
@@ -276,20 +276,8 @@ enum ThumbnailRenderer {
         guard status >= 0 else { return nil }
 
         // The software renderer only converts YUV to RGB: the pixels keep the video's
-        // transfer function and primaries. HDR is converted to sRGB here; anything else is
-        // tagged with its color space and left to Core Graphics.
-        var transfer = transfer
-        var primaries = primaries
-        let hdrTransfer: HDRToneMap.Transfer? = switch transfer {
-        case "pq": .pq
-        case "hlg": .hlg
-        default: nil
-        }
-        if let hdrTransfer {
-            HDRToneMap.convertToSRGB(buffer, pixelCount: width * height, transfer: hdrTransfer, isBT2020: primaries == "bt.2020")
-            transfer = "srgb"
-            primaries = nil
-        }
+        // transfer function and primaries. They are tagged with its color space and
+        // converted to sRGB by Core Graphics.
         let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
         guard let source = CGColorSpace(name: colorSpaceName(transfer: transfer, primaries: primaries)),
               let provider = CGDataProvider(data: Data(bytes: buffer, count: byteCount) as CFData),
@@ -303,12 +291,22 @@ enum ThumbnailRenderer {
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: bitmapInfo
               )
         else { return nil }
-        target.draw(tagged, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        if transfer == "pq" || transfer == "hlg" {
+            // HDR is tone mapped as ITU-R recommends for HDR to SDR, which is how the
+            // system's own SDR pictures of such video look (AVFoundation, Photos).
+            // Drawing it plainly clips PQ and leaves HLG too bright.
+            target.draw(tagged, in: rect, by: .ituRecommended, options: nil)
+        } else {
+            target.draw(tagged, in: rect)
+        }
         return target.makeImage()
     }
 
     private static func colorSpaceName(transfer: String?, primaries: String?) -> CFString {
         switch transfer {
+        case "pq": CGColorSpace.itur_2100_PQ
+        case "hlg": CGColorSpace.itur_2100_HLG
         case "srgb": CGColorSpace.sRGB
         default: primaries == "bt.2020" ? CGColorSpace.itur_2020 : CGColorSpace.itur_709
         }
