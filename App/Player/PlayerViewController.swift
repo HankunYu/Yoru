@@ -502,8 +502,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
     @objc private func appDidEnterBackground() {
         guard let player else { return }
-        // Keep audio playing in the background but stop rendering; rendering into a
-        // backgrounded layer leaves it black when returning.
+        // Keep audio playing in the background but stop decoding and rendering video:
+        // iOS does not let an app in the background submit GPU work, and the frames would
+        // be thrown away anyway.
         savedVideoTrack = currentVideoTrack ?? "auto"
         player.setProperty("vid", "no")
         saveResumePosition()

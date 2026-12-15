@@ -285,8 +285,10 @@ final class PlayerModel {
     private var swipeOrigin: Double = 0
     // Speed to return to when a `hold-speed` ends; nil when no hold is active.
     private var speedBeforeHold: Double?
-    // Pending speed changes issued by a hold, whose property events must not raise an OSD.
-    private var silentSpeedChanges = 0
+    // Speeds set by a hold and not yet reported back, oldest first; their property events
+    // must not raise an OSD. Kept as values, not a count: mpv reports only the latest of
+    // changes that come quickly one after another.
+    private var silentSpeeds: [Double] = []
     private var hideControlsTask: Task<Void, Never>?
     private var hideOSDTask: Task<Void, Never>?
     // Properties whose changes surface as an OSD message; the first event for each is the
@@ -875,7 +877,7 @@ final class PlayerModel {
     private func setSpeedSilently(_ newSpeed: Double) {
         // mpv reports no change event when the value stays the same.
         guard abs(newSpeed - speed) > 0.0001 else { return }
-        silentSpeedChanges += 1
+        silentSpeeds.append(newSpeed)
         player?.setProperty("speed", String(newSpeed))
     }
 
@@ -981,9 +983,10 @@ final class PlayerModel {
         case "speed":
             speed = value.doubleValue ?? 1
             nowPlayingReferencePosition = position
-            // Changes made by a hold are announced by the hold itself.
-            if silentSpeedChanges > 0 {
-                silentSpeedChanges -= 1
+            // Changes made by a hold are announced by the hold itself. A reported speed
+            // also settles the ones set before it, which mpv may have skipped.
+            if let index = silentSpeeds.firstIndex(where: { abs($0 - speed) < 0.0001 }) {
+                silentSpeeds.removeFirst(index + 1)
                 return
             }
             announce(name) {
