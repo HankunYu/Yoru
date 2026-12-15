@@ -10,7 +10,7 @@ import Libmpv
 /// from one file to the next. Calls block; run them off the main thread.
 enum ThumbnailRenderer {
     /// Bumped whenever rendering changes in a way that makes cached thumbnails stale.
-    static let version = 3
+    static let version = 4
     static let width = 640
     static let height = 360
 
@@ -31,6 +31,7 @@ enum ThumbnailRenderer {
         ("video-rotate", "no"),
         // Nor does it apply Dolby Vision, so the frame is the base layer; without this
         // mpv would still describe it as the processed picture (PQ for an HLG base).
+        // Profile 5 has no usable base layer and is drawn by `dolbyVisionFilter` instead.
         ("vf", "format=dolbyvision=no"),
         ("keep-open", "yes"),
         // Fill the 16:9 thumbnail, cropping other aspect ratios.
@@ -44,6 +45,15 @@ enum ThumbnailRenderer {
         ("input-default-bindings", "no"),
         ("terminal", "no"),
     ]
+
+    /// Draws profile 5 Dolby Vision, whose base layer is in Dolby's own color space (IPT)
+    /// and means nothing until the metadata of each frame maps it to RGB. The software
+    /// renderer cannot do that; FFmpeg's libplacebo filter does it on the GPU (Vulkan, a
+    /// device of its own) and hands back an SDR picture, already scaled to cover the
+    /// thumbnail. Costs about 0.7 s more than other videos on an iPhone.
+    private static let dolbyVisionFilter = "lavfi=[libplacebo=w=\(width):h=\(height)"
+        + ":force_original_aspect_ratio=increase:colorspace=bt709:color_primaries=bt709"
+        + ":color_trc=iec61966-2-1:range=pc:format=yuv420p:apply_dolbyvision=1]"
 
     /// Opens a file and returns a frame (nil if it has no picture or cannot be read)
     /// together with what was learned about the file.
@@ -98,6 +108,7 @@ enum ThumbnailRenderer {
                     info.width = track.width
                     info.height = track.height
                     rotation = track.rotation
+                    info.isHDR = track.dolbyVisionProfile != nil
                     switch decodingPlan(width: track.width, height: track.height, codec: track.codec) {
                     case .software:
                         break
@@ -117,6 +128,17 @@ enum ThumbnailRenderer {
                         mpv_set_property_string(handle, "vid", "no")
                         mpv_hook_continue(handle, hook.id)
                         return (nil, info)
+                    }
+                    if track.dolbyVisionProfile == 5 {
+                        #if targetEnvironment(simulator)
+                        // The simulator's Metal ends the app when libplacebo reads the
+                        // picture back; such a video gets the placeholder there.
+                        mpv_set_property_string(handle, "vid", "no")
+                        mpv_hook_continue(handle, hook.id)
+                        return (nil, info)
+                        #else
+                        mpv_set_property_string(handle, "vf", dolbyVisionFilter)
+                        #endif
                     }
                 }
                 mpv_hook_continue(handle, hook.id)
@@ -138,7 +160,7 @@ enum ThumbnailRenderer {
             // still describes the picture the enhancement would have made.
             let transfer = string(handle, "video-out-params/gamma") ?? string(handle, "video-params/gamma")
             let primaries = string(handle, "video-out-params/primaries") ?? string(handle, "video-params/primaries")
-            info.isHDR = transfer == "pq" || transfer == "hlg"
+            info.isHDR = info.isHDR || transfer == "pq" || transfer == "hlg"
             // A frame can fail to render while the video's size is still settling (a
             // still holding several pictures); the next update brings another.
             if let image = renderFrame(context, transfer: transfer, primaries: primaries) {
@@ -194,7 +216,9 @@ enum ThumbnailRenderer {
         return context.makeImage() ?? image
     }
 
-    private static func firstVideoTrack(_ handle: OpaquePointer) -> (id: Int, width: Int?, height: Int?, codec: String?, rotation: Int)? {
+    private static func firstVideoTrack(
+        _ handle: OpaquePointer
+    ) -> (id: Int, width: Int?, height: Int?, codec: String?, rotation: Int, dolbyVisionProfile: Int?)? {
         for index in 0..<(int(handle, "track-list/count") ?? 0) where string(handle, "track-list/\(index)/type") == "video" {
             guard let id = int(handle, "track-list/\(index)/id") else { continue }
             return (
@@ -202,7 +226,8 @@ enum ThumbnailRenderer {
                 int(handle, "track-list/\(index)/demux-w"),
                 int(handle, "track-list/\(index)/demux-h"),
                 string(handle, "track-list/\(index)/codec"),
-                int(handle, "track-list/\(index)/demux-rotation") ?? 0
+                int(handle, "track-list/\(index)/demux-rotation") ?? 0,
+                int(handle, "track-list/\(index)/dolby-vision-profile")
             )
         }
         return nil
@@ -251,13 +276,18 @@ enum ThumbnailRenderer {
         guard status >= 0 else { return nil }
 
         // The software renderer only converts YUV to RGB: the pixels keep the video's
-        // transfer function and primaries. PQ is converted to sRGB here; anything else is
+        // transfer function and primaries. HDR is converted to sRGB here; anything else is
         // tagged with its color space and left to Core Graphics.
         var transfer = transfer
         var primaries = primaries
-        if transfer == "pq" {
-            HDRToneMap.convertPQToSRGB(buffer, pixelCount: width * height, isBT2020: primaries == "bt.2020")
-            transfer = nil
+        let hdrTransfer: HDRToneMap.Transfer? = switch transfer {
+        case "pq": .pq
+        case "hlg": .hlg
+        default: nil
+        }
+        if let hdrTransfer {
+            HDRToneMap.convertToSRGB(buffer, pixelCount: width * height, transfer: hdrTransfer, isBT2020: primaries == "bt.2020")
+            transfer = "srgb"
             primaries = nil
         }
         let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
@@ -279,11 +309,7 @@ enum ThumbnailRenderer {
 
     private static func colorSpaceName(transfer: String?, primaries: String?) -> CFString {
         switch transfer {
-        // HLG is made to look right on a display that knows nothing of it: read as plain
-        // BT.2020 video, its upper range is the highlights already rolled off. Tagging it
-        // as HLG instead has Core Graphics scale it for an HDR display and clip most of
-        // a bright scene on the way to sRGB.
-        case "hlg": CGColorSpace.itur_2020
+        case "srgb": CGColorSpace.sRGB
         default: primaries == "bt.2020" ? CGColorSpace.itur_2020 : CGColorSpace.itur_709
         }
     }

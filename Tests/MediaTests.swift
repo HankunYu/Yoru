@@ -94,27 +94,35 @@ struct SubtitleChooserTests {
 }
 
 struct HDRToneMapTests {
-    private func convert(_ code: UInt8) -> UInt8 {
+    private func convert(_ code: UInt8, _ transfer: HDRToneMap.Transfer = .pq) -> UInt8 {
         var pixel: [UInt8] = [code, code, code, 0]
         pixel.withUnsafeMutableBytes {
-            HDRToneMap.convertPQToSRGB($0.baseAddress!, pixelCount: 1, isBT2020: false)
+            HDRToneMap.convertToSRGB($0.baseAddress!, pixelCount: 1, transfer: transfer, isBT2020: false)
         }
         return pixel[0]
     }
 
-    @Test func blackStaysBlackAndPeakReachesWhite() {
-        #expect(convert(0) == 0)
-        #expect(convert(255) >= 250)
+    @Test(arguments: [HDRToneMap.Transfer.pq, .hlg])
+    func blackStaysBlackAndPeakReachesWhite(_ transfer: HDRToneMap.Transfer) {
+        #expect(convert(0, transfer) == 0)
+        #expect(convert(255, transfer) >= 250)
     }
 
-    @Test func brighterInNeverComesOutDarker() {
-        let outputs = (0...255).map { convert(UInt8($0)) }
+    @Test(arguments: [HDRToneMap.Transfer.pq, .hlg])
+    func brighterInNeverComesOutDarker(_ transfer: HDRToneMap.Transfer) {
+        let outputs = (0...255).map { convert(UInt8($0), transfer) }
         #expect(zip(outputs, outputs.dropFirst()).allSatisfy { $0 <= $1 })
     }
 
     // 100 nits is PQ code value 130 of 255; it should land near white, not at half gray.
     @Test func referenceWhiteIsBright() {
         #expect(convert(130) > 230)
+    }
+
+    // HLG at 75 % (code 191) is diffuse white (BT.2408): where the player shows SDR white
+    // for HLG, as it does for 100-nit PQ.
+    @Test func hlgDiffuseWhiteLandsWherePQWhiteDoes() {
+        #expect(abs(Int(convert(191, .hlg)) - Int(convert(130))) <= 4)
     }
 }
 

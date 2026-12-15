@@ -160,9 +160,12 @@ both choices are app UI state in UserDefaults. One `UICollectionView` serves bot
 - **Thumbnails** come from libmpv itself, since AVFoundation cannot read mkv: `ThumbnailRenderer`
   runs a short-lived offscreen instance (`vo=libmpv`, software render API, software decoding,
   `start=10%`) and reads duration, resolution and transfer function in the same pass.
-- **HDR**: the software renderer leaves pixels in the video's transfer function. PQ is
-  converted by `HDRToneMap` (SDR white at 100 nits, highlights rolled off); Core Graphics'
-  own conversion puts white at 203 nits and looked gray. HLG still goes through Core Graphics.
+- **HDR**: the software renderer leaves pixels in the video's transfer function.
+  `HDRToneMap` converts them with white where the player puts it: PQ at 100 nits, HLG at
+  its diffuse white (75 %, 203 nits through the OOTF for a 1000-nit display), highlights
+  rolled off. Core Graphics' own conversion puts PQ white at 203 nits and looked gray, and
+  clipped bright HLG. Read as plain BT.2020 instead, HLG came out darker and magenta next
+  to the same video in PQ.
 - **Placeholders**: files without a thumbnail (everything remote) show a symbol and color
   for their `MediaKind`, judged by extension, over the extension itself. Subtitles and
   unknown types are dimmed and do not open.
@@ -419,15 +422,37 @@ speed, A-B loop).
   to that. A file's own mastering peak is not used; it is often a placeholder.
 - **Subtitles** are drawn at 100 nits in HDR output (`sub-hdr-peak`,
   `image-subs-hdr-peak`), the white of the interface.
-- **Dolby Vision** profiles 7 and 8 play by their base layer (`vf format=dolbyvision=no`):
-  HDR10, or HLG in what iPhones record. Profile 5 keeps the processing.
+- **HLG goes out as HLG.** When the picture after the filters is HLG
+  (`video-out-params/gamma`) and the output is HDR, `PlayerModel` sets `target-trc=hlg`
+  and `target-prim=bt.2020`; the surface is then HLG and the layer says so, and the system
+  shows it as Photos does. Left to choose, libplacebo took a PQ surface for HLG too and put
+  diffuse white at 203 nits (BT.2408), against white at 100 in the layer's description:
+  every HLG video, iPhone recordings among them, came out a stop too bright.
+  `video-params` cannot be used to decide: it is read before the filters, where Dolby
+  Vision is already PQ.
+- **Dolby Vision**: profiles 5 and 7 keep the processing; profile 8 plays by its base
+  layer (`vf format=dolbyvision=no`), HDR10 or HLG in what iPhones record.
+  - Profile 5 has no picture without the processing (its base layer is IPT).
+  - Profile 7 is rebuilt from both layers (FEL), which mpv does from 0.42 (fork release
+    `yoru-0.42.0-1`, with libplacebo 7.387). The result is PQ, described as for HDR10.
+  - Profile 8.4 processed is PQ (the RPU of a sample maps HLG 75 % to 169 nits) and,
+    next to Photos and the camera, tinted cold. libplacebo uses none of the RPU's trims,
+    so the processing adds nothing that would make up for it; the HLG base layer, sent
+    out as HLG, takes the path Photos takes. mpv reports only the profile and level
+    before decoding, so 8.1 (HDR10 base) cannot be told from 8.4 in time; the whole
+    profile plays by its base layer.
 
 ## Thumbnails and large video
 
 - The software renderer draws frames as decoded, so thumbnails set `video-rotate=no` and
   are turned in the app; it applies no Dolby Vision either, so they use the base layer
-  and read the color description after the filters (`video-out-params`). HLG is read as
-  plain BT.2020, which is what its design allows for.
+  and read the color description after the filters (`video-out-params`).
+- Profile 5 Dolby Vision has no base layer to show (it is IPT, teal when read as YUV), so
+  its thumbnail goes through FFmpeg's libplacebo filter instead (`vf=lavfi=[libplacebo]`),
+  which applies the metadata on the GPU and returns an SDR picture at thumbnail size:
+  about 0.7 s more on an iPhone, most of it making a Vulkan device. In the simulator
+  libplacebo reading the picture back ends the app (MTLSimDevice shared memory), so there
+  profile 5 gets the placeholder.
 - A hook (`on_preloaded`) learns the picture's size before anything is decoded. Up to 4K:
   software. Beyond, H.264 and HEVC: the hardware decoder only, one video at a time. Other
   codecs beyond 4K: no thumbnail. Stills are always decoded.

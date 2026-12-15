@@ -313,6 +313,8 @@ final class PlayerModel {
         player.observe("volume", format: .double)
         player.observe("video-zoom", format: .double)
         player.observe("track-list", format: .node)
+        player.observe("target-colorspace-hint", format: .string)
+        player.observe("video-out-params/gamma", format: .string)
         for number in PlayerNumber.allCases where number != .volume {
             player.observe(number.rawValue, format: .double)
         }
@@ -564,15 +566,18 @@ final class PlayerModel {
     /// Whether the filter that sets Dolby Vision aside is in place.
     private var ignoresDolbyVision = false
 
-    /// Plays Dolby Vision by its base layer wherever it has one. Profiles 7 and 8 carry a
-    /// picture that is complete without the enhancement: HDR10, or HLG in what iPhones
-    /// record. mpv's processing of the latter comes out overexposed, and the base layer
-    /// alone is what every other player shows. Profile 5 has no such picture and keeps
-    /// the processing it cannot do without.
+    /// Plays profile 8 by its base layer and keeps Dolby Vision processing for the others.
+    ///
+    /// - Profile 5 has no picture without the processing.
+    /// - Profile 7 has an HDR10 base layer, and mpv rebuilds the full picture from it and
+    ///   the enhancement layer (FEL).
+    /// - Profile 8 is complete without the processing: HDR10, or HLG in what iPhones record.
+    ///   The processing tints the latter cold next to Photos and the camera, and uses none
+    ///   of the RPU's trims; the base layer is what other players show.
     private func applyDolbyVisionPolicy(_ tracks: [MPVValue]) {
         let video = tracks.first { $0["type"]?.stringValue == "video" && $0["selected"]?.flagValue == true }
         let profile = video?["dolby-vision-profile"]?.intValue
-        let ignores = profile != nil && profile != 5
+        let ignores = profile == 8
         guard ignores != ignoresDolbyVision else { return }
         ignoresDolbyVision = ignores
         if ignores {
@@ -580,6 +585,27 @@ final class PlayerModel {
         } else {
             player?.command("vf", "remove", "@yoru-dolby-vision")
         }
+    }
+
+    /// Whether the picture, after the filters, is HLG. `video-params` will not do: it is
+    /// read before the filters, where Dolby Vision has already been mapped to PQ.
+    private var pictureIsHLG = false
+    /// Whether the output is HDR at all: the app sets `target-colorspace-hint` only on a
+    /// screen with extended range, and the setting can turn it off.
+    private var outputFollowsPicture = false
+    /// Whether the output is set to HLG.
+    private var outputsHLG = false
+
+    /// Gives an HLG picture an HLG output, which the layer describes as HLG and the system
+    /// then shows as Photos does. Left to choose, the renderer takes a PQ output and turns
+    /// HLG into it with diffuse white at 203 nits (BT.2408), while the layer describes PQ
+    /// with SDR white at 100 nits: the picture came out a stop too bright.
+    private func applyHLGOutput() {
+        let wantsHLG = pictureIsHLG && outputFollowsPicture
+        guard wantsHLG != outputsHLG else { return }
+        outputsHLG = wantsHLG
+        player?.setProperty("target-trc", wantsHLG ? "hlg" : "auto")
+        player?.setProperty("target-prim", wantsHLG ? "bt.2020" : "auto")
     }
 
     /// Stops a video that would take more memory than the app is allowed, before its
@@ -980,6 +1006,12 @@ final class PlayerModel {
             announce(name) {
                 OSDMessage(symbol: "plus.magnifyingglass", text: String(format: "%.0f%%", pow(2, zoom) * 100))
             }
+        case "video-out-params/gamma":
+            pictureIsHLG = value.stringValue == "hlg"
+            applyHLGOutput()
+        case "target-colorspace-hint":
+            outputFollowsPicture = value.stringValue == "yes"
+            applyHLGOutput()
         case "track-list":
             tracks = withDiscLanguages((value.arrayValue ?? []).compactMap(MediaTrack.init))
             chooseDiscTracks()
