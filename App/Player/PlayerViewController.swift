@@ -192,6 +192,12 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             ("save-position-on-quit", "yes"),
             ("input-default-bindings", "yes"),
             ("watch-later-dir", ConfigDirectory.url.appending(path: "watch_later").path),
+            // FFmpeg's TLS (GnuTLS) finds no trust store in the sandbox, so MPVKit turns
+            // verification off by default; it is turned back on against Mozilla's CA list,
+            // bundled. mpv.conf is read after these, so `tls-verify=no` there still works
+            // for a server with a certificate of its own making.
+            ("tls-verify", "yes"),
+            ("tls-ca-file", Bundle.main.path(forResource: "cacert", ofType: "pem") ?? ""),
             // Lets WatchHistory map saved positions back to files.
             ("write-filename-in-watch-later-config", "yes"),
             // What is remembered per file: the position (`start` has to be listed, it is

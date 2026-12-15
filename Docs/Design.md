@@ -537,6 +537,20 @@ no view or controller checks a version itself:
   the side panels. Not yet on a device running iOS 18 to 26, and HDR output cannot be
   checked in a simulator: it reports no EDR headroom, so the layer stays in SDR.
 
+## HTTPS from mpv
+
+- Addresses opened directly (the "Open URL" entry, HLS and DASH) are fetched by FFmpeg,
+  whose TLS is GnuTLS. In the sandbox GnuTLS finds no trust store, so MPVKit makes
+  `tls-verify` default to off (its patch `0004-default-tls-verify-off`, kept as it is).
+- The app turns it back on (`tls-verify=yes`) against Mozilla's CA list, bundled as
+  `App/Resources/cacert.pem` (`tls-ca-file`). `Scripts/update-ca-bundle.sh` refreshes it
+  from curl's copy, checksum checked; run it before a release.
+- mpv.conf is read after the app's options, so `tls-verify=no` there opens a server whose
+  certificate is its own. WebDAV is not affected: it goes through URLSession and the
+  system's trust store.
+- HLS takes the playlist's connection options for its segments
+  (`ffio_copy_url_options`), the TLS ones among them.
+
 ## Files handed over by other apps
 
 - A file opened in place (from the Files app) plays where it is. A copy handed over (share
