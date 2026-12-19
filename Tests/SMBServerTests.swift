@@ -203,6 +203,19 @@ struct SMBServerTests {
         #expect(throws: MPVStreamError.self) { _ = try SMBTestServer.read(1000, from: stream) }
     }
 
+    @Test func measuresItsSpeed() throws {
+        let credentials = server.credentials()
+        var limits = SpeedTest.Limits()
+        limits.duration = 2
+        let test = SpeedTest(limits: limits) { try SMBStream(credentials: credentials, path: ["media", "pattern.bin"]) }
+        let result = try test.run { _ in }
+        #expect(result.stage == .done)
+        #expect(try #require(result.openTime) > 0)
+        #expect(result.bytesRead > 0 && result.bytesRead <= SMBTestServer.patternSize)
+        #expect(result.speed > 0)
+        #expect(try #require(result.jumpTime) > 0)
+    }
+
     // MARK: Servers with requirements
 
     @Test(arguments: [("plain", "sealed"), ("signed", "media"), ("sealed", "media")])

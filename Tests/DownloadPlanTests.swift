@@ -26,6 +26,7 @@ private struct FakeSource: MediaSource {
     func delete(_ item: BrowserItem) throws {}
     func playback(of url: URL) -> PlaybackLocation { PlaybackLocation(location: url.absoluteString) }
     func transfer(of item: BrowserItem) -> FileTransfer? { nil }
+    func stream(of url: URL) throws -> (any MPVStreamSource)? { nil }
 }
 
 @MainActor

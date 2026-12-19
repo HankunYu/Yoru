@@ -2,6 +2,19 @@ import Foundation
 import Libmpv
 import os
 
+extension MPVStreamError {
+    /// Why reading failed, in words for whoever was watching or waiting.
+    var reason: String {
+        switch self {
+        case .interrupted, .unanswered: String(localized: "The server could not be reached.")
+        case .unavailable(.unauthorized): String(localized: "Wrong username or password.")
+        case .unavailable(.notFound): String(localized: "The file is no longer on the server.")
+        case .unavailable(.replaced): String(localized: "The file on the server was replaced by another.")
+        case .unavailable(.unsupported): String(localized: "The server answered in a way that cannot be played from.")
+        }
+    }
+}
+
 /// A byte stream the app serves to mpv for a custom URL scheme (libmpv's `stream_cb`).
 /// mpv calls it from its own threads, one call at a time.
 protocol MPVStreamSource: AnyObject {

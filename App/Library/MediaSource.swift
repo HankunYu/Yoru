@@ -15,6 +15,10 @@ protocol MediaSource: Sendable {
     func playback(of url: URL) -> PlaybackLocation
     /// How to copy a file of this source into the local library; nil if it cannot be.
     func transfer(of item: BrowserItem) -> FileTransfer?
+    /// The file at `url` as the server gives it, without the retries and the cache that
+    /// playback adds; nil for a source whose files are read from disk. Connects to the
+    /// server before it returns, so it is not for the main thread.
+    func stream(of url: URL) throws -> (any MPVStreamSource)?
 }
 
 /// What to hand mpv to play an item.
@@ -74,6 +78,7 @@ struct LocalSource: MediaSource {
 
     /// Local files are moved around, not downloaded.
     func transfer(of item: BrowserItem) -> FileTransfer? { nil }
+    func stream(of url: URL) throws -> (any MPVStreamSource)? { nil }
 
     func rename(_ item: BrowserItem, to name: String) throws {
         try FileManager.default.moveItem(at: item.url, to: item.url.deletingLastPathComponent().appending(path: name))
@@ -235,12 +240,18 @@ struct SMBSource: MediaSource {
         }
     }
 
+    func stream(of url: URL) throws -> (any MPVStreamSource)? {
+        guard let (serverID, path) = MediaServer.parse(url), let credentials = SMBCredentials(serverID: serverID) else {
+            throw SMBError(code: ENOENT)
+        }
+        return try SMBStream(credentials: credentials, path: path)
+    }
+
     /// Opens a file for mpv. Runs on an mpv thread.
     static let openStream: MPVStreamOpener = { location in
-        guard let url = URL(string: location), let (serverID, path) = MediaServer.parse(url),
-              let credentials = SMBCredentials(serverID: serverID) else { return nil }
+        guard let url = URL(string: location) else { return nil }
         do {
-            return try SMBStream(credentials: credentials, path: path)
+            return try SMBSource().stream(of: url)
         } catch {
             Log.app.error("Opening an SMB stream failed: \(error.localizedDescription, privacy: .public)")
             return nil
@@ -296,12 +307,18 @@ struct WebDAVSource: MediaSource {
         return try await client.data(of: path, limit: MediaSources.dataLimit)
     }
 
+    func stream(of url: URL) throws -> (any MPVStreamSource)? {
+        guard let (serverID, path) = MediaServer.parse(url), let client = WebDAVClient(serverID: serverID) else {
+            throw WebDAVError(reason: .notFound)
+        }
+        return try WebDAVStream(client: client, path: path)
+    }
+
     /// Opens a file for mpv. Runs on an mpv thread.
     static let openStream: MPVStreamOpener = { location in
-        guard let url = URL(string: location), let (serverID, path) = MediaServer.parse(url),
-              let client = WebDAVClient(serverID: serverID) else { return nil }
+        guard let url = URL(string: location) else { return nil }
         do {
-            return try WebDAVStream(client: client, path: path)
+            return try WebDAVSource().stream(of: url)
         } catch {
             Log.app.error("Opening a WebDAV stream failed: \(error.localizedDescription, privacy: .public)")
             return nil

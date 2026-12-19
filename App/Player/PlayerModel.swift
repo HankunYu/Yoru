@@ -271,7 +271,7 @@ final class PlayerModel {
         case .lost(let error):
             return PlayerNotice(
                 symbol: "wifi.slash", title: String(localized: "The connection was lost (´；ω；`)"),
-                detail: Self.reason(for: error), offersRetry: true
+                detail: error.reason, offersRetry: true
             )
         case .reconnecting where showsReconnecting && isWaiting:
             return PlayerNotice(
@@ -279,16 +279,6 @@ final class PlayerModel {
             )
         default:
             return nil
-        }
-    }
-
-    private static func reason(for error: MPVStreamError) -> String {
-        switch error {
-        case .interrupted, .unanswered: String(localized: "The server could not be reached.")
-        case .unavailable(.unauthorized): String(localized: "Wrong username or password.")
-        case .unavailable(.notFound): String(localized: "The file is no longer on the server.")
-        case .unavailable(.replaced): String(localized: "The file on the server was replaced by another.")
-        case .unavailable(.unsupported): String(localized: "The server answered in a way that cannot be played from.")
         }
     }
     @ObservationIgnored private var reconnectingNoticeTask: Task<Void, Never>?

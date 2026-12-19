@@ -28,6 +28,7 @@ struct BrowserView: View {
     @State private var isShowingSettings = false
     @State private var isAddingServer = false
     @State private var editedServer: MediaServer?
+    @State private var testedItem: BrowserItem?
     // App UI state, not mpv configuration, so it lives in UserDefaults.
     @AppStorage("browser.viewMode") private var viewMode = BrowserViewMode.grid
     @AppStorage("browser.sortOrder") private var sortOrder = BrowserSortOrder.name
@@ -290,6 +291,9 @@ struct BrowserView: View {
         .sheet(item: $editedServer) { server in
             ServerEditorView(editing: server)
         }
+        .sheet(item: $testedItem) { item in
+            SpeedTestView(item: item)
+        }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
         }
@@ -464,11 +468,17 @@ struct BrowserView: View {
                 },
             ] + bookmarking + [deleteAction(for: item)]
         }
+        // A file large enough to tell the server's speed by.
+        let testing: [BrowserAction] = item.kind != .file || Int64(item.size ?? 0) < SpeedTest.smallestFile ? [] : [
+            BrowserAction(title: String(localized: "Speed Test"), symbol: "speedometer") {
+                testedItem = item
+            },
+        ]
         return [
             BrowserAction(title: String(localized: "Download"), symbol: "arrow.down.circle") {
                 relocation = downloading([item])
             },
-        ] + bookmarking
+        ] + testing + bookmarking
     }
 
     private func deleteAction(for item: BrowserItem) -> BrowserAction {
