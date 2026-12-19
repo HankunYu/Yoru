@@ -1,0 +1,11 @@
+// Yoru's own, in place of the one libsmb2 ships: that one also lists the headers of
+// libdcerpc, a separate library that is not built here.
+module SMB2 [system] [extern_c] {
+    header "apple/config.h"
+    header "smb2/smb2-errors.h"
+    header "smb2/smb2.h"
+    header "smb2/libsmb2.h"
+    header "smb2/libsmb2-raw.h"
+    header "smb2/libsmb2-share-enum.h"
+    export *
+}

@@ -13,6 +13,9 @@ packages:
   MPVKit:
     url: https://github.com/HankunYu/MPVKit
     branch: yoru
+  # libsmb2, for SMB playback; see Vendor/CSMB2/Package.swift.
+  CSMB2:
+    path: Vendor/CSMB2
 
 settings:
   base:
@@ -42,6 +45,8 @@ targets:
     dependencies:
       - package: MPVKit
         product: MPVKit-GPL
+      - package: CSMB2
+        product: CSMB2
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hankunyu.Yoru
