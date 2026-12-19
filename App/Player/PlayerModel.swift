@@ -236,7 +236,21 @@ final class PlayerModel {
     /// they cover no picture.
     private(set) var hasDedicatedControlArea = false
     private(set) var osd: OSDMessage?
-    var showsDiagnostics = false
+    var showsDiagnostics = false {
+        didSet { updateSpeedSampling() }
+    }
+    /// What the diagnostics overlay says of an app-served stream: the rate mpv is reading
+    /// from it, which in steady playback is the file's bitrate and not what the link can
+    /// do, and the state of its connection. Other files have neither.
+    var streamDiagnostics: [String] {
+        guard isServedByApp else { return ["read: -", "connection: -"] }
+        let state = switch connection {
+        case .connected: "connected"
+        case .reconnecting: "reconnecting"
+        case .lost: "lost"
+        }
+        return ["read: \(Int64(streamSpeed).formatted(.byteCount(style: .binary)))/s", "connection: \(state)"]
+    }
     private(set) var showsStats = false
     /// Whether the menu offers the diagnostics overlay at all; a setting, off by default.
     let offersDiagnostics = YoruOptions.load().diagnostics
@@ -542,8 +556,9 @@ final class PlayerModel {
     }
 
     /// Samples the app-served streams twice a second for as long as the picture waits.
+    /// Measures the rate while it is shown: during a wait, and in the diagnostics overlay.
     private func updateSpeedSampling() {
-        guard isWaiting else {
+        guard isWaiting || showsDiagnostics else {
             speedSamplingTask?.cancel()
             speedSamplingTask = nil
             streamSpeed = 0
