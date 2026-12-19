@@ -150,8 +150,13 @@ struct SMBSource: MediaSource {
             var data = Data(count: Int(size))
             var filled = 0
             while filled < data.count {
-                let read = data.withUnsafeMutableBytes { buffer in
-                    connection.read(file, into: buffer.baseAddress! + filled, count: buffer.count - filled)
+                let read: Int
+                do {
+                    read = try data.withUnsafeMutableBytes { buffer in
+                        try connection.read(file, into: buffer.baseAddress! + filled, count: buffer.count - filled)
+                    }
+                } catch {
+                    throw error as? SMBError ?? SMBError(code: EIO)
                 }
                 guard read > 0 else { throw SMBError(code: EIO) }
                 filled += read
@@ -170,8 +175,7 @@ struct SMBSource: MediaSource {
             let buffer = UnsafeMutableRawPointer.allocate(byteCount: chunkSize, alignment: 16)
             defer { buffer.deallocate() }
             try FileTransfer.write(to: destination, progress: progress) {
-                let count = stream.read(into: buffer, count: chunkSize)
-                guard count >= 0 else { throw SMBError(code: EIO) }
+                guard let count = try? stream.read(into: buffer, count: chunkSize) else { throw SMBError(code: EIO) }
                 return Data(bytes: buffer, count: count)
             }
         }

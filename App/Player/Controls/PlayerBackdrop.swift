@@ -36,13 +36,6 @@ struct PlayerBackdrop: View {
                     OSDPill(message: osd)
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
-                if let error = model.errorMessage {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.white)
-                        .padding(12)
-                        .surface(in: .rect(cornerRadius: 14))
-                }
                 if model.showsDiagnostics {
                     diagnostics
                 }

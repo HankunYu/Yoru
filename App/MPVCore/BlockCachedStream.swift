@@ -48,10 +48,10 @@ final class BlockCachedStream: MPVStreamSource {
         return size
     }
 
-    func read(into buffer: UnsafeMutableRawPointer, count: Int) -> Int {
+    func read(into buffer: UnsafeMutableRawPointer, count: Int) throws(MPVStreamError) -> Int {
         guard count > 0, position >= 0 else { return 0 }
         let index = position / Int64(blockSize)
-        guard let slot = slot(for: index) else { return -1 }
+        let slot = try slot(for: index)
         let offset = Int(position - index * Int64(blockSize))
         // One block per call: mpv accepts a short read and asks again.
         let available = min(count, blocks[slot].count - offset)
@@ -76,7 +76,7 @@ final class BlockCachedStream: MPVStreamSource {
     }
 
     /// The position in `blocks` of block `index`, fetched first if it is not held.
-    private func slot(for index: Int64) -> Int? {
+    private func slot(for index: Int64) throws(MPVStreamError) -> Int {
         clock += 1
         if let slot = blocks.firstIndex(where: { $0.index == index }) {
             blocks[slot].lastUse = clock
@@ -88,39 +88,37 @@ final class BlockCachedStream: MPVStreamSource {
             slot = oldest
         }
         let bytes = slot < blocks.count ? blocks[slot].bytes : UnsafeMutableRawPointer.allocate(byteCount: blockSize, alignment: 16)
-        let filled = fill(bytes, at: index * Int64(blockSize))
-        let block = Block(index: index, bytes: bytes, count: max(filled, 0), lastUse: clock)
+        // Entered before it is filled, so that its memory is kept if the read fails; -1
+        // matches no block.
+        let block = Block(index: -1, bytes: bytes, count: 0, lastUse: clock)
         if slot < blocks.count {
             blocks[slot] = block
         } else {
             blocks.append(block)
         }
-        guard filled >= 0 else {
-            // Nothing usable was read; keep the memory but not the contents.
-            blocks[slot].index = -1
-            return nil
-        }
+        blocks[slot].count = try fill(bytes, at: index * Int64(blockSize))
+        blocks[slot].index = index
         return slot
     }
 
     /// Reads a whole block from the source. Returns the bytes read, short only at the end
-    /// of the stream, or -1 if the source failed before giving any.
-    private func fill(_ bytes: UnsafeMutableRawPointer, at offset: Int64) -> Int {
+    /// of the stream. A block the source failed in is dropped whole: a partial one would
+    /// pass for the end of the stream.
+    private func fill(_ bytes: UnsafeMutableRawPointer, at offset: Int64) throws(MPVStreamError) -> Int {
         if sourcePosition != offset {
-            guard source.seek(to: offset) else {
-                // The source's position is unknown now; force a seek next time.
-                sourcePosition = -1
-                return -1
-            }
+            // The source's position is unknown until this is through; force a seek next time.
+            sourcePosition = -1
+            guard source.seek(to: offset) else { throw .interrupted }
             sourcePosition = offset
         }
         var filled = 0
         while filled < blockSize {
-            let read = source.read(into: bytes + filled, count: blockSize - filled)
-            if read < 0 {
+            let read: Int
+            do {
+                read = try source.read(into: bytes + filled, count: blockSize - filled)
+            } catch {
                 sourcePosition = -1
-                // A partial block would pass for the end of the stream.
-                return -1
+                throw error
             }
             if read == 0 { break }
             filled += read

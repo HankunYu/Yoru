@@ -79,6 +79,9 @@ enum MPVEvent: Sendable {
     /// A `script-message` broadcast, e.g. from an input.conf binding.
     case clientMessage([String])
     case log(prefix: String, level: String, text: String)
+    /// A stream the app serves lost, regained or gave up its source. Not from libmpv; it
+    /// arrives before whatever mpv makes of the read that failed.
+    case streamStatus(MPVStreamStatus)
     case shutdown
 
     /// Decodes a raw event. Returns nil for events the app ignores.

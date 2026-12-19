@@ -7,8 +7,11 @@ import os
 protocol MPVStreamSource: AnyObject {
     /// The total size in bytes, if known.
     var size: Int64? { get }
-    /// Reads up to `count` bytes. Returns the number read, 0 at the end, negative on error.
-    func read(into buffer: UnsafeMutableRawPointer, count: Int) -> Int
+    /// Reads up to `count` bytes. Returns the number read, 0 at the end.
+    ///
+    /// A read that threw leaves the source usable: after a `seek`, reading may be tried
+    /// again, and the source sets up again whatever connection it needs for that.
+    func read(into buffer: UnsafeMutableRawPointer, count: Int) throws(MPVStreamError) -> Int
     func seek(to offset: Int64) -> Bool
     /// Makes a read that is waiting return soon, and later ones fail. The one call that
     /// may arrive from another thread while a read is running.
@@ -18,6 +21,29 @@ protocol MPVStreamSource: AnyObject {
 
 extension MPVStreamSource {
     func cancel() {}
+}
+
+/// Why a read gave nothing.
+enum MPVStreamError: Error, Equatable, Sendable {
+    /// The connection dropped or the server did not answer in time. Reading again may
+    /// work once the network is back.
+    case interrupted
+    /// The source stopped waiting for an answer sooner than its timeout, to try again at
+    /// once. Nothing is known to be wrong yet: the server may only be slow to begin.
+    case unanswered
+    /// Reading again would fail the same way.
+    case unavailable(Reason)
+
+    enum Reason: Sendable {
+        /// The server refused the login.
+        case unauthorized
+        /// The file is gone.
+        case notFound
+        /// Another file took the place of the one being read.
+        case replaced
+        /// The server answered in a way the stream cannot read from.
+        case unsupported
+    }
 }
 
 /// Counts the bytes mpv has read through app-served streams, so the interface can show a
@@ -38,35 +64,58 @@ enum MPVStreamMeter {
 
 /// Opens the stream for a URL of a registered scheme; nil if it cannot be opened.
 typealias MPVStreamOpener = @Sendable (_ url: String) -> (any MPVStreamSource)?
+/// Told what a retried stream is going through; called on an mpv thread.
+typealias MPVStreamStatusHandler = @Sendable (MPVStreamStatus) -> Void
 
 /// Keeps an opener, and the streams it opened, alive for as long as mpv may call them.
 final class MPVStreamProtocol: Sendable {
     private let opener: MPVStreamOpener
+    private let retry: MPVStreamRetryPolicy?
+    private let onStatus: MPVStreamStatusHandler
     /// Every stream opened so far. mpv may still call a stream's `cancel_fn` while and
     /// after it closes it, so what its cookie points at has to outlive the stream; it is
     /// kept here until the registration goes, which is after the handle.
     private let boxes = OSAllocatedUnfairLock<[SourceBox]>(initialState: [])
 
-    init(opener: @escaping MPVStreamOpener) {
+    init(opener: @escaping MPVStreamOpener, retry: MPVStreamRetryPolicy?, onStatus: @escaping MPVStreamStatusHandler) {
         self.opener = opener
+        self.retry = retry
+        self.onStatus = onStatus
     }
 
-    /// Registers `scheme` with `handle`. Streams are served through a `BlockCachedStream`.
-    /// The returned object must outlive the handle.
-    static func register(_ scheme: String, opener: @escaping MPVStreamOpener, on handle: OpaquePointer) -> MPVStreamProtocol {
-        let registration = MPVStreamProtocol(opener: opener)
+    /// The layers between a source and mpv: retries nearest the source, the cache on top,
+    /// so a block is retried where it stopped and cached only once whole.
+    private func served(_ source: any MPVStreamSource) -> any MPVStreamSource {
+        guard let retry else { return BlockCachedStream(source) }
+        return BlockCachedStream(RetryingStream(source, policy: retry, onStatus: onStatus))
+    }
+
+    /// Registers `scheme` with `handle`. Streams are served through a `BlockCachedStream`,
+    /// over a `RetryingStream` when `retry` is given. The returned object must outlive the
+    /// handle.
+    ///
+    /// - Parameters:
+    ///   - retry: How long failed reads are tried again; nil to fail at the first.
+    ///   - onStatus: Told when a retried stream loses, regains or gives up its source.
+    static func register(
+        _ scheme: String, opener: @escaping MPVStreamOpener, retry: MPVStreamRetryPolicy? = nil,
+        onStatus: @escaping MPVStreamStatusHandler = { _ in }, on handle: OpaquePointer
+    ) -> MPVStreamProtocol {
+        let registration = MPVStreamProtocol(opener: opener, retry: retry, onStatus: onStatus)
         mpv_stream_cb_add_ro(handle, scheme, Unmanaged.passUnretained(registration).toOpaque()) { userData, url, info in
             guard let userData, let url, let info else { return MPV_ERROR_LOADING_FAILED.rawValue }
             let registration = Unmanaged<MPVStreamProtocol>.fromOpaque(userData).takeUnretainedValue()
             guard let source = registration.opener(String(cString: url)) else {
                 return MPV_ERROR_LOADING_FAILED.rawValue
             }
-            let box = SourceBox(BlockCachedStream(source))
+            let box = SourceBox(registration.served(source))
             registration.boxes.withLock { $0.append(box) }
             info.pointee.cookie = Unmanaged.passUnretained(box).toOpaque()
             info.pointee.read_fn = { cookie, buffer, count in
                 guard let cookie, let buffer, let source = SourceBox.source(cookie) else { return -1 }
-                let read = source.read(into: buffer, count: Int(count))
+                // mpv has one answer for a read that failed and it is the end of the file;
+                // what failed is told through the stream's status instead.
+                guard let read = try? source.read(into: buffer, count: Int(count)) else { return -1 }
                 MPVStreamMeter.add(read)
                 return Int64(read)
             }

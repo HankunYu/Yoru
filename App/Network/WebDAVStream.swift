@@ -28,19 +28,32 @@ final class WebDAVStream: NSObject, MPVStreamSource, URLSessionDataDelegate, @un
     private let transfer = OSAllocatedUnfairLock(uncheckedState: Transfer())
     private let finished = DispatchSemaphore(value: 0)
 
+    /// How long a read waits for the response to begin. A server that has the request
+    /// answers within a fraction of a second, while a request sent into a tunnel that is
+    /// not through yet gets no answer at all; once data is arriving only the session's
+    /// own timeout applies, so a slow link is not cut off.
+    private static let responseDeadline: TimeInterval = 4
+    /// Whether a read was given up at the deadline and none has worked since. Reads then
+    /// wait as long as the session allows: a server that takes longer than the deadline
+    /// to begin every answer would otherwise never be read from.
+    private var waitsInFull = false
+
     init(client: WebDAVClient, path: [String]) throws(WebDAVError) {
         guard let url = client.url(for: path) else { throw WebDAVError(reason: .invalidAddress) }
         self.url = url
         authorization = client.authorization
         super.init()
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 30
+        // Short, as SMB's: a read that fails is tried again by `RetryingStream`, and each
+        // attempt on a dead connection lasts this long.
+        configuration.timeoutIntervalForRequest = 10
         configuration.urlCache = nil
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
 
         // One byte, to learn the size and that the server honors ranges at all.
         var byte: UInt8 = 0
-        let (read, status, total) = fetch(from: 0, count: 1, into: &byte)
+        // Nothing tries this one again, so it waits as long as the session allows.
+        let (read, status, total, _) = fetch(from: 0, count: 1, into: &byte, responseDeadline: nil)
         switch status {
         case 206 where read >= 0:
             self.total = total
@@ -60,19 +73,39 @@ final class WebDAVStream: NSObject, MPVStreamSource, URLSessionDataDelegate, @un
 
     var size: Int64? { total }
 
-    func read(into buffer: UnsafeMutableRawPointer, count: Int) -> Int {
+    func read(into buffer: UnsafeMutableRawPointer, count: Int) throws(MPVStreamError) -> Int {
         var count = count
         if let total {
             count = Int(min(Int64(count), total - position))
         }
         guard count > 0 else { return 0 }
-        let (read, status, _) = fetch(from: position, count: count, into: buffer)
+        let (read, status, _, wasGivenUp) = fetch(
+            from: position, count: count, into: buffer, responseDeadline: waitsInFull ? nil : Self.responseDeadline
+        )
         // Past the end, for a file whose size the server never told.
         if status == 416 { return 0 }
-        if read > 0 {
-            position += Int64(read)
+        guard read > 0 else {
+            guard wasGivenUp else { throw Self.failure(status: status) }
+            waitsInFull = true
+            throw .unanswered
         }
+        waitsInFull = false
+        position += Int64(read)
         return read
+    }
+
+    /// What a request that brought nothing means for sending it again.
+    private static func failure(status: Int) -> MPVStreamError {
+        switch status {
+        // No response at all, a transfer cut off before its first byte, or a server
+        // briefly unable to answer.
+        case 0, 206, 408, 429, 500...: .interrupted
+        // RFC 9110 also asks clients not to repeat a 403 with the same login.
+        case 401, 403: .unavailable(.unauthorized)
+        case 404, 410: .unavailable(.notFound)
+        // 200 is a server that stopped honoring ranges.
+        default: .unavailable(.unsupported)
+        }
     }
 
     func seek(to offset: Int64) -> Bool {
@@ -93,8 +126,12 @@ final class WebDAVStream: NSObject, MPVStreamSource, URLSessionDataDelegate, @un
     }
 
     /// Requests `count` bytes at `offset` and waits for them. Returns the bytes received,
-    /// or -1 if none came, with the response's status (0 if there was no response).
-    private func fetch(from offset: Int64, count: Int, into buffer: UnsafeMutableRawPointer) -> (read: Int, status: Int, total: Int64?) {
+    /// or -1 if none came, with the response's status (0 if there was no response). A
+    /// request whose response has not begun within `responseDeadline` is given up, which
+    /// `wasGivenUp` tells.
+    private func fetch(
+        from offset: Int64, count: Int, into buffer: UnsafeMutableRawPointer, responseDeadline: TimeInterval?
+    ) -> (read: Int, status: Int, total: Int64?, wasGivenUp: Bool) {
         var request = URLRequest(url: url)
         request.setValue("bytes=\(offset)-\(offset + Int64(count) - 1)", forHTTPHeaderField: "Range")
         if let authorization {
@@ -113,16 +150,28 @@ final class WebDAVStream: NSObject, MPVStreamSource, URLSessionDataDelegate, @un
             transfer.total = nil
             return true
         }
-        guard started else { return (-1, 0, nil) }
+        guard started else { return (-1, 0, nil, false) }
+        var wasGivenUp = false
         task.resume()
-        finished.wait()
-        return transfer.withLock { transfer in
+        if let responseDeadline, finished.wait(timeout: .now() + responseDeadline) == .timedOut {
+            // The status is set under this lock, so a response cannot slip in between.
+            wasGivenUp = transfer.withLock { transfer in
+                guard transfer.status == 0 else { return false }
+                transfer.task?.cancel()
+                return true
+            }
+            finished.wait()
+        } else if responseDeadline == nil {
+            finished.wait()
+        }
+        let (read, status, total) = transfer.withLock { transfer in
             transfer.task = nil
             transfer.destination = nil
             // A transfer cut short still delivered its first part; mpv asks for the rest.
             let read = transfer.status == 206 && transfer.filled > 0 ? transfer.filled : -1
             return (read, transfer.status, transfer.total)
         }
+        return (read, status, total, wasGivenUp)
     }
 
     // MARK: - URLSessionDataDelegate

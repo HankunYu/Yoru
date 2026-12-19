@@ -68,8 +68,12 @@ final class MPVPlayer: @unchecked Sendable {
 
         // On any failure above or here, deinit runs `destroy()` and releases the handle.
         try Self.check(mpv_initialize(handle), "mpv_initialize")
+        let continuation = continuation
         self.streamProtocols = streamProtocols.map { scheme, opener in
-            MPVStreamProtocol.register(scheme, opener: opener, on: handle)
+            MPVStreamProtocol.register(
+                scheme, opener: opener, retry: .playback,
+                onStatus: { continuation.yield(.streamStatus($0)) }, on: handle
+            )
         }
     }
 

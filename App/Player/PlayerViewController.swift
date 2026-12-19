@@ -238,6 +238,11 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             model.onStep = { [weak self] offset in self?.step(offset) }
             model.onSelectPlaylistEntry = { [weak self] index in self?.play(at: index) }
             model.onReachedEnd = { [weak self] in self?.playbackReachedEnd() }
+            model.onInterrupted = { [weak self] in self?.saveResumePosition() }
+            model.onReload = { [weak self] in
+                guard let self else { return }
+                load(target)
+            }
             // Cached so the background handler can restore it without a synchronous read.
             player.observe("vid", format: .string)
             // The layer decides the peak the output is described with; mpv renders to it.
@@ -283,7 +288,8 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         model.initialSubtitleChoice = target.initialSubtitleChoice
         model.discLanguages = (target.audioLanguages, target.subtitleLanguages)
         model.awaitsDiscTrackChoice = target.isOwnPlaylist && !WatchHistory.shared.hasEntry(forLocation: target.location)
-        model.beginLoading()
+        let scheme = URL(string: target.location)?.scheme
+        model.beginLoading(isServedByApp: scheme.map { MediaSources.streamProtocols.keys.contains($0) } ?? false)
 
         // Given up front rather than added once the file is loaded, so they take part in
         // mpv's track selection, and a remembered `sid` can point at one of them.
@@ -415,7 +421,10 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         case .endFile(.endOfFile):
             // Only reached when mpv.conf sets `keep-open=no`; otherwise mpv pauses on the
             // last frame and the model reports the end. There is no frame to stay on here.
-            if endAction == .next, model.hasNext {
+            if case .lost = model.connection {
+                // Not the file's end: the connection was lost, which the model says.
+                model.handle(event)
+            } else if endAction == .next, model.hasNext {
                 step(1)
             } else {
                 model.onClose?()
@@ -494,7 +503,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     /// switcher, or killed in the background. So the position is also saved whenever the
     /// app stops being active, and every so often while playing.
     @objc private func saveResumePosition() {
-        guard resumesPlayback else { return }
+        guard resumesPlayback, model.canSaveResumePosition else { return }
         // Near the end there is nothing worth resuming, and what an earlier save left
         // behind has to go too.
         player?.command(model.isNearEnd ? "delete-watch-later-config" : "write-watch-later-config")
@@ -534,6 +543,8 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
         let backdrop = host(PlayerBackdrop(model: model) { [weak self] in self?.environmentDiagnostics() ?? [] })
         backdrop.isUserInteractionEnabled = false
+        // Empty, and so without a size to take touches with, unless there is a notice.
+        let notice = host(PlayerNoticeCard(model: model))
         let topBar = host(PlayerTopBar(model: model))
         let transport = host(PlayerTransport(model: model))
         let seekPanel = host(PlayerBottomBar(model: model))
@@ -588,6 +599,11 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             backdropBottom,
             backdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            // Over the picture, above the transport and the buffering indicator.
+            notice.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
+            notice.bottomAnchor.constraint(equalTo: backdrop.centerYAnchor, constant: -64),
+            notice.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
 
             topBar.topAnchor.constraint(equalTo: guide.topAnchor),
 

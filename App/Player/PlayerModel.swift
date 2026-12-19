@@ -142,6 +142,15 @@ struct OSDMessage: Equatable {
 ///
 /// Mirrors mpv properties (the single source of truth) and turns UI intents into mpv
 /// commands. All mpv calls are asynchronous; see `MPVPlayer`.
+/// How the source of an app-served stream is doing.
+enum StreamConnection: Equatable {
+    case connected
+    /// A read failed and is being tried again.
+    case reconnecting
+    /// Reading was given up. mpv plays out what it has and stops as at the file's end.
+    case lost(MPVStreamError)
+}
+
 @MainActor
 @Observable
 final class PlayerModel {
@@ -158,10 +167,25 @@ final class PlayerModel {
     private var streamSpeed: Int = 0
     private var speedSamplingTask: Task<Void, Never>?
 
-    /// Whether the picture is waiting for data: opening a file, or refilling the cache.
-    var isWaiting: Bool { isLoading || isBuffering }
-    /// The rate data is arriving at while waiting; 0 when unknown.
-    var transferSpeed: Int { max(cacheSpeed, streamSpeed) }
+    /// A seek has gone on for longer than one into what is at hand takes. mpv does not
+    /// call a seek waiting for the cache, though the picture stands still just the same.
+    private var isSeekSlow = false
+    private var slowSeekTask: Task<Void, Never>?
+
+    /// Whether the picture is waiting for data: opening a file, refilling the cache, or
+    /// seeking to where the data is yet to come from. Scrubbing seeks without end and
+    /// shows its own preview, so it is not waiting.
+    var isWaiting: Bool { isLoading || isBuffering || (isSeekSlow && !isScrubbing) }
+    /// The rate data is arriving at while waiting; 0 when unknown, and while the connection
+    /// is down. For a stream the app serves it is the app's own count: mpv leaves
+    /// `cache-speed` at its last value for as long as a read is stuck, which is exactly
+    /// when the rate is looked at.
+    var transferSpeed: Int {
+        guard connection == .connected else { return 0 }
+        return isServedByApp ? streamSpeed : max(cacheSpeed, streamSpeed)
+    }
+    /// Whether the file being played comes through an app-served stream.
+    private var isServedByApp = false
     /// Whether a rate is worth showing for the current wait: there is one from mpv's cache,
     /// or app-served streams have delivered something. Once shown it stays, reading zero
     /// during a stall rather than vanishing.
@@ -218,7 +242,44 @@ final class PlayerModel {
     let offersDiagnostics = YoruOptions.load().diagnostics
     /// Raw string values of observed diagnostic properties.
     private(set) var diagnostics: [String: String] = [:]
-    private(set) var errorMessage: String?
+    /// Why the file cannot be played at all, once that is known.
+    private(set) var failure: PlayerNotice?
+    private(set) var connection = StreamConnection.connected
+    /// Whether to say that the connection is being restored: only once that has taken a
+    /// moment, as most drops are over before anyone could read about them.
+    private var showsReconnecting = false
+    /// What to say over the picture, if anything. A connection being restored is only
+    /// spoken of while the picture waits for it: what the cache covers nobody needs to
+    /// hear about.
+    var notice: PlayerNotice? {
+        if let failure { return failure }
+        switch connection {
+        case .lost(let error):
+            return PlayerNotice(
+                symbol: "wifi.slash", title: String(localized: "The connection was lost (´；ω；`)"),
+                detail: Self.reason(for: error), offersRetry: true
+            )
+        case .reconnecting where showsReconnecting && isWaiting:
+            return PlayerNotice(
+                symbol: "wifi.exclamationmark", title: String(localized: "Connection lost, reconnecting… (´・ω・`)")
+            )
+        default:
+            return nil
+        }
+    }
+
+    private static func reason(for error: MPVStreamError) -> String {
+        switch error {
+        case .interrupted, .unanswered: String(localized: "The server could not be reached.")
+        case .unavailable(.unauthorized): String(localized: "Wrong username or password.")
+        case .unavailable(.notFound): String(localized: "The file is no longer on the server.")
+        case .unavailable(.replaced): String(localized: "The file on the server was replaced by another.")
+        case .unavailable(.unsupported): String(localized: "The server answered in a way that cannot be played from.")
+        }
+    }
+    @ObservationIgnored private var reconnectingNoticeTask: Task<Void, Never>?
+    /// Whether mpv stopped as at the file's end because the connection was lost.
+    @ObservationIgnored private var wasInterrupted = false
     /// The first error mpv logged for the file being opened: the reason given when it
     /// fails. The first, as what follows tends to be its consequence ("Failed to open").
     @ObservationIgnored private var firstMPVError: String?
@@ -232,6 +293,10 @@ final class PlayerModel {
     /// Moves to the neighboring file of the folder: -1 for the previous, 1 for the next.
     var onStep: ((Int) -> Void)?
     var onReachedEnd: (() -> Void)?
+    /// Playback stopped short of the file's end because the connection was lost.
+    var onInterrupted: (() -> Void)?
+    /// Opens the current file again.
+    var onReload: (() -> Void)?
     /// Set before loading to have the starting subtitle picked once the file is loaded.
     var initialSubtitleChoice: PlaybackTarget.InitialSubtitleChoice?
     // The file is loaded and the choice waits for the track list that reflects mpv's own.
@@ -280,6 +345,15 @@ final class PlayerModel {
     private static let normalizeFilter = "@yoru-normalize:dynaudnorm=g=5:f=250:r=0.9:p=0.5"
     private var isScrubbing = false
     private var seekInFlight = false
+    /// Where the seek in flight is going.
+    private var seekTarget: Double?
+    /// Whether `position` is kept as it was when the connection was lost. mpv takes the
+    /// loss for the end of the file, and reports its position accordingly.
+    private var holdsPosition = false
+    /// Whether mpv's own position is where playback stands, and so worth saving to resume
+    /// from. It is not once a seek has ended in a lost connection: mpv is then at the
+    /// file's end, never having got to where the seek was going.
+    private(set) var canSaveResumePosition = true
     private var pendingSeek: (target: Double, exact: Bool)?
     /// Whether the file can seek outside what is cached; seeks are paced only if so.
     private var isSeekable = true
@@ -309,6 +383,7 @@ final class PlayerModel {
         player.observe("media-title", format: .string)
         player.observe("pause", format: .flag)
         player.observe("paused-for-cache", format: .flag)
+        player.observe("seeking", format: .flag)
         player.observe("cache-speed", format: .int)
         player.observe("demuxer-cache-time", format: .double)
         player.observe("idle-active", format: .flag)
@@ -444,11 +519,16 @@ final class PlayerModel {
     }
 
     /// Called when a file starts opening.
-    func beginLoading() {
+    /// - Parameter isServedByApp: The file comes through one of the app's own streams.
+    func beginLoading(isServedByApp: Bool) {
+        self.isServedByApp = isServedByApp
         isLoading = true
         // What was said about the previous file does not apply to this one.
-        errorMessage = nil
+        failure = nil
+        holdsPosition = false
+        canSaveResumePosition = true
         firstMPVError = nil
+        setConnection(.connected)
         updateSpeedSampling()
     }
 
@@ -491,14 +571,63 @@ final class PlayerModel {
     }
 
     func detach() {
+        reconnectingNoticeTask?.cancel()
+        slowSeekTask?.cancel()
         speedSamplingTask?.cancel()
         hideControlsTask?.cancel()
         hideOSDTask?.cancel()
         player = nil
     }
 
-    func report(error: String) {
-        errorMessage = error
+    /// Says that the file cannot be played, with `message` as all there is to say.
+    func report(error message: String) {
+        failure = PlayerNotice(symbol: "exclamationmark.triangle", title: message)
+    }
+
+    private func setConnection(_ connection: StreamConnection) {
+        reconnectingNoticeTask?.cancel()
+        reconnectingNoticeTask = nil
+        showsReconnecting = false
+        self.connection = connection
+        if connection == .connected {
+            wasInterrupted = false
+        }
+        if case .lost = connection, !holdsPosition {
+            holdsPosition = true
+            if seekInFlight, let target = pendingSeek?.target ?? seekTarget {
+                position = target
+                canSaveResumePosition = false
+            }
+        }
+        guard connection == .reconnecting else { return }
+        reconnectingNoticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.showsReconnecting = true
+        }
+    }
+
+    /// Opens the file again if it failed to open; otherwise reads again from where
+    /// playback stopped after the connection was lost.
+    func retry() {
+        guard failure == nil else {
+            onReload?()
+            return
+        }
+        let resumes = wasInterrupted
+        setConnection(.connected)
+        keepControlsVisible()
+        guard !isIdle else {
+            // Under `keep-open=no` mpv has let go of the file.
+            onReload?()
+            return
+        }
+        // Any seek makes mpv read again; this one stays where it is.
+        sendSeek(to: position, exact: true)
+        if resumes {
+            // mpv paused as it does at the end of a file.
+            player?.setProperty("pause", "no")
+        }
     }
 
     func handle(_ event: MPVEvent) {
@@ -520,9 +649,12 @@ final class PlayerModel {
         case .endFile(let reason):
             // Covers a file that failed to open; a new one sets it again.
             isLoading = false
-            if reason == .error, errorMessage == nil {
-                let message = String(localized: "This file or address couldn't be opened (´；ω；`)")
-                report(error: firstMPVError.map { message + "\n" + $0 } ?? message)
+            if reason == .error, failure == nil {
+                failure = PlayerNotice(
+                    symbol: "exclamationmark.triangle",
+                    title: String(localized: "This file or address couldn't be opened (´；ω；`)"),
+                    detail: firstMPVError, offersRetry: true
+                )
             }
             // Seeks belong to the file that ended.
             seekInFlight = false
@@ -532,6 +664,12 @@ final class PlayerModel {
             // Kept to say why a file fails to open; shown, never acted on.
             if firstMPVError == nil, level == "error" || level == "fatal" {
                 firstMPVError = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        case .streamStatus(let status):
+            switch status {
+            case .reconnecting: setConnection(.reconnecting)
+            case .recovered: setConnection(.connected)
+            case .lost(let error): setConnection(.lost(error))
             }
         case .videoReconfig, .shutdown:
             break
@@ -724,6 +862,7 @@ final class PlayerModel {
     func endScrub() {
         guard isScrubbing else { return }
         isScrubbing = false
+        updateSpeedSampling()
         finishSeeking(at: position)
         if resumesAfterScrub {
             resumesAfterScrub = false
@@ -959,11 +1098,18 @@ final class PlayerModel {
 
     private func sendSeek(to target: Double, exact: Bool) {
         seekInFlight = isSeekable
+        seekTarget = target
         player?.command("seek", String(target), exact ? "absolute+exact" : "absolute+keyframes")
     }
 
     private func seekDidComplete() {
         seekInFlight = false
+        seekTarget = nil
+        if connection == .connected {
+            // mpv is where it says it is again.
+            holdsPosition = false
+            canSaveResumePosition = true
+        }
         if let (target, exact) = pendingSeek {
             pendingSeek = nil
             sendSeek(to: target, exact: exact)
@@ -984,6 +1130,21 @@ final class PlayerModel {
         case "paused-for-cache":
             isBuffering = value.flagValue ?? false
             updateSpeedSampling()
+        case "seeking":
+            slowSeekTask?.cancel()
+            slowSeekTask = nil
+            if value.flagValue == true {
+                // Seeks within a local file or the cache are over well before this.
+                slowSeekTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard !Task.isCancelled, let self else { return }
+                    isSeekSlow = true
+                    updateSpeedSampling()
+                }
+            } else {
+                isSeekSlow = false
+                updateSpeedSampling()
+            }
         case "cache-speed":
             cacheSpeed = value.intValue ?? 0
         case "demuxer-cache-time":
@@ -992,6 +1153,14 @@ final class PlayerModel {
             isSeekable = value.flagValue ?? true
         case "eof-reached":
             let reached = value.flagValue ?? false
+            if reached, case .lost = connection {
+                // mpv takes the read that failed for the end of the file. It is not: the
+                // file is neither finished nor followed by the next one.
+                wasInterrupted = true
+                seekDidComplete()
+                onInterrupted?()
+                return
+            }
             guard reached != hasReachedEnd else { return }
             hasReachedEnd = reached
             if reached {
@@ -1002,7 +1171,7 @@ final class PlayerModel {
         case "idle-active":
             isIdle = value.flagValue ?? true
         case "time-pos":
-            guard !isScrubbing, let newPosition = value.doubleValue else { return }
+            guard !isScrubbing, !holdsPosition, let newPosition = value.doubleValue else { return }
             position = newPosition
             if osd?.symbol == Self.positionSymbol {
                 osd?.text = positionText

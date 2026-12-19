@@ -162,21 +162,37 @@ final class SMBConnection {
         return file
     }
 
-    /// Returns the number of bytes read, 0 at the end of the file, or a negative value on error.
-    func read(_ file: File, into buffer: UnsafeMutableRawPointer, count: Int) -> Int {
-        Self.lock.withLock { smbc_getFunctionRead(context)?(context, file, buffer, count) ?? -1 }
+    /// Returns the number of bytes read, 0 at the end of the file.
+    func read(_ file: File, into buffer: UnsafeMutableRawPointer, count: Int) throws(SMBError) -> Int {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        guard let read = smbc_getFunctionRead(context) else { throw SMBError(code: ENOSYS) }
+        let count = read(context, file, buffer, count)
+        guard count >= 0 else { throw SMBError(code: errno) }
+        return count
     }
 
     func seek(_ file: File, to offset: Int64) -> Bool {
         Self.lock.withLock { (smbc_getFunctionLseek(context)?(context, file, offset, SEEK_SET) ?? -1) >= 0 }
     }
 
-    func size(of file: File) -> Int64? {
+    /// What tells an open file from one that took its place: the server's ID for it and
+    /// its size. A replacement gets a new ID; a file still being written only grows.
+    struct FileStamp {
+        let id: UInt64
+        let size: Int64
+    }
+
+    func stamp(of file: File) -> FileStamp? {
         Self.lock.lock()
         defer { Self.lock.unlock() }
         var status = stat()
         guard let fstat = smbc_getFunctionFstat(context), fstat(context, file, &status) >= 0 else { return nil }
-        return Int64(status.st_size)
+        return FileStamp(id: UInt64(status.st_ino), size: Int64(status.st_size))
+    }
+
+    func size(of file: File) -> Int64? {
+        stamp(of: file)?.size
     }
 
     func close(_ file: File) {
