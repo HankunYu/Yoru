@@ -312,9 +312,11 @@ struct BrowserView: View {
             importFiles(result)
         }
         .onAppear { reload() }
-        // Files may have been added or removed through the Files app meanwhile.
+        // Files may have been added or removed through the Files app meanwhile. Not while
+        // the player covers the browser: nobody sees the listing, and on a server whose
+        // connection just dropped it keeps the player from reconnecting until it times out.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { reload() }
+            if phase == .active, playing == nil { reload() }
         }
         .onChange(of: sortOrder) {
             items = items.sorted(by: sortOrder)
