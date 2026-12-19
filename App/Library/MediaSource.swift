@@ -41,9 +41,9 @@ enum MediaSources {
 
     static let streamProtocols: [String: MPVStreamOpener] = [
         MediaServer.Kind.smb.scheme: SMBSource.openStream,
-        // Plain smb:// links too. mpv could open them itself, but through the same
-        // libsmbclient and outside the lock every other use of it takes, which crashes
-        // when the two run at once. Registered here they take precedence over mpv's own.
+        // Plain smb:// links too. mpv could open them itself, through the libsmbclient its
+        // FFmpeg is built with, but then without the retries and notices the app's own
+        // streams have. Registered here they take precedence over mpv's own.
         SMBSource.linkScheme: SMBSource.openLink,
         MediaServer.Kind.webDAV.scheme: WebDAVSource.openStream,
     ]
@@ -140,20 +140,22 @@ struct SMBSource: MediaSource {
     /// Read on the browsing connection: opening one for every small file would cost a
     /// login each.
     func data(of url: URL) async throws -> Data {
-        guard let (serverID, path) = MediaServer.parse(url) else { throw SMBError(code: ENOENT) }
-        return try await SMBSession.session(for: serverID).run { connection throws(SMBError) in
-            let file = try connection.openFile(path)
+        guard let (serverID, path) = MediaServer.parse(url), let share = path.first else { throw SMBError(code: ENOENT) }
+        let file = Array(path.dropFirst())
+        return try await SMBSession.session(for: serverID).run(in: share) { connection throws(SMBError) in
+            let file = try connection.openFile(file)
             defer { connection.close(file) }
-            guard let size = connection.size(of: file), size <= Int64(MediaSources.dataLimit) else {
-                throw SMBError(code: EFBIG)
-            }
+            let size = try connection.stamp(of: file).size
+            guard size <= Int64(MediaSources.dataLimit) else { throw SMBError(code: EFBIG) }
             var data = Data(count: Int(size))
             var filled = 0
             while filled < data.count {
                 let read: Int
                 do {
                     read = try data.withUnsafeMutableBytes { buffer in
-                        try connection.read(file, into: buffer.baseAddress! + filled, count: buffer.count - filled)
+                        try connection.read(
+                            file, into: buffer.baseAddress! + filled, count: buffer.count - filled, at: Int64(filled)
+                        )
                     }
                 } catch {
                     throw error as? SMBError ?? SMBError(code: EIO)
@@ -169,7 +171,7 @@ struct SMBSource: MediaSource {
         guard item.kind == .file, let (serverID, path) = MediaServer.parse(item.url) else { return nil }
         return FileTransfer(name: item.name, totalBytes: Int64(item.size ?? 0)) { destination, progress in
             guard let credentials = SMBCredentials(serverID: serverID) else { throw SMBError(code: ENOENT) }
-            let stream = try SMBStream(credentials: credentials, path: path)
+            let stream = try SMBStream(credentials: credentials, path: path, isRetried: false)
             defer { stream.close() }
             let chunkSize = 1 << 20
             let buffer = UnsafeMutableRawPointer.allocate(byteCount: chunkSize, alignment: 16)
@@ -183,8 +185,13 @@ struct SMBSource: MediaSource {
 
     func contents(of directory: URL) async throws -> [BrowserItem] {
         guard let (serverID, path) = MediaServer.parse(directory) else { throw SMBError(code: ENOENT) }
-        let entries = try await SMBSession.session(for: serverID).run { connection throws(SMBError) in
-            path.isEmpty ? try connection.shares() : try connection.contents(of: path)
+        let session = SMBSession.session(for: serverID)
+        let entries: [SMBEntry]
+        if let share = path.first {
+            let directory = Array(path.dropFirst())
+            entries = try await session.run(in: share) { connection throws(SMBError) in try connection.contents(of: directory) }
+        } else {
+            entries = try await session.shares()
         }
         return entries.map { entry in
             BrowserItem(

@@ -76,7 +76,7 @@ host-driven resizing, and the `GESTURE_*` key names). The GPL build is used.
 - `Docs/Design.md` — design notes: decisions, what was verified on the device, and why
   things are the way they are.
 - `Screenshots/` — the UI test that captures the App Store screenshots.
-- `Vendor/CSMBClient` — a module map exposing `libsmbclient.h`.
+- `Vendor/CSMB2` — libsmb2, as a local Swift package.
 - `Design/` — app icon drafts.
 
 ## License
@@ -84,11 +84,12 @@ host-driven resizing, and the `GESTURE_*` key names). The GPL build is used.
 YORU is free software, licensed under the GNU General Public License, version 3 or (at
 your option) any later version; see [LICENSE](LICENSE). The libraries it links (mpv and
 FFmpeg in their GPL builds, and libsmbclient, which is GPLv3 or later) make any built copy
-of the app a GPLv3 work as well.
+of the app a GPLv3 work as well. libsmb2, in `Vendor/CSMB2`, is under the LGPL 2.1.
 
 See [PRIVACY.md](PRIVACY.md) for the privacy policy.
 
 ## Third-party
 
-mpv, FFmpeg and libsmbclient (through MPVKit), libass, libplacebo, MoltenVK and LuaJIT.
+mpv, FFmpeg and libsmbclient (through MPVKit), libsmb2, libass, libplacebo, MoltenVK and
+LuaJIT.
 The bundled subtitle font is Noto Sans CJK SC (SIL Open Font License).

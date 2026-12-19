@@ -168,7 +168,7 @@ struct ServerEditorView: View {
             let credentials = SMBCredentials(host: server.address, username: server.username, password: password)
             return await Task.detached(priority: .userInitiated) { () -> String? in
                 do throws(SMBError) {
-                    _ = try SMBConnection(credentials).shares()
+                    _ = try SMBConnection.shares(of: credentials)
                     return nil
                 } catch {
                     #if DEBUG

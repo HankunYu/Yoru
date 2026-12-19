@@ -35,7 +35,7 @@ Yoru/
 ├─ Sources/
 │   ├─ MediaSource # protocol: list(dir), playbackURL(item) + per-source mpv options
 │   ├─ LocalSource
-│   ├─ SMBSource   # libsmbclient for listing and playback (app-served stream, see below)
+│   ├─ SMBSource   # libsmb2 for listing and playback (app-served stream, see below)
 │   └─ WebDAVSource# listing via PROPFIND; playback via mpv-native http(s)/dav(s)
 ├─ Library/        # Source-agnostic: sibling subtitle matching, same-folder playlist
 ├─ Player/         # Metal layer view, gesture → virtual key → `keypress`, OSD split
@@ -45,7 +45,7 @@ Yoru/
 - `MediaSource` 只有 `list` 与 `playbackURL`;字幕匹配、连播由 `Library` 在 `list(parent)` 结果上统一完成,
   三种来源同一路径(本地也不依赖 `sub-auto`,mpv 对 URL 不做 sub-auto)。
 - 凭据不进 URL(watch_later 以 URL 为键):WebDAV 用 `http-header-fields` 传 Authorization,
-  SMB 走 libsmbclient 认证途径;凭据存 Keychain。
+  SMB 的登录信息在连接时直接交给 libsmb2;凭据存 Keychain。
 
 ## mpv 配置
 
@@ -185,20 +185,36 @@ both choices are app UI state in UserDefaults. One `UICollectionView` serves bot
 ## SMB browsing
 
 Saved servers are listed on the root screen and browsed with the same grid and list as
-local files. This replaces the earlier plan of libsmb2 listing plus mpv-native `smb://`.
+local files.
 
-- **One library**: libsmbclient, already part of the GPL MPVKit build, lists shares and
-  directories (`SMBConnection`) and reads files for playback (`SMBStream`).
+- **One library**: libsmb2 lists shares and directories (`SMBConnection`) and reads files
+  for playback (`SMBStream`). It replaced libsmbclient, which blocks in every call: a
+  read on a connection that had died could not be interrupted, freeing such a connection
+  waited for the server again, and all of it sat behind one process-wide lock, so that
+  recovering from a change of network took about 30 s. libsmb2 hands out its sockets and
+  is driven from `SMBConnection`, which waits only as long as it is told to and can be
+  woken from another thread; a dead connection is dropped by closing its socket. Measured
+  on the same file and Wi-Fi, both read at about 50 MiB/s, and libsmb2 recovers from a
+  change of network in about 5 s.
 - **No credentials in URLs**: items are addressed as `yoru-smb://<server id>/<share>/<path>`.
   mpv opens that scheme through libmpv's `stream_cb` (`MPVStreamProtocol`), and the app
   looks the login up when connecting. An `smb://user:pass@host` URL would have put the
   password into mpv's log and the `watch_later` files in Documents.
 - **Storage**: `ServerStore` keeps name, host and username as JSON in Application Support;
   passwords are Keychain items (`AfterFirstUnlock`, so background playback can reconnect).
-- **Connections**: a libsmbclient context is not thread-safe. Browsing uses one context per
-  server on its own serial queue (`SMBSession`); each playing file has its own context.
-- **Module**: MPVKit's `Libsmbclient` module is an umbrella over headers that need
-  `talloc.h` and cannot be imported, so `Vendor/CSMBClient` exposes `libsmbclient.h` alone.
+- **Connections**: a libsmb2 context is a connection to one share, used by one thread at a
+  time. Browsing keeps one per share looked into, all of a server's on one serial queue
+  (`SMBSession`); each playing file has its own. Contexts are independent but for a list
+  of them that libsmb2 changes without a lock when one is made or destroyed, which
+  `SMBConnection` guards.
+- **Module**: `Vendor/CSMB2` is libsmb2 7.0.0 as a local Swift package, its sources
+  unchanged but for the module map: the one it ships also lists the headers of libdcerpc,
+  a separate library that is not built here. Listing shares needs none of it.
+- **Guests**: a server saved without a username is first logged in to anonymously, which
+  is how Samba knows a guest, and if that is refused as the account named `guest`, which
+  is how Windows does.
+- **Not supported**: SMB1, Kerberos and DFS. A login the server refuses arrives from
+  libsmb2 as a refused connection; `SMBError` tells the two apart by the server's status.
 - **Discovery**: Bonjour `_smb._tcp` via `NWBrowser`; the host name comes from
   `DNSServiceResolve`, since the service's display name is not an address.
 - **Subtitles**: mpv scans for same-folder subtitles only for local files, so the browser
@@ -377,8 +393,9 @@ speed, A-B loop).
 ## Streams served to mpv
 
 - **Every `smb://` goes through the app.** Pasted links are registered as a stream
-  protocol too, ahead of mpv's own handler, so all libsmbclient use sits behind
-  `SMBConnection`'s lock. A link must name a file; servers and shares are browsed by
+  protocol too, ahead of mpv's own handler, which would read them through the
+  libsmbclient its FFmpeg is built with, without the app's retries and notices. A link
+  must name a file; servers and shares are browsed by
   adding the server.
 - **`BlockCachedStream`** wraps every app-served stream: 1 MB blocks, the 8 most recently
   used kept. A seek only moves a position. Needed for files whose audio and video are

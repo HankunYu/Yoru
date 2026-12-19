@@ -1,5 +1,5 @@
-import CSMBClient
 import Foundation
+import SMB2
 
 /// What is needed to reach one SMB server.
 struct SMBCredentials: Sendable {
@@ -19,11 +19,49 @@ struct SMBCredentials: Sendable {
         self.username = username
         self.password = password
     }
+
+    /// An account to log in as. Without a password the login is anonymous: nobody's.
+    struct Login: Equatable {
+        var domain: String?
+        var user: String
+        var password: String?
+    }
+
+    /// The logins to try, in order. A name given as `DOMAIN\\user` is taken apart. Without
+    /// a name the visitor is a guest, which servers know in two ways: Samba lets in an
+    /// anonymous login, Windows its account named Guest.
+    var logins: [Login] {
+        guard !username.isEmpty else {
+            return [Login(user: "guest", password: nil), Login(user: "guest", password: "")]
+        }
+        if let slash = username.firstIndex(of: "\\"), slash != username.startIndex {
+            let user = String(username[username.index(after: slash)...])
+            if !user.isEmpty {
+                return [Login(domain: String(username[..<slash]), user: user, password: password)]
+            }
+        }
+        return [Login(user: username, password: password)]
+    }
 }
 
 struct SMBError: Error, LocalizedError {
-    /// The `errno` libsmbclient reported.
+    /// An `errno`, as libsmb2 reports failures.
     let code: Int32
+
+    /// What a failed command means, from libsmb2's `errno` and the server's own status.
+    /// libsmb2 calls a refused login a refused connection, which it is not.
+    init(code: Int32, serverStatus: UInt32) {
+        let refusedLogins = [
+            SMB2_STATUS_LOGON_FAILURE, SMB2_STATUS_WRONG_PASSWORD, SMB2_STATUS_ACCOUNT_RESTRICTION,
+            SMB2_STATUS_ACCOUNT_DISABLED, SMB2_STATUS_ACCOUNT_LOCKED_OUT, SMB2_STATUS_ACCOUNT_EXPIRED,
+            SMB2_STATUS_PASSWORD_EXPIRED, SMB2_STATUS_PASSWORD_MUST_CHANGE,
+        ].map { UInt32(truncatingIfNeeded: $0) }
+        self.code = refusedLogins.contains(serverStatus) ? EACCES : code
+    }
+
+    init(code: Int32) {
+        self.code = code
+    }
 
     var errorDescription: String? {
         switch code {
@@ -47,134 +85,13 @@ struct SMBEntry: Sendable {
     let modified: Date?
 }
 
-/// One libsmbclient context: a connection to a server with its own authentication state.
+/// One libsmb2 context: a connection to one share of a server, with its own login.
 ///
-/// Every call into libsmbclient, on any instance, takes one process-wide lock. Contexts
-/// are not independent: the library keeps process-global state (its configuration and
-/// talloc's stack of temporary frames), and two threads inside it at once, even on
-/// different contexts, corrupt that state and abort the process.
+/// libsmb2 does not block. It hands out its sockets and is driven from here, so a call
+/// waits no longer than `patience` for the server, and `cancel()` wakes it from another
+/// thread. Connections are independent of one another; calls on one come one at a time.
 final class SMBConnection {
     typealias File = OpaquePointer
-
-    private let context: UnsafeMutablePointer<SMBCCTX>
-    private let host: String
-    private let credentialBox: Unmanaged<CredentialBox>
-
-    private final class CredentialBox {
-        let username: String
-        let password: String
-        init(_ credentials: SMBCredentials) {
-            username = credentials.username.isEmpty ? "guest" : credentials.username
-            password = credentials.password
-        }
-    }
-
-    private static let lock = NSLock()
-    private static let directoryAttribute: UInt16 = 0x10
-
-    init(_ credentials: SMBCredentials) throws(SMBError) {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        guard let context = smbc_new_context() else { throw SMBError(code: ENOMEM) }
-        let box = Unmanaged.passRetained(CredentialBox(credentials))
-        smbc_setOptionUserData(context, box.toOpaque())
-        smbc_setFunctionAuthDataWithContext(context) { context, _, _, _, _, username, usernameLength, password, passwordLength in
-            guard let data = smbc_getOptionUserData(context) else { return }
-            let box = Unmanaged<CredentialBox>.fromOpaque(data).takeUnretainedValue()
-            strlcpy(username, box.username, Int(usernameLength))
-            strlcpy(password, box.password, Int(passwordLength))
-        }
-        smbc_setTimeout(context, 10_000)
-        smbc_setOptionProtocols(context, "SMB2", "SMB3")
-        #if DEBUG
-        smbc_setDebug(context, 1)
-        smbc_setOptionDebugToStderr(context, 1)
-        #endif
-        guard smbc_init_context(context) != nil else {
-            let code = errno
-            smbc_free_context(context, 1)
-            box.release()
-            throw SMBError(code: code)
-        }
-        self.context = context
-        host = credentials.host
-        credentialBox = box
-    }
-
-    deinit {
-        Self.lock.withLock { _ = smbc_free_context(context, 1) }
-        credentialBox.release()
-    }
-
-    // MARK: - Listing
-
-    /// The server's disk shares, without the hidden administrative ones (`IPC$`, `C$`, ...).
-    func shares() throws(SMBError) -> [SMBEntry] {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        let directory = try openDirectory([])
-        defer { closeDirectory(directory) }
-        guard let read = smbc_getFunctionReaddir(context) else { throw SMBError(code: ENOSYS) }
-        let nameOffset = MemoryLayout<smbc_dirent>.offset(of: \.name)!
-        var shares: [SMBEntry] = []
-        while let entry = read(context, directory) {
-            guard entry.pointee.smbc_type == UInt32(SMBC_FILE_SHARE) else { continue }
-            let name = String(cString: UnsafeRawPointer(entry).advanced(by: nameOffset).assumingMemoryBound(to: CChar.self))
-            if !name.hasSuffix("$") {
-                shares.append(SMBEntry(name: name, isDirectory: true, size: nil, modified: nil))
-            }
-        }
-        return shares
-    }
-
-    /// The entries of a directory, given as path components starting with the share name.
-    func contents(of path: [String]) throws(SMBError) -> [SMBEntry] {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        let directory = try openDirectory(path)
-        defer { closeDirectory(directory) }
-        guard let read = smbc_getFunctionReaddirPlus(context) else { throw SMBError(code: ENOSYS) }
-        var entries: [SMBEntry] = []
-        // The listing was fetched in full when the directory was opened, so a failure has
-        // already been thrown there. `errno` says nothing here: libsmbclient leaves stray
-        // values in it even when a read succeeds, which made empty folders look like errors.
-        while let info = read(context, directory)?.pointee {
-            let name = String(cString: info.name)
-            if name.hasPrefix(".") { continue }
-            let isDirectory = info.attrs & Self.directoryAttribute != 0
-            entries.append(SMBEntry(
-                name: name,
-                isDirectory: isDirectory,
-                size: isDirectory ? nil : Int(info.size),
-                modified: Date(timeIntervalSince1970: TimeInterval(info.mtime_ts.tv_sec))
-            ))
-        }
-        return entries
-    }
-
-    // MARK: - Files
-
-    func openFile(_ path: [String]) throws(SMBError) -> File {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        guard let open = smbc_getFunctionOpen(context) else { throw SMBError(code: ENOSYS) }
-        guard let file = open(context, url(for: path), O_RDONLY, 0) else { throw SMBError(code: errno) }
-        return file
-    }
-
-    /// Returns the number of bytes read, 0 at the end of the file.
-    func read(_ file: File, into buffer: UnsafeMutableRawPointer, count: Int) throws(SMBError) -> Int {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        guard let read = smbc_getFunctionRead(context) else { throw SMBError(code: ENOSYS) }
-        let count = read(context, file, buffer, count)
-        guard count >= 0 else { throw SMBError(code: errno) }
-        return count
-    }
-
-    func seek(_ file: File, to offset: Int64) -> Bool {
-        Self.lock.withLock { (smbc_getFunctionLseek(context)?(context, file, offset, SEEK_SET) ?? -1) >= 0 }
-    }
 
     /// What tells an open file from one that took its place: the server's ID for it and
     /// its size. A replacement gets a new ID; a file still being written only grows.
@@ -183,39 +100,258 @@ final class SMBConnection {
         let size: Int64
     }
 
-    func stamp(of file: File) -> FileStamp? {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        var status = stat()
-        guard let fstat = smbc_getFunctionFstat(context), fstat(context, file, &status) >= 0 else { return nil }
-        return FileStamp(id: UInt64(status.st_ino), size: Int64(status.st_size))
+    /// libsmb2 keeps a list of all contexts, which making and destroying one changes
+    /// without a lock of its own. Both are over at once.
+    private static let registry = NSLock()
+    /// The share every server has for calls about itself, such as listing its shares.
+    private static let serverShare = "IPC$"
+
+    private var context: OpaquePointer?
+    /// A pipe polled along with the sockets; a byte written to it wakes the wait.
+    private let wake: (read: Int32, write: Int32)
+    /// How long a call may go without anything arriving from the server.
+    var patience: TimeInterval
+
+    /// The outcome of one command, set by libsmb2's callback.
+    private final class Outcome {
+        var status: Int32?
+        var data: UnsafeMutableRawPointer?
     }
 
-    func size(of file: File) -> Int64? {
-        stamp(of: file)?.size
+    init(_ credentials: SMBCredentials, share: String, patience: TimeInterval = 10) throws(SMBError) {
+        self.patience = patience
+        var ends: [Int32] = [0, 0]
+        guard pipe(&ends) == 0 else { throw SMBError(code: errno) }
+        wake = (ends[0], ends[1])
+        // Thrown past here, `deinit` still runs and closes the pipe.
+        var refusal = SMBError(code: EACCES)
+        for login in credentials.logins {
+            guard let context = Self.registry.withLock({ smb2_init_context() }) else { throw SMBError(code: ENOMEM) }
+            self.context = context
+            if let domain = login.domain {
+                smb2_set_domain(context, domain)
+            }
+            smb2_set_user(context, login.user)
+            // libsmb2 logs in anonymously when it has no password.
+            if let password = login.password {
+                smb2_set_password(context, password)
+            }
+            do {
+                _ = try run { context, callback, data in
+                    smb2_connect_share_async(context, credentials.host, share, login.user, callback, data)
+                }
+                return
+            } catch {
+                discard()
+                // Only a refusal is worth asking again as someone else.
+                guard error.code == EACCES else { throw error }
+                refusal = error
+            }
+        }
+        throw refusal
+    }
+
+    deinit {
+        discard()
+        Darwin.close(wake.read)
+        Darwin.close(wake.write)
+    }
+
+    // MARK: - Listing
+
+    /// The server's disk shares, without the hidden administrative ones (`IPC$`, `C$`, ...).
+    static func shares(of credentials: SMBCredentials) throws(SMBError) -> [SMBEntry] {
+        let connection = try SMBConnection(credentials, share: serverShare)
+        defer { connection.disconnect() }
+        let (status, data) = try connection.run { context, callback, data in
+            smb2_share_enum_async(context, SMB2_SHARE_INFO_1, callback, data)
+        }
+        guard let data else { throw SMBError(code: EIO) }
+        defer { connection.context.map { smb2_free_data($0, data) } }
+        // A positive status is the server's own refusal, with nothing listed.
+        guard status == 0 else { throw SMBError(code: EACCES) }
+        let reply = data.assumingMemoryBound(to: smb2_share_enum_reply.self).pointee
+        guard let shares = reply.share_info.info_1 else { return [] }
+        return (0..<Int(reply.entries_read)).compactMap { index in
+            let share = shares[index]
+            // The low bits are the kind; flags such as "hidden" sit above them.
+            guard share.type & 0xFFFF == UInt32(SMB2_SHARE_TYPE_DISKTREE), share.type & UInt32(SMB2_SHARE_TYPE_HIDDEN) == 0,
+                  let name = share.netname.map({ String(cString: $0) }), !name.hasSuffix("$") else { return nil }
+            return SMBEntry(name: name, isDirectory: true, size: nil, modified: nil)
+        }
+    }
+
+    /// The entries of a directory of the share; `path` is empty for its top.
+    func contents(of path: [String]) throws(SMBError) -> [SMBEntry] {
+        let (_, data) = try run { context, callback, data in
+            smb2_opendir_async(context, Self.joined(path), callback, data)
+        }
+        guard let data, let context else { throw SMBError(code: EIO) }
+        let directory = OpaquePointer(data)
+        defer { smb2_closedir(context, directory) }
+        var entries: [SMBEntry] = []
+        // The listing came whole with the reply; reading it asks the server nothing.
+        while let entry = smb2_readdir(context, directory)?.pointee {
+            let name = String(cString: entry.name)
+            if name.hasPrefix(".") { continue }
+            let isDirectory = entry.st.smb2_type == UInt32(SMB2_TYPE_DIRECTORY)
+            entries.append(SMBEntry(
+                name: name,
+                isDirectory: isDirectory,
+                size: isDirectory ? nil : Int(entry.st.smb2_size),
+                modified: Date(timeIntervalSince1970: TimeInterval(entry.st.smb2_mtime))
+            ))
+        }
+        return entries
+    }
+
+    // MARK: - Files
+
+    func openFile(_ path: [String]) throws(SMBError) -> File {
+        let (_, data) = try run { context, callback, data in
+            smb2_open_async(context, Self.joined(path), O_RDONLY, callback, data)
+        }
+        guard let data else { throw SMBError(code: EIO) }
+        return OpaquePointer(data)
+    }
+
+    func stamp(of file: File) throws(SMBError) -> FileStamp {
+        var status = smb2_stat_64()
+        do {
+            _ = try withUnsafeMutablePointer(to: &status) { status in
+                try run { context, callback, data in
+                    smb2_fstat_async(context, file, status, callback, data)
+                }
+            }
+        } catch {
+            throw error as? SMBError ?? SMBError(code: EIO)
+        }
+        return FileStamp(id: status.smb2_ino, size: Int64(status.smb2_size))
+    }
+
+    /// Reads at `offset`. Returns the number of bytes read, 0 at the end of the file; it
+    /// may be fewer than asked for, as a server takes only so much in one request.
+    func read(_ file: File, into buffer: UnsafeMutableRawPointer, count: Int, at offset: Int64) throws(SMBError) -> Int {
+        let most = context.map { Int(smb2_get_max_read_size($0)) } ?? 0
+        let count = UInt32(min(count, most))
+        let (status, _) = try run { context, callback, data in
+            smb2_pread_async(context, file, buffer.assumingMemoryBound(to: UInt8.self), count, UInt64(offset), callback, data)
+        }
+        return Int(status)
     }
 
     func close(_ file: File) {
-        Self.lock.withLock { _ = smbc_getFunctionClose(context)?(context, file) }
+        _ = try? run { context, callback, data in
+            smb2_close_async(context, file, callback, data)
+        }
+    }
+
+    // MARK: - Ending
+
+    /// Wakes a call that is waiting, which then fails. Safe from any thread.
+    func cancel() {
+        var byte: UInt8 = 1
+        _ = write(wake.write, &byte, 1)
+    }
+
+    /// Tells the server the share is done with, if it still answers, and lets go.
+    func disconnect() {
+        // A moment only: this is a courtesy, and a server that is gone gets none.
+        patience = min(patience, 1)
+        _ = try? run { context, callback, data in
+            smb2_disconnect_share_async(context, callback, data)
+        }
+        discard()
+    }
+
+    /// Lets go of the connection without a word to the server: the socket is closed and
+    /// whatever was under way ends. A server frees what a vanished client had open.
+    func discard() {
+        guard let context else { return }
+        self.context = nil
+        Self.registry.withLock { smb2_destroy_context(context) }
     }
 
     // MARK: - Private
 
-    private func openDirectory(_ path: [String]) throws(SMBError) -> OpaquePointer {
-        guard let open = smbc_getFunctionOpendir(context) else { throw SMBError(code: ENOSYS) }
-        guard let directory = open(context, url(for: path)) else { throw SMBError(code: errno) }
-        return directory
+    /// libsmb2 takes paths below the share with either slash.
+    private static func joined(_ path: [String]) -> String {
+        path.joined(separator: "/")
     }
 
-    private func closeDirectory(_ directory: OpaquePointer) {
-        _ = smbc_getFunctionClosedir(context)?(context, directory)
+    /// Starts a command and serves the connection until it is answered. A connection that
+    /// gave no answer is discarded: nothing more can come of it.
+    private func run(
+        _ start: (OpaquePointer, smb2_command_cb, UnsafeMutableRawPointer) -> Int32
+    ) throws(SMBError) -> (status: Int32, data: UnsafeMutableRawPointer?) {
+        guard let context else { throw SMBError(code: ENOTCONN) }
+        let outcome = Outcome()
+        let callback: smb2_command_cb = { _, status, data, outcome in
+            guard let outcome else { return }
+            let box = Unmanaged<Outcome>.fromOpaque(outcome).takeUnretainedValue()
+            box.status = status
+            box.data = data
+        }
+        // Kept alive past `discard()`, which answers what is pending through the callback.
+        defer { withExtendedLifetime(outcome) {} }
+        let started = start(context, callback, Unmanaged.passUnretained(outcome).toOpaque())
+        guard started == 0 else {
+            discard()
+            throw SMBError(code: started < 0 ? -started : EIO)
+        }
+        do {
+            try serve(context, until: outcome)
+        } catch {
+            discard()
+            throw error
+        }
+        guard let status = outcome.status else { throw SMBError(code: EIO) }
+        guard status >= 0 else {
+            throw SMBError(code: -status, serverStatus: UInt32(bitPattern: smb2_get_nterror(context)))
+        }
+        return (status, outcome.data)
     }
 
-    /// libsmbclient addresses everything by `smb://host/share/path`, percent-decoding each part.
-    private func url(for path: [String]) -> String {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        let encoded = path.map { $0.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0 }
-        return "smb://\(host)/" + encoded.joined(separator: "/")
+    private func serve(_ context: OpaquePointer, until outcome: Outcome) throws(SMBError) {
+        var lastHeard = Date()
+        while outcome.status == nil {
+            var count = 0
+            // How long libsmb2 wants to wait on an address before trying the next.
+            var connecting: Int32 = -1
+            guard let sockets = smb2_get_fds(context, &count, &connecting) else { throw SMBError(code: ENOTCONN) }
+            let events = Int16(truncatingIfNeeded: smb2_which_events(context))
+            var polled = (0..<count).map { pollfd(fd: sockets[$0], events: events, revents: 0) }
+            polled.append(pollfd(fd: wake.read, events: Int16(POLLIN), revents: 0))
+
+            let left = patience - Date().timeIntervalSince(lastHeard)
+            guard left > 0 else { throw SMBError(code: ETIMEDOUT) }
+            // libsmb2 keeps its own time only while it is served, a second apart at most.
+            var wait = min(Int32(left * 1000) + 1, 1000)
+            if connecting >= 0 {
+                wait = min(wait, connecting)
+            }
+            let ready = poll(&polled, nfds_t(polled.count), wait)
+            if ready < 0 {
+                if errno == EINTR { continue }
+                throw SMBError(code: errno)
+            }
+            if polled[count].revents != 0 { throw SMBError(code: ECANCELED) }
+            // A command the server refused is answered and the connection given up in one
+            // go, as a login is: what the answer says counts then, not that serving failed.
+            if ready == 0 {
+                guard smb2_service_fd(context, -1, 0) >= 0 || outcome.status != nil else {
+                    throw SMBError(code: ECONNRESET)
+                }
+                continue
+            }
+            for socket in polled[..<count] where socket.revents != 0 {
+                if socket.revents & Int16(POLLIN) != 0 {
+                    lastHeard = Date()
+                }
+                guard smb2_service_fd(context, socket.fd, Int32(socket.revents)) >= 0 || outcome.status != nil else {
+                    throw SMBError(code: ECONNRESET)
+                }
+            }
+        }
     }
 }

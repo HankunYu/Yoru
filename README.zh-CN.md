@@ -58,15 +58,15 @@ libmpv 来自 [MPVKit 的一个 fork](https://github.com/HankunYu/MPVKit/tree/yo
 - `App/` — 应用本体。`MPVCore` 封装 libmpv，`Player` 是播放界面，`Browser` 是文件和服务器浏览，`Network` 是 SMB 和 WebDAV，`Media` 是缩略图和进度文件，`Config` 负责读写配置文件，`Settings` 是设置界面。
 - `Docs/Design.md` — 设计笔记：做过的决定、在真机上验证过什么，以及为什么这样做。
 - `Screenshots/` — 拍 App Store 截图用的 UI 测试。
-- `Vendor/CSMBClient` — 暴露 `libsmbclient.h` 的 module map。
+- `Vendor/CSMB2` — libsmb2，作为本地 Swift 包。
 - `Design/` — 图标草稿。
 
 ## 协议
 
-YORU 是自由软件，以 GNU 通用公共许可证第 3 版或（由你选择）任何更新版本授权，见 [LICENSE](LICENSE)。它链接的库（GPL 构建的 mpv 和 FFmpeg，以及 GPLv3 或更新版本的 libsmbclient）使任何编译出来的应用同样是 GPLv3 作品。
+YORU 是自由软件，以 GNU 通用公共许可证第 3 版或（由你选择）任何更新版本授权，见 [LICENSE](LICENSE)。它链接的库（GPL 构建的 mpv 和 FFmpeg，以及 GPLv3 或更新版本的 libsmbclient）使任何编译出来的应用同样是 GPLv3 作品。`Vendor/CSMB2` 里的 libsmb2 以 LGPL 2.1 授权。
 
 隐私政策见 [PRIVACY.md](PRIVACY.md)。
 
 ## 第三方
 
-mpv、FFmpeg 和 libsmbclient（通过 MPVKit），libass、libplacebo、MoltenVK 和 LuaJIT。内置字幕字体为 Noto Sans CJK SC（SIL Open Font License）。
+mpv、FFmpeg 和 libsmbclient（通过 MPVKit），libsmb2，libass、libplacebo、MoltenVK 和 LuaJIT。内置字幕字体为 Noto Sans CJK SC（SIL Open Font License）。

@@ -226,3 +226,32 @@ struct SMBLinkTests {
         #expect(SMBSource.parseLink("https://nas.local/share/a.mkv") == nil)
     }
 }
+
+struct SMBLoginTests {
+    private func logins(_ username: String, password: String = "secret") -> [SMBCredentials.Login] {
+        SMBCredentials(host: "nas", username: username, password: password).logins
+    }
+
+    @Test func takesADomainOffTheUsername() {
+        #expect(logins("HOME\\ren") == [.init(domain: "HOME", user: "ren", password: "secret")])
+    }
+
+    @Test func leavesAPlainUsernameAlone() {
+        #expect(logins("ren") == [.init(user: "ren", password: "secret")])
+        // Nothing on one side of the slash is no domain and user.
+        #expect(logins("\\ren") == [.init(user: "\\ren", password: "secret")])
+        #expect(logins("HOME\\") == [.init(user: "HOME\\", password: "secret")])
+    }
+
+    @Test func withoutAUsernameComesAsAGuestBothWays() {
+        // Anonymously, then as the account named guest; a password without a name means nothing.
+        #expect(logins("", password: "secret") == [.init(user: "guest", password: nil), .init(user: "guest", password: "")])
+    }
+
+    @Test func aRefusedLoginIsNotARefusedConnection() {
+        // libsmb2 reports STATUS_LOGON_FAILURE as ECONNREFUSED.
+        #expect(SMBError(code: ECONNREFUSED, serverStatus: 0xC000_006D).code == EACCES)
+        #expect(SMBError(code: ECONNREFUSED, serverStatus: 0).code == ECONNREFUSED)
+        #expect(SMBError(code: ENOENT, serverStatus: 0xC000_0034).code == ENOENT)
+    }
+}
