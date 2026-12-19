@@ -213,6 +213,11 @@ local files.
 - **Guests**: a server saved without a username is first logged in to anonymously, which
   is how Samba knows a guest, and if that is refused as the account named `guest`, which
   is how Windows does.
+- **Tests**: `Scripts/smb-test-server` runs three Samba servers in Docker (no
+  requirements, signing required, SMB 3.1.1 with encryption required) holding known
+  files, and `Tests/SMBServerTests.swift` logs in, lists and reads against them. They are
+  skipped unless `YORU_SMB_TEST_HOST` says where the servers are; `run.sh` there has the
+  commands. Signing and encryption need nothing set: libsmb2 does what the server asks.
 - **Not supported**: SMB1, Kerberos and DFS. A login the server refuses arrives from
   libsmb2 as a refused connection; `SMBError` tells the two apart by the server's status.
 - **Discovery**: Bonjour `_smb._tcp` via `NWBrowser`; the host name comes from

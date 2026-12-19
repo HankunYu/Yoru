@@ -276,6 +276,7 @@ targets:
 
   # Unit tests for the app's pure logic. They run inside the app on a simulator:
   #   xcodebuild test -project Yoru.xcodeproj -scheme Yoru -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)'
+  # The SMB tests among them need the servers of Scripts/smb-test-server and are skipped without.
   YoruTests:
     type: bundle.unit-test
     platform: iOS
