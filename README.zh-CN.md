@@ -22,6 +22,8 @@
 
 YORU 是 iOS 上的 mpv 播放器，思路和 IINA 一样：打开文件就播放，底层是 mpv 的格式支持、选项和脚本，上层是原生界面。可以在 [App Store](https://apps.apple.com/app/id6834421053) 免费下载，也可以用这个仓库自己编译。
 
+新版本会先发到 [TestFlight](https://testflight.apple.com/join/2aYWyeST)，再上 App Store。
+
 ## 功能
 
 - mpv 能播的都能播：mkv、mp4、webm、rmvb 等，HEVC / AV1 硬件解码，HDR 输出，ASS 字幕。

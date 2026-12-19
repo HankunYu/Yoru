@@ -26,6 +26,9 @@ formats, options and scripting underneath and a native interface on top. It is o
 [App Store](https://apps.apple.com/app/id6834421053) for free, and can also be built from
 this repository.
 
+New builds reach [TestFlight](https://testflight.apple.com/join/2aYWyeST) before the App
+Store.
+
 ## What it does
 
 - Plays what mpv plays: mkv, mp4, webm, rmvb and the rest, HEVC / AV1 with hardware
