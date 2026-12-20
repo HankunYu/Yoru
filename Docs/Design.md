@@ -1,156 +1,211 @@
-# Yoru 设计方案
+# Yoru design notes
 
-> 状态:已确认方向,待 spike 验证。最后更新 2026-11-11。
+> Decisions, what was verified on the device, and why things are the way they are. The
+> first sections describe the plan of 2026-11-11 and its spike; later sections were added
+> as features were built, and say so where they replace an earlier one.
 
-## 定位
+## Purpose
 
-把 Linux 上那种简单强大的 mpv 装进 iPhone。不是媒体库 App:以 mpv 自身的配置体系
-(`mpv.conf` / `input.conf` / `watch_later` / Lua 脚本)为中心,App 只负责选文件、
-渲染、把触摸翻译成 mpv 输入。
+Put the simple, powerful mpv of Linux on an iPhone. Not a media library app: mpv's own
+configuration (`mpv.conf`, `input.conf`, `watch_later`, Lua scripts) is the center, and
+the app only picks files, renders, and turns touches into mpv input.
 
-- 自用、自签安装,不上 App Store,允许 GPL。
-- 片源:本地文件、SMB、WebDAV。
-- 需要:HDR、后台播放。
-- 不需要:弹幕、PiP、AirPlay、媒体库刮削。
-- 最低 iOS 18(目标机 iPhone Duo)。新系统才有的东西各收在一个入口里分版本:折叠屏与遮挡区域在 `DisplayRegionSource`,
-  玻璃效果在 `surface(in:)`,见文末「Older systems」。
+- On the App Store for free, GPLv3. (Planned at first as a self-signed app for personal
+  use only.)
+- Sources: local files, SMB, WebDAV.
+- Needed: HDR, background playback.
+- Not needed: danmaku, PiP, AirPlay, media library scraping.
+- iOS 18 at least (the target device is the iPhone Duo). What only newer systems have
+  sits behind one entry each: the fold and occluded regions in `DisplayRegionSource`,
+  glass in `surface(in:)`; see "Older systems".
 
-## 技术栈
+## Stack
 
-| 层 | 选择 |
+| Layer | Choice |
 |---|---|
-| 内核 | 自维护的 MPVKit fork(GPL 变体),为 iOS 打开 LuaJIT(解释器模式) |
-| 渲染 | `vo=gpu-next` + `gpu-api=vulkan` + `gpu-context=moltenvk`,`wid` 传入 `CAMetalLayer` 子类,mpv 自持 swapchain |
-| 解码 | `hwdec=videotoolbox` |
-| UI | SwiftUI(浏览 / 设置)+ UIKit 播放视图 + 原生极简控制层 |
-| 工程 | XcodeGen(`project.yml`),真机 build/安装走 xcodebuild + devicectl |
+| Core | Our own MPVKit fork (GPL variant), with LuaJIT turned on for iOS (interpreter mode) |
+| Rendering | `vo=gpu-next` + `gpu-api=vulkan` + `gpu-context=moltenvk`; `wid` is a `CAMetalLayer` subclass, and mpv owns the swapchain |
+| Decoding | `hwdec=videotoolbox` |
+| UI | SwiftUI (browser, settings) + a UIKit player view + a minimal native control layer |
+| Project | XcodeGen (`project.yml`); device builds and installs through xcodebuild + devicectl |
 
-## 模块
+## Modules
 
 ```
-Yoru/
-├─ MPVCore/        # Thin Swift wrapper over libmpv (concrete, no engine abstraction)
-│   ├─ MPVPlayer   # create/initialize/destroy, command(), get/set/observe property
-│   └─ MPVEvents   # wakeup cb → serial queue → mpv_wait_event → AsyncStream → MainActor
-├─ Sources/
-│   ├─ MediaSource # protocol: list(dir), playbackURL(item) + per-source mpv options
-│   ├─ LocalSource
-│   ├─ SMBSource   # libsmb2 for listing and playback (app-served stream, see below)
-│   └─ WebDAVSource# listing via PROPFIND; playback via mpv-native http(s)/dav(s)
-├─ Library/        # Source-agnostic: sibling subtitle matching, same-folder playlist
-├─ Player/         # Metal layer view, gesture → virtual key → `keypress`, OSD split
-└─ Browser/ Settings/
+App/
+├─ MPVCore/   # Thin Swift wrapper over libmpv (concrete, no engine abstraction):
+│             # MPVPlayer (create/destroy, commands, properties), events, stream protocols
+├─ Library/   # MediaSource (local, SMB, WebDAV), sibling subtitles, folder playback
+├─ Network/   # SMB (libsmb2) and WebDAV clients and their streams
+├─ Player/    # Metal layer view, gestures → virtual keys, controls, panels
+├─ Browser/   # Files and servers
+├─ Media/     # Thumbnails and resume files
+├─ Config/    # Readers and writers of the config files
+└─ Settings/
 ```
 
-- `MediaSource` 只有 `list` 与 `playbackURL`;字幕匹配、连播由 `Library` 在 `list(parent)` 结果上统一完成,
-  三种来源同一路径(本地也不依赖 `sub-auto`,mpv 对 URL 不做 sub-auto)。
-- 凭据不进 URL(watch_later 以 URL 为键):WebDAV 用 `http-header-fields` 传 Authorization,
-  SMB 的登录信息在连接时直接交给 libsmb2;凭据存 Keychain。
+- `MediaSource` lists a directory and says how an item is played; subtitle matching and
+  folder playback are done by `Library` on the listing, the same way for all three
+  sources (local files do not rely on `sub-auto` either, which mpv does not apply to
+  URLs).
+- Logins never go into URLs (`watch_later` is keyed by URL). SMB and WebDAV files are
+  served to mpv by the app (see "Streams served to mpv"), which logs in itself; logins
+  are kept in the Keychain.
 
-## mpv 配置
+## mpv configuration
 
-- `Documents/mpv/` 作为 `config-dir`,`config=yes` 在 `mpv_initialize` 前设置;
-  `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace` 使其在「文件」App 可见。
-- 目录:`mpv.conf`、`input.conf`、`scripts/`、`script-opts/`、`fonts/`、`watch_later/`。
-- 「重新加载配置」= 销毁并重建 mpv 实例(`vo`/`gpu-api`/HDR 相关选项运行时不可变)。
-- 手势映射为虚拟键名(如 `TOUCH_DTAP_LEFT`)经 `keypress` 送入 mpv,绑定写在真正的 `input.conf`,
-  内置一份默认绑定。默认:单击切控制层、双击左右快退快进、横滑 seek、左侧竖滑亮度、右侧竖滑 mpv `volume`、捏合缩放。
-- OSD 分工:原生控制层负责进度条与按钮;mpv OSD(`show-text`、OSD bar、stats/console 脚本)负责反馈文字。
+- `Documents/mpv/` is the `config-dir`, with `config=yes` set before `mpv_initialize`;
+  `UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace` make it visible in the
+  Files app.
+- It holds `mpv.conf`, `input.conf`, `scripts/`, `script-opts/`, `fonts/` and
+  `watch_later/`.
+- "Reload configuration" destroys the mpv instance and makes a new one (`vo`, `gpu-api`
+  and the HDR options cannot change at runtime).
+- Gestures are virtual key names (such as `GESTURE_DOUBLE_TAP_LEFT`) sent to mpv with
+  `keypress`; the bindings are in the real `input.conf`, with a default set built in.
+  By default: tap toggles the controls, double tap on either side skips back or forward,
+  a horizontal drag seeks, a vertical drag on the left is brightness and on the right
+  volume, a pinch switches between fit and fill, a hold plays faster.
+- On-screen display: the native control layer has the seek bar and buttons; mpv's OSD
+  (`show-text`, the OSD bar, the stats and console scripts) has the feedback text.
 
-## 音频与生命周期
+## Audio and lifecycle
 
-- 音量手势调**系统音量**(2026-11-12 用户改定,此前为 mpv `volume`):通过隐藏的 `MPVolumeView` 内部滑块设置,依赖未公开的视图结构;
-  默认绑定 `script-message yoru volume <delta>`,想用 mpv 自身音量可改绑 `add volume`。系统音量 HUD 被抑制,由播放器 OSD 显示(含物理键)。
-- 后台播放:`UIBackgroundModes: audio`;进后台 `vid=no` 继续出声,回前台 `vid=auto`;
-  接 `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter` 锁屏控制。
-- 音频会话中断(来电)、路由变化(拔耳机 → 暂停)由 App 监听处理;AO 选定 audiounit。
-- 进后台 / 暂停时发 `write-watch-later-config`(iOS 没有正常 quit)。
-- `mpv_terminate_destroy` 在后台线程调用。
+- The volume gesture sets the **system volume** (changed by the user on 2026-11-12; it
+  was mpv's `volume` before), through the slider inside a hidden `MPVolumeView`, which
+  relies on an undocumented view structure. The default binding is
+  `script-message yoru volume <delta>`; bind `add volume` instead for mpv's own volume.
+  The system's volume HUD is suppressed and the player's OSD shows the level, for the
+  hardware buttons too.
+- Background playback: `UIBackgroundModes: audio`; `vid=no` when entering the
+  background so sound goes on, `vid=auto` when returning; `MPNowPlayingInfoCenter` and
+  `MPRemoteCommandCenter` for the lock screen.
+- The app handles audio session interruptions (a call) and route changes (headphones
+  unplugged → pause). The audio output is audiounit.
+- `write-watch-later-config` is sent when entering the background or pausing (iOS has
+  no ordinary quit).
+- `mpv_terminate_destroy` is called on a background thread.
 
 ## HDR
 
-- 显式 `target-colorspace-hint=yes`,手动给 `target-peak` 等(moltenvk context 不上报显示参数)。
-- 初始化前依据 `UIScreen.potentialEDRHeadroom` 决定 HDR 直出或 tone mapping,不依赖自动回退。
-- `CAMetalLayer` 子类:主线程设置 `wantsExtendedDynamicRangeContent`,规避 drawableSize 1x1 问题;
-  调试时关闭 Metal API Validation(MoltenVK #2226)。
+- `target-colorspace-hint=yes` is set explicitly, with `target-peak` and the like given
+  by hand (the moltenvk context does not report the display's parameters).
+- Before initializing, `UIScreen.potentialEDRHeadroom` decides between HDR output and
+  tone mapping; no automatic fallback is relied on.
+- The `CAMetalLayer` subclass sets `wantsExtendedDynamicRangeContent` on the main
+  thread and works around the 1x1 `drawableSize` problem; Metal API Validation is off
+  when debugging (MoltenVK #2226).
+- See "HDR output on iOS" for what was built.
 
-## iPhone Duo(折叠屏)
+## iPhone Duo (foldable)
 
-设备参数(Apple 官方规格):内屏 7.6" 1878×2670 @430ppi,外屏 5.4" 1398×2034 @460ppi,均 120Hz ProMotion。
-外屏竖屏为 compact 宽度;内屏 regular/regular,且内屏上**方向锁定会被系统忽略**。尺寸一律从 scene / 容器 view 取,
-不用 `UIScreen.main`。
+The device (Apple's specifications): inner display 7.6" 1878×2670 at 430 ppi, outer
+display 5.4" 1398×2034 at 460 ppi, both 120 Hz ProMotion. The outer display in portrait
+is compact width; the inner one is regular/regular, and on it **the system ignores
+orientation lock**. Sizes always come from the scene or the container view, never from
+`UIScreen.main`.
 
-相关系统 API(iOS 27.1+,已在 iOS 27.2 SDK 头文件核对):
+System API involved (iOS 27.1+, checked against the iOS 27.2 SDK headers):
 
-| API | 用途 |
+| API | Use |
 |---|---|
-| `UIHingeInteraction` → `UIHinge.status` / `angle` | 合页状态与角度;官方定位是交互与效果,不作布局依据 |
-| `UIView.reservedRegions(kind: .division)` | 折痕区域(view 坐标系 `frame` + `margins` + `isActive`);仅半折时 active |
-| `UIView.reservedRegions(kind: .occlusion)` | 摄像头等遮挡区域 |
+| `UIHingeInteraction` → `UIHinge.status` / `angle` | Hinge state and angle; meant for interaction and effects, not as a basis for layout |
+| `UIView.reservedRegions(kind: .division)` | The crease (`frame` in view coordinates + `margins` + `isActive`); active only when half-folded |
+| `UIView.reservedRegions(kind: .occlusion)` | Regions covered by the camera and the like |
 
-- **内外屏切换不中断播放**:展开/合上是 trait 与尺寸变化,不是 scene 断开,进程持续运行。
-  `CAMetalLayer` 跟随 resize,mpv 实例不重建。合上时默认继续播放(可选「合上暂停」)。
-- **半折桌面模式**(已实现,见文末「Half-folded layout」):有 active 的 division 区域且其为水平条带时进入。视频放折痕上方、控制层放折痕下方,
-  分界取 division 区域的实际 `frame`(含 margins),**不假设在正中**。视频用 mpv 原生
-  `video-margin-ratio-bottom` 推到上半(同一块 surface,不重建 swapchain)。竖直条带(书本姿态)按普通展开处理。
-  在 hinge 回调与每次 layout pass 重新查询区域,不缓存。
-- **遮挡区域**:全屏视频画面不避让,但控制层与 OSD 按钮避开 occlusion 区域。
-- **布局按 size class 与容器尺寸自适应**,不按机型写死;内屏近方形下竖屏也是可用的观看姿态,捏合缩放 / `panscan` 对裁边有用。
-- 状态抽成 `PostureMonitor`(Player 模块内):输入来自 `DisplayRegionSource`(hinge 状态 + division 区域),输出 `flat / tabletop(foldRect) / closed`,
-  播放视图只消费 posture,不直接碰 `UIHinge` 与 reserved region。
+- **Switching displays does not interrupt playback**: unfolding and closing are trait
+  and size changes, not a scene disconnecting, and the process keeps running. The
+  `CAMetalLayer` follows the resize and the mpv instance is kept. Playback goes on when
+  the device is closed (pausing on close is an option).
+- **Half-folded tabletop mode** (built, see "Half-folded layout"): entered when there is
+  an active division region that is a horizontal band. The video goes above the crease
+  and the controls below, split at the region's actual `frame` (with margins), **not
+  assumed to be the middle**. The video is pushed up with mpv's own
+  `video-margin-ratio-bottom` (same surface, no new swapchain). A vertical band (book
+  posture) is treated as unfolded. The regions are asked for again in the hinge callback
+  and on every layout pass, never cached.
+- **Occluded regions**: full-screen video does not avoid them, but the controls and OSD
+  buttons do.
+- **Layout adapts to size class and container size**, not to the model. On the nearly
+  square inner display portrait is a usable way to watch too; the pinch between fit and
+  fill (`panscan`) helps with the bars.
+- The state is in `PostureMonitor` (in the Player module): its input is
+  `DisplayRegionSource` (hinge state + division region), its output
+  `flat / tabletop(foldRect) / closed`. The player view only reads the posture and never
+  touches `UIHinge` or the reserved regions.
 
-## Spike(M0)验证清单
+## Spike (M0) checklist
 
-1. Fork 的 MPVKit 带 LuaJIT 能在 iOS 构建并运行内置脚本(stats / console / auto_profiles)。
-2. Vulkan + `wid` 真机出图,VideoToolbox 硬解生效;旋转后尺寸正确。
-3. HDR 片源触发 EDR。
-4. libass 中文 ASS 无豆腐块(CoreText provider 或 `fonts/` 内置字体)。
-5. libsmbclient 播放 SMB 大码率片源的吞吐与 seek。
-6. 本地文件 watch_later 键在 App 更新/重装后是否稳定,据此决定路径策略。
-7. iPhone Duo:展开/合上时 resize 不黑屏不重建;半折时 division 区域的实际位置与激活时机。
+A record of the first spike; some of it was replaced later, as noted.
 
-### Spike 结果(2026-11-11,iPhone Duo / iOS 27.3)
+1. The fork of MPVKit with LuaJIT builds for iOS and runs the built-in scripts (stats,
+   console, auto_profiles).
+2. Vulkan + `wid` draws on the device, VideoToolbox decodes; the size is right after
+   rotating.
+3. HDR material triggers EDR.
+4. libass shows Chinese ASS without missing glyphs (CoreText provider or fonts in
+   `fonts/`).
+5. Throughput and seeking of libsmbclient on high-bitrate SMB material.
+6. Whether the `watch_later` key of a local file survives an app update or reinstall,
+   to decide how paths are handled.
+7. iPhone Duo: resizing on unfold and close without a black frame or a rebuild; where
+   the division region actually is when half-folded, and when it becomes active.
 
-| 项 | 结果 |
+### Spike results (2026-11-11, iPhone Duo / iOS 27.3)
+
+| Item | Result |
 |---|---|
-| 1 Lua | ✅ stats 面板可弹出(MPVKit 全平台开 `-Dlua=luajit`) |
-| 2 出图 / 硬解 | ✅ gpu-next + moltenvk,`hwdec=videotoolbox`(H.264 nv12 / HEVC p010) |
-| 2 旋转 / 折叠 resize | ✅ 补丁 `0004-moltenvk-surface-size`:新增 mpv 选项 `moltenvk-surface-size`(对应上游 `android-surface-size`),App 每次布局后上报像素尺寸;暂停时也正确重绘。KVO 监听 `drawableSize` 不触发,不可用 |
-| 3 HDR | ✅ HDR10 4K 40M 样片触发 EDR |
-| 4 中文字幕 | ✅ 需内置字体:沙盒下 libass 打不开系统字体,且每帧重试导致严重卡顿;内置 Noto Sans CJK SC 到 `fonts/` 并设为 `sub-font` |
-| 5 SMB | ✅(经「文件」App)原地打开拿到的是系统挂载路径 `/private/var/mobile/Library/LiveFiles/com.apple.filesystems.smbclientd/<挂载ID>/…`,按需读取、秒开、可 seek,不是整文件下载。mpv 原生 `smb://`(libsmbclient)未测 |
-| 6 watch_later | ✅ 续播生效;重装后路径稳定性未测 |
-| 7 Duo 折叠 | ✅ 展开/合上画面正确;内屏竖屏 division 区域 `(0,455,669,41)`,平放时 inactive。半折桌面模式待测 |
+| 1 Lua | ✅ The stats panel opens (MPVKit with `-Dlua=luajit` on all platforms) |
+| 2 Picture / decoding | ✅ gpu-next + moltenvk, `hwdec=videotoolbox` (H.264 nv12 / HEVC p010) |
+| 2 Rotation / fold resize | ✅ Patch `0004-moltenvk-surface-size` adds the mpv option `moltenvk-surface-size` (like upstream's `android-surface-size`); the app reports the pixel size after every layout, and a paused picture is redrawn correctly too. Observing `drawableSize` with KVO never fires and cannot be used |
+| 3 HDR | ✅ An HDR10 4K 40 Mbit/s sample triggers EDR |
+| 4 Chinese subtitles | ✅ A bundled font is needed: in the sandbox libass cannot open the system fonts, and retrying every frame stalls badly. Noto Sans CJK SC is bundled in `fonts/` and set as `sub-font` |
+| 5 SMB | ✅ (through the Files app) A file opened in place arrives as a system mount path, `/private/var/mobile/Library/LiveFiles/com.apple.filesystems.smbclientd/<mount ID>/…`, read on demand, opening at once and seekable, not downloaded whole. mpv's own `smb://` (libsmbclient) was not tested |
+| 6 watch_later | ✅ Resuming works; path stability after a reinstall was not tested |
+| 7 Duo fold | ✅ The picture is right on unfold and close; in portrait on the inner display the division region is `(0,455,669,41)`, inactive when flat. Tabletop mode was still to be tested |
 
-过程中确定的约束:
+Constraints found on the way:
 
-- **主线程不得同步调用 mpv**:渲染线程会 `DispatchQueue.main.sync` 去开 EDR,同步调用会死锁。`MPVPlayer` 只暴露 async 命令/写属性,读属性一律走 observe。
-- MPVKit 需显式 `-Dx11=disabled`(Homebrew 的 libX11 会经 pkg-config 混入)。
-- 真机构建需 `-destination id=<Duo>` + `-allowProvisioningDeviceRegistration`。
+- **mpv is never called synchronously from the main thread**: the render thread does a
+  `DispatchQueue.main.sync` to turn on EDR, and a synchronous call would deadlock.
+  `MPVPlayer` offers only asynchronous commands and property writes; properties are
+  read by observing them.
+- MPVKit needs an explicit `-Dx11=disabled` (Homebrew's libX11 gets in through
+  pkg-config).
+- Device builds needed `-destination id=<Duo>` + `-allowProvisioningDeviceRegistration`.
 
-### Spike 之后的方案修订(2026-11-11,用户确认)
+### Changes to the plan after the spike (2026-11-11, confirmed by the user)
 
-- **渲染分辨率用 `UIScreen.nativeScale`**,不用 UIKit 的 displayScale:理由是按物理像素渲染、避免系统二次缩放
-  (MPVKit 官方 Demo 同样用 nativeScale)。**未经验证**:Duo 内屏 nativeScale 的实际值尚未在设备上读到;
-  用户曾反馈的锯齿后确认是片源问题,与此改动无关。
-- **SMB 两条路都做**:
-  - A 系统挂载:用文件夹选择器对「文件」App 里已连接的 SMB 目录取一次授权(security-scoped bookmark),
-    之后按本地目录浏览。与 `LocalSource` 共用实现,只是根目录不同。挂载 ID 重连后会变,续播键需处理。
-  - B 自带 SMB(已实现,见文末「SMB browsing」):libsmbclient 同时负责列目录和播放,凭据存 Keychain,
-    不依赖「文件」App。libsmbclient 在 iOS 沙盒内可用(已在设备上验证浏览)。
-- **打开方式**:声明 `public.movie` / `public.audio` + 21 个 iOS 未声明的容器类型(mkv、webm、rmvb、ape 等),
-  原地打开不复制。`iso`(蓝光/DVD 镜像)需走 `bd://`,未做。
+- **The render resolution uses `UIScreen.nativeScale`**, not UIKit's displayScale, to
+  render in physical pixels and avoid a second scaling by the system (MPVKit's own demo
+  uses nativeScale too). **Not verified**: the inner display's actual nativeScale has
+  not been read on the device. The aliasing the user once reported turned out to be the
+  material and had nothing to do with this.
+- **SMB both ways**:
+  - A, the system's mount: the folder picker grants access once to an SMB folder
+    connected in the Files app (security-scoped bookmark), which is then browsed like a
+    local folder. Shares its implementation with `LocalSource`, only the root differs.
+    The mount ID changes on reconnecting, so the resume key needs handling.
+  - B, the app's own SMB (built, see "SMB browsing"): lists and plays without the Files
+    app, logins in the Keychain. Built on libsmbclient at first and since moved to
+    libsmb2.
+- **Opening files**: declares `public.movie` / `public.audio` and 21 container types
+  iOS does not declare (mkv, webm, rmvb, ape and others), opened in place without
+  copying. `iso` (Blu-ray / DVD images) would need `bd://` and is not done.
 
-### 待办(用户已确认,后续做)
+- **Seek bar precision** (planned then, built since): keyframe seeks while dragging and
+  an exact one on release by default; `seekbar-keyframes=no` in `yoru.conf` seeks
+  exactly while dragging too (osc's `seekbarkeyframes`).
 
-- 进度条拖动精度可配置:默认拖动中关键帧跳转(`absolute+keyframes`)、松手精确;可切换为拖动中也精确(对应 osc 的 `seekbarkeyframes`)。
+## Milestones
 
-## 里程碑
-
-- **M0** spike(上表)。
-- **M1** 工程骨架、本地播放、手势 + OSD、`mpv.conf`/`input.conf`、后台播放、内外屏切换。
-- **M2** SMB + WebDAV 浏览与播放、服务器管理(Keychain)、同目录字幕。
-- **M3** HDR 调优、音轨/字幕/倍速菜单、续播、同目录连播、半折桌面模式。
+- **M0** the spike (table above).
+- **M1** project skeleton, local playback, gestures + OSD, `mpv.conf` / `input.conf`,
+  background playback, switching displays.
+- **M2** SMB + WebDAV browsing and playback, server management (Keychain), same-folder
+  subtitles.
+- **M3** HDR tuning, audio / subtitle / speed menus, resuming, folder playback,
+  tabletop mode.
 
 ## Browser: grid, list and thumbnails
 
@@ -166,7 +221,7 @@ both choices are app UI state in UserDefaults. One `UICollectionView` serves bot
   video (AVFoundation) to within a few levels. Drawn plainly, PQ clips; a hand-written
   mapping with HLG's diffuse white at SDR white came out over a stop brighter than the
   system's.
-- **Placeholders**: files without a thumbnail (everything remote) show a symbol and color
+- **Placeholders**: files without a thumbnail show a symbol and color
   for their `MediaKind`, judged by extension, over the extension itself. Subtitles and
   unknown types are dimmed and do not open.
 - **Cache**: `MediaPreviewStore` keeps a 640x360 JPEG and a JSON of the facts per file in
@@ -180,7 +235,7 @@ both choices are app UI state in UserDefaults. One `UICollectionView` serves bot
   rewrites entries that point into an old container (keeping the newest per file) and
   deletes mpv's redirect entries, which only serve directory playback.
 - **Folders** show their first three files' thumbnails as a stack of cards.
-- Only local files get thumbnails; network locations are out of scope until M2.
+- Files on servers get thumbnails too, see "Servers: WebDAV, editing and thumbnails".
 
 ## SMB browsing
 
@@ -224,24 +279,27 @@ local files.
   `DNSServiceResolve`, since the service's display name is not an address.
 - **Subtitles**: mpv scans for same-folder subtitles only for local files, so the browser
   passes matching siblings to the player, which attaches them with `sub-add`.
-- **Limits**: remote items have no thumbnails, cannot be deleted, and folders show no item
-  count. Saved servers cannot be edited, only removed and added again.
-- **Not yet verified on device**: playback throughput and seeking on high-bitrate files,
-  subtitle attachment, resume.
+- **Limits**: items on a server cannot be deleted, renamed or moved
+  (`MediaSource.supportsDeletion`).
+- **Verified on a device** against a NAS: share list, browsing, playback, seeking,
+  thumbnails, same-folder subtitles, downloads, a wrong password, and a change of
+  network during playback. Not tried: Windows shares, a Mac's file sharing, domain
+  accounts.
 
 ## Settings pages
 
 Settings opens on a list of categories (Playback, Video, Audio, Subtitles, Gestures,
-Cache & Storage), then the configuration file editors. Every option is still one line of
+Shaders, Cache & Storage), then the configuration file editors. Every option is still one line of
 `mpv.conf` or `script-opts/yoru.conf`.
 
 - **Gestures come from options**: the built-in touch bindings are generated by
   `TouchBindings` from `yoru.conf` (`double-tap-seek`, `brightness-gesture`,
   `volume-gesture`, `swap-gesture-sides`, `hold-speed`) instead of a bundled `touch.conf`.
   Bindings in the user's `input.conf` still win.
-- **Close at end**: `keep-open=no` makes the player close itself on end-of-file.
-- **Not possible yet**: volume normalization. The FFmpeg build has no dynamics or
-  loudness filter; it needs `--enable-filter=dynaudnorm` (or similar) in the MPVKit fork.
+- **At the end of a file**: `at-end` in `yoru.conf`, see "Folder playback, endings and
+  first subtitles". The app sets `keep-open=yes`; `keep-open=no` in `mpv.conf` still
+  makes the player close itself.
+- **Volume normalization**: `normalize-volume` in `yoru.conf`, see "Smaller things".
 
 ## Half-folded layout
 
@@ -265,8 +323,8 @@ delegate because SwiftUI owns the presenting controllers).
 A second-level panel (`AdjustmentPanel`) for what is tuned while watching, opened from the
 quick panel; the track and speed menus stay one tap away beside it. Four tabs: subtitles
 (delay, size, position, visibility, second subtitle), audio (delay, volume boost up to
-`volume-max=200`), picture (aspect, rotation, equalizer, debanding) and playback (fine
-speed, A-B loop).
+`volume-max=200`), picture (aspect, rotation, equalizer, debanding, shaders and color
+tables) and playback (fine speed, A-B loop).
 
 - **Placement**: a trailing drawer on a wide view, a bottom sheet on a tall one, and the
   controls' half when half-folded. It replaces whichever controls would show, and a tap on
@@ -307,15 +365,15 @@ speed, A-B loop).
   Keychain. Each kind has its own URL scheme, `yoru-smb` or `yoru-dav`, followed by the
   server's identifier, so browser URLs never hold an address or a login.
 - **Playback is the source's business**: `MediaSource.playback(of:)` returns what mpv
-  gets. SMB hands over the browser URL, served by the app. WebDAV hands over the file's
-  real URL plus an `Authorization` header (`http-header-fields`), and mpv plays it over
-  its own HTTP. The header is replaced on every load, so it never reaches another server.
+  gets. SMB and WebDAV both hand over the browser URL, which the app serves (see
+  "Streams served to mpv"); mpv is given no address and no login. WebDAV was at first
+  played by mpv's own HTTP, with the real URL and an `Authorization` header.
 - **WebDAV listing**: `WebDAVClient` sends PROPFIND with depth 1 and HTTP Basic up front.
   Plain HTTP is allowed (`NSAllowsArbitraryLoads`), as home servers often have no TLS.
 - **Editing**: `ServerEditorView` adds or edits; an empty password field keeps the stored
   one, and the server is saved only after a listing with the entered values succeeds.
-- **Remote thumbnails**: `ThumbnailRenderer` registers the app's stream protocols and
-  headers on its offscreen instance, so videos on servers get thumbnails too
+- **Remote thumbnails**: `ThumbnailRenderer` registers the app's stream protocols on
+  its offscreen instance, so videos on servers get thumbnails too
   (`remote-thumbnails` in `yoru.conf`). A remote file that never opened is not cached as
   having no picture, since the network may have been the reason.
 
@@ -359,8 +417,8 @@ speed, A-B loop).
 - **Bookmarks**: `BookmarkStore` keeps shortcuts to folders, local (stored relative to
   Documents) or on a server; they appear on the root screen and go when their server does.
 - **Telling files apart**: images carry a symbol where videos show their duration, and a
-  filter hides everything but video and audio. Only JPEG counts as an image: it is the one
-  image format this FFmpeg build decodes.
+  filter hides everything but video and audio. Which formats count as images follows
+  what the fork's FFmpeg decodes, see "Tests, file info and the fork's FFmpeg".
 
 ## iPad, keyboards and narrow or notched displays
 
@@ -382,18 +440,23 @@ speed, A-B loop).
 - **Unit tests**: the `YoruTests` target covers logic that needs no device: config file
   editing, subtitle choice, resume file re-keying, download planning, media kinds, sorting,
   server addresses, bookmarks, WebDAV parsing, touch bindings, HDR tone mapping and typed
-  times. They run in a simulator in under a second. What involves a live mpv or the
-  transfer queue's background work is not covered.
+  times, the retry layer and the speed test (both with fake sources and a fake clock).
+  They run in a simulator in under a second. What involves a live mpv or the transfer
+  queue's background work is not covered. The SMB tests against real servers are apart,
+  see "SMB browsing".
 - **File info**: `InfoPanel` shows container, codecs and formats in a readable form, from
   properties observed as strings. mpv's statistics overlay stays for diagnosing playback;
   its menu item mirrors the on/off state itself, since mpv's script does not report it.
 - **Diagnostics** (layer, display, fold state) is a troubleshooting aid, offered in the
-  menu only when `diagnostics=yes` in `yoru.conf`.
+  menu only when `diagnostics=yes` in `yoru.conf`. For an app-served stream it also shows
+  the rate mpv reads at and the state of the connection (connected, reconnecting, lost);
+  both are `-` for anything mpv reads itself.
 - **Jump to time**: seconds, `m:ss` or `h:mm:ss`, seeking exactly.
 - **FFmpeg from the fork**: the fork now builds FFmpeg too (release `yoru-0.41.0-2`),
   adding the PNG, APNG, WebP, GIF, BMP and TIFF decoders, GIF and APNG demuxers, and the
   dynaudnorm, loudnorm, acompressor, cropdetect and crop filters. Images follow that list;
-  HEIC, JPEG XL and AVIF are not decoded. No volume normalization switch exists yet.
+  HEIC, JPEG XL and AVIF are not decoded. `dynaudnorm` is what volume normalization
+  uses.
 
 ## Streams served to mpv
 
@@ -412,10 +475,55 @@ speed, A-B loop).
   `yoru-dav://<server id>/<path>`, like SMB, so no login is handed to mpv.
 - **Streams can be cancelled** (`MPVStreamSource.cancel`, libmpv's `cancel_fn`), so
   closing the player does not wait for a stalled request.
+- **A failed read is retried, not passed on** (`RetryingStream`, issue #3). mpv takes a
+  failed read for the end of the file: it plays out its buffer and stops, and nothing
+  reads again when the network is back. The layers are source (`SMBStream`,
+  `WebDAVStream`) → `RetryingStream` → `BlockCachedStream` → mpv, so a retry starts from
+  the byte where the read stopped and the cache never holds half a block. Waits start at
+  0.5 s and double up to 4 s, for 60 s in all; time the app spent suspended does not
+  count. After giving up, reads fail at once for 1 s, as mpv's demuxer asks a few more
+  times before it calls it the end.
+- **Which failures are retried**: `MPVStreamError` is `interrupted` (connection dropped,
+  or no answer within the timeout), `unanswered` or `unavailable` (login refused, file
+  gone, file replaced, server cannot serve ranges). Only the first two are retried.
+  `SMBStream` reopens the file on a new connection and compares its ID and size with the
+  ones it had, so a file replaced meanwhile is not read as the old one.
+- **`unanswered` is a source giving up early to try again**: the first read after a seek
+  waits 4 s instead of the 10 s timeout, because on a connection that died silently
+  (a change of network under a tunnel) nothing arrives until the timeout. It says
+  nothing is known to be wrong, so no notice follows it. 2 s was too short for a server
+  reached over cellular, which can take that long to start answering.
+- **Notices say only what is known** (`PlayerNotice`, one card for all of them).
+  "Reconnecting" shows when a read has failed, the picture is waiting, and 1 s has
+  passed; a slow read alone never shows it, since a slow network is not a lost one.
+  "The connection was lost" shows when retrying was given up, with the reason and a
+  Try Again button. A file that fails to open uses the same card, with mpv's first
+  logged error as the reason.
+- **A lost connection is not the end of the file.** mpv reports `eof-reached` either
+  way. When the stream was lost, the resume position is kept, the next file of the
+  folder is not started, and the seek bar stays where playback was, or at the target of
+  a seek that was under way. Try Again seeks to that position, which makes mpv read
+  again, and unpauses; under `keep-open=no` mpv has let go of the file, so it is opened
+  again.
+- **The browser does not reload under the player.** It reloaded whenever the app became
+  active. On a server whose connection had just dropped, that listing held the SMB
+  session until it timed out, and the player could not reconnect meanwhile.
+- **Speed test** (`SpeedTest`, long press on a server file of 32 MiB or more): the time
+  to open, the read speed (up to 10 s or 512 MiB) and the median wait of five reads at
+  0.9, 0.1, 0.7, 0.3 and 0.5 of the file. It reads through the source's own stream, not
+  through the retry layer or the cache, so the numbers are the server's and the
+  network's. On a metered path it asks first, naming the most it may use.
 - **Images are recognized by content** (fork release `yoru-0.41.0-3` adds FFmpeg's image
   pipe demuxers); before, mpv chose the decoder from the file extension alone.
 - **Remembered thumbnail failures expire** when `MediaPreviewStore.decoderGeneration`
   changes; bump it whenever the fork's FFmpeg gains formats.
+
+## Releases
+
+- **TestFlight before the App Store.** Each build is added to the external group
+  `Public`, whose link is in the README, and submitted for beta review along with the
+  App Store submission. A fix can then reach testers without waiting for the full
+  review.
 
 ## Seek bar and thumbnail cache
 
@@ -424,8 +532,8 @@ speed, A-B loop).
   when the drag starts. A touch that does not move does nothing.
 - **The bar keeps its length**: the position label reserves the duration label's width.
   Fills and chapter marks are clipped to the track's capsule.
-- **The thumbnail cache is capped** at 400 MB, least recently shown first, trimmed to 80 %
-  at launch and every 64 writes.
+- **The thumbnail cache is capped** at 400 MB, least recently shown first, trimmed to a
+  margin below the cap at launch and every 64 writes.
 - **Home** in the browser: local subfolders go back to the root, server folders to the
   server's top. Open Location is offered at the root only.
 
@@ -570,6 +678,8 @@ no view or controller checks a version itself:
 - mpv.conf is read after the app's options, so `tls-verify=no` there opens a server whose
   certificate is its own. WebDAV is not affected: it goes through URLSession and the
   system's trust store.
+- `ytdl=no`: its hook runs youtube-dl, and iOS lets an app start no other process, so
+  all it added was errors and a delay to an address that fails to open.
 - HLS takes the playlist's connection options for its segments
   (`ffio_copy_url_options`), the TLS ones among them.
 
