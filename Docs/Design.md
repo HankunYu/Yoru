@@ -507,7 +507,11 @@ tables) and playback (fine speed, A-B loop).
   again.
 - **The browser does not reload under the player.** It reloaded whenever the app became
   active. On a server whose connection had just dropped, that listing held the SMB
-  session until it timed out, and the player could not reconnect meanwhile.
+  session until it timed out, and the player could not reconnect meanwhile. It reloads
+  once when the player closes instead; the listing stays in place until the new one
+  arrives. A search through the subfolders is not run again
+  by such a reload, only after files were added, renamed or moved (`filesChanged()`): its
+  results would empty and the folders be walked again each time the player closed.
 - **Speed test** (`SpeedTest`, long press on a server file of 32 MiB or more): the time
   to open, the read speed (up to 10 s or 512 MiB) and the median wait of five reads at
   0.9, 0.1, 0.7, 0.3 and 0.5 of the file. It reads through the source's own stream, not

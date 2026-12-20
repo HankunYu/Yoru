@@ -322,13 +322,17 @@ struct BrowserView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, playing == nil { reload() }
         }
+        // What was skipped under the player is made up for when it closes.
+        .onChange(of: playing == nil) { _, closed in
+            if closed { reload() }
+        }
         .onChange(of: sortOrder) {
             items = items.sorted(by: sortOrder)
             deepResults = deepResults.sorted(by: sortOrder)
         }
         .onChange(of: servers.servers) { if isRoot { reload() } }
         .onChange(of: bookmarks.bookmarks) { if isRoot { reload() } }
-        .onChange(of: transfers.completed) { if isLocal { reload() } }
+        .onChange(of: transfers.completed) { if isLocal { filesChanged() } }
         .onDisappear {
             loadTask?.cancel()
             searchTask?.cancel()
@@ -363,6 +367,14 @@ struct BrowserView: View {
         }
     }
 
+    /// Shows the folder as it is after files in it were added, renamed, moved or deleted.
+    /// A search below starts over, since what it found may be what changed. A plain
+    /// `reload()` leaves the results alone: closing the player must not empty them.
+    private func filesChanged() {
+        reload()
+        searchSubfolders()
+    }
+
     private func reload() {
         WatchHistory.shared.reload()
         loadTask?.cancel()
@@ -385,10 +397,6 @@ struct BrowserView: View {
                     }
                 } else {
                     disc = nil
-                }
-                // What a search found may be what was just renamed, moved or deleted.
-                if searchScope == .subfolders, !query.isEmpty {
-                    searchSubfolders()
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -550,7 +558,7 @@ struct BrowserView: View {
             Log.app.error("File operation failed: \(error, privacy: .public)")
             operationFailure = error.localizedDescription
         }
-        reload()
+        filesChanged()
     }
 
     private func edit(_ item: BrowserItem) {
@@ -583,6 +591,9 @@ struct BrowserView: View {
             return
         }
         items.removeAll { $0 == item }
+        // A search below may have found it too.
+        deepResults.removeAll { $0 == item }
+        deepListings = deepListings.mapValues { $0.filter { $0 != item } }
     }
 }
 
