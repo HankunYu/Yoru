@@ -524,7 +524,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
     @objc private func appDidEnterBackground() {
         isBackgrounded = true
-        UIApplication.shared.isIdleTimerDisabled = false
+        refreshIdleTimer()
         guard let player else { return }
         // Keep audio playing in the background but stop decoding and rendering video:
         // iOS does not let an app in the background submit GPU work, and the frames would
@@ -537,22 +537,25 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     @objc private func appWillEnterForeground() {
         isBackgrounded = false
         player?.setProperty("vid", savedVideoTrack)
-        trackIdleTimer()
+        refreshIdleTimer()
+    }
+
+    private var playbackKeepsScreenAwake: Bool {
+        player != nil && !model.isIdle && !model.isPaused && !model.hasReachedEnd
+    }
+
+    private func refreshIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = playbackKeepsScreenAwake && !isBackgrounded
     }
 
     /// MPV rendering does not count as user activity, so iOS otherwise locks or dims.
     private func trackIdleTimer() {
-        guard player != nil else {
-            UIApplication.shared.isIdleTimerDisabled = false
-            return
-        }
-        let keepsAwake = withObservationTracking {
-            !model.isIdle && !model.isPaused && !model.hasReachedEnd
-                && model.connection == .connected
+        withObservationTracking {
+            playbackKeepsScreenAwake
         } onChange: { [weak self] in
             Task { @MainActor in self?.trackIdleTimer() }
         }
-        UIApplication.shared.isIdleTimerDisabled = keepsAwake && !isBackgrounded
+        refreshIdleTimer()
     }
 
     // MARK: - Controls
