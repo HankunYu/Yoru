@@ -42,6 +42,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     private var savedVideoTrack = "auto"
     private var currentVideoTrack: String?
     private var edrHeadroom: CGFloat = 1
+    private var isBackgrounded = false
 
     init(target: PlaybackTarget, onClose: @escaping () -> Void) {
         self.target = target
@@ -257,6 +258,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
                 }
             }
             load(target)
+            trackIdleTimer()
         } catch {
             Log.player.error("Starting mpv failed: \(error.description, privacy: .public)")
             model.report(error: error.description)
@@ -378,6 +380,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         resumeSaveTask?.cancel()
         resumeSaveTask = nil
         forgetOrSaveResumePosition(isQuitting: true)
+        UIApplication.shared.isIdleTimerDisabled = false
         player?.destroy {
             Task { @MainActor in WatchHistory.shared.reload() }
         }
@@ -520,6 +523,8 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     }
 
     @objc private func appDidEnterBackground() {
+        isBackgrounded = true
+        UIApplication.shared.isIdleTimerDisabled = false
         guard let player else { return }
         // Keep audio playing in the background but stop decoding and rendering video:
         // iOS does not let an app in the background submit GPU work, and the frames would
@@ -530,7 +535,24 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     }
 
     @objc private func appWillEnterForeground() {
+        isBackgrounded = false
         player?.setProperty("vid", savedVideoTrack)
+        trackIdleTimer()
+    }
+
+    /// MPV rendering does not count as user activity, so iOS otherwise locks or dims.
+    private func trackIdleTimer() {
+        guard player != nil else {
+            UIApplication.shared.isIdleTimerDisabled = false
+            return
+        }
+        let keepsAwake = withObservationTracking {
+            !model.isIdle && !model.isPaused && !model.hasReachedEnd
+                && model.connection == .connected
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.trackIdleTimer() }
+        }
+        UIApplication.shared.isIdleTimerDisabled = keepsAwake && !isBackgrounded
     }
 
     // MARK: - Controls
