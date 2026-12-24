@@ -179,4 +179,8 @@ waits, and the drawable is presented.
 - Not yet known: the cost on the device (the simulator's 44 to 56 frames a second at 4K
   say nothing), whether `pl_gpu_finish` per frame is affordable at 8K, and the same
   through mpv, which needs gpu-next to take a target that is not a swapchain.
+- On the Vision Pro (user, 2026-12-24): the libplacebo writer shows the checkerboard and
+  it moves smoothly. At 120 frames a second: 120 presented, no timeouts, 0.02 ms to get
+  a drawable, 3.25 ms to render and finish, no failed frames. The size this was read at
+  was not reported.
 
