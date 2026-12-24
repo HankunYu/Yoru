@@ -184,3 +184,15 @@ waits, and the drawable is presented.
   a drawable, 3.25 ms to render and finish, no failed frames. The size this was read at
   was not reported.
 
+### M0b on the Vision Pro (user, 2026-12-24)
+
+- Side by side: each eye sees its own half.
+- 180° and 360°: the grid is not distorted. The user wants further tests of these with
+  something other than a grid before calling them done.
+- Luminance blocks: the block furthest right (linear 8.0) is brighter than the strip of
+  reference white under it. So a RealityKit material does put out more than SDR white,
+  which the forum report in the HDR section above said it would not. Not yet reported:
+  the format and tone-mapping setting this was seen with, and whether the 2.0 and 4.0
+  blocks are brighter than white and differ from each other; that is what tells the
+  headroom and whether values are clipped or compressed.
+
