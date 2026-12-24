@@ -3,11 +3,15 @@ import Testing
 @testable import Yoru
 
 struct ShaderCheckTests {
+    /// The simulator's first renderer after a boot has taken more than the six seconds a
+    /// device is given.
+    private static let timeout: TimeInterval = 20
+
     private func check(_ source: String) throws -> ShaderCheck.Result {
         let file = FileManager.default.temporaryDirectory.appending(path: "check-\(UUID().uuidString).glsl")
         try source.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
-        return ShaderCheck.run(shader: file.path)
+        return ShaderCheck.run(shader: file.path, timeout: Self.timeout)
     }
 
     @Test func aSoundShaderRaisesNothing() throws {
@@ -24,7 +28,7 @@ struct ShaderCheckTests {
     @Test func theBuiltInShadersRaiseNothing() throws {
         #expect(ShaderLibrary.builtInShaders.count == 3)
         for shader in ShaderLibrary.builtInShaders {
-            let result = ShaderCheck.run(shader: ShaderLibrary.path(of: shader))
+            let result = ShaderCheck.run(shader: ShaderLibrary.path(of: shader), timeout: Self.timeout)
             #expect(result.isClean, "\(shader): \(result.messages)")
         }
     }

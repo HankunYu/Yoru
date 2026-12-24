@@ -18,10 +18,9 @@ enum ShaderCheck {
         var isClean: Bool { didRun && messages.isEmpty }
     }
 
-    /// How long the sample may take to show its first frame. Only a check that hangs waits
-    /// this long: one that runs ends shortly after the frame. The first renderer a process
-    /// brings up has every pipeline to compile and can take well over six seconds.
-    private static let timeout: TimeInterval = 20
+    /// How long the sample may take to show its first frame. The player brings its renderer
+    /// up the same way, so a shader that needs longer on a device is of no use there either.
+    static let defaultTimeout: TimeInterval = 6
 
     /// With an error the renderer also prints the whole program it built around the
     /// shader, hundreds of numbered lines; the complaint itself is what is wanted.
@@ -35,8 +34,9 @@ enum ShaderCheck {
             && text.wholeMatch(of: /Spent .* \(slow!\)/) == nil
     }
 
-    /// Blocks for up to a few seconds; call off the main thread.
-    static func run(shader path: String) -> Result {
+    /// Blocks for up to a few seconds; call off the main thread. `timeout` is for tests: a
+    /// simulator that has just started can take longer than any device.
+    static func run(shader path: String, timeout: TimeInterval = defaultTimeout) -> Result {
         guard let sample = Bundle.main.url(forResource: "ShaderCheck", withExtension: "mp4"),
               let handle = mpv_create() else { return Result(messages: [], didRun: false) }
         // A layer of its own, never shown: the renderer needs somewhere to draw.
