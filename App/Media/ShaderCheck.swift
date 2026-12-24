@@ -18,7 +18,10 @@ enum ShaderCheck {
         var isClean: Bool { didRun && messages.isEmpty }
     }
 
-    private static let timeout: TimeInterval = 6
+    /// How long the sample may take to show its first frame. Only a check that hangs waits
+    /// this long: one that runs ends shortly after the frame. The first renderer a process
+    /// brings up has every pipeline to compile and can take well over six seconds.
+    private static let timeout: TimeInterval = 20
 
     /// With an error the renderer also prints the whole program it built around the
     /// shader, hundreds of numbered lines; the complaint itself is what is wanted.
