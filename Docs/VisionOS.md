@@ -138,3 +138,25 @@ project).
 - On the device the fixed demo is installed (`com.hankunyu.MPVDemoVisionOS`); the user has
   yet to see it. Launching from the Mac hangs while nobody wears the headset.
 
+### HDR on visionOS: what is documented (looked up 2026-12-24)
+
+- Apple states one path and one number: with Compositor Services, "xrOS supports an EDR
+  headroom of 2.0", rendering in extended linear Display P3 into `rgba16Float`, which has
+  to be asked for in the layer configuration (WWDC23 session 10089). Twice SDR white is
+  one stop, against the several an iPhone or iPad has.
+- There is no API for the headroom: `UIScreen` does not exist. Godot hard-codes 100 and
+  200 nits for visionOS for that reason.
+- For a `CAMetalLayer` in a window nothing was found either way. The SDK has
+  `preferredDynamicRange` and `contentsHeadroom` from visionOS 26 and does not mark
+  `wantsExtendedDynamicRangeContent` unavailable. The fork's demo, given the requests
+  Yoru's layer makes on iOS (mpv then picks a 10-bit PQ surface), looked the same to the
+  user with HDR output on and off; whether the layer's extended range was honored is not
+  established.
+- For RealityKit nothing from Apple was read directly. A forum thread (756298, not
+  loadable at the time) is reported to say a `RealityView` takes no EDR metadata or color
+  space. `Spikes/TextureProbe` with `RGBA16F` and the luminance blocks is the check.
+- Consequence for the plan: HDR must not decide the architecture. At best it is one stop,
+  and the documented way to it is Compositor Services, which means drawing the screen or
+  sphere ourselves with Metal instead of RealityKit. SDR output with mpv's tone mapping is
+  the baseline; HDR is added where a path turns out to honor it.
+
