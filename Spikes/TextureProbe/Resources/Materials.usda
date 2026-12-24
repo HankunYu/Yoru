@@ -1,0 +1,163 @@
+#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Root"
+{
+    # Samples one part of the frame for each eye: uv * scale + offset, switched on the
+    # camera index. The two materials differ only in the unlit surface's tone mapping.
+    def Material "Stereo"
+    {
+        asset inputs:Frame
+        float2 inputs:LeftScale = (0.5, 1)
+        float2 inputs:LeftOffset = (0, 0)
+        float2 inputs:RightScale = (0.5, 1)
+        float2 inputs:RightOffset = (0.5, 0)
+        token outputs:mtlx:surface.connect = </Root/Stereo/Unlit.outputs:out>
+
+        def Shader "Unlit"
+        {
+            uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+            bool inputs:applyPostProcessToneMap = 0
+            color3f inputs:color.connect = </Root/Stereo/Image.outputs:out>
+            token outputs:out
+        }
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            float2 outputs:out
+        }
+
+        def Shader "LeftScaled"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Stereo/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/Stereo.inputs:LeftScale>
+            float2 outputs:out
+        }
+
+        def Shader "LeftUV"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/Stereo/LeftScaled.outputs:out>
+            float2 inputs:in2.connect = </Root/Stereo.inputs:LeftOffset>
+            float2 outputs:out
+        }
+
+        def Shader "RightScaled"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Stereo/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/Stereo.inputs:RightScale>
+            float2 outputs:out
+        }
+
+        def Shader "RightUV"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/Stereo/RightScaled.outputs:out>
+            float2 inputs:in2.connect = </Root/Stereo.inputs:RightOffset>
+            float2 outputs:out
+        }
+
+        def Shader "EyeUV"
+        {
+            uniform token info:id = "ND_realitykit_geometry_switch_cameraindex_vector2"
+            float2 inputs:left.connect = </Root/Stereo/LeftUV.outputs:out>
+            float2 inputs:mono.connect = </Root/Stereo/LeftUV.outputs:out>
+            float2 inputs:right.connect = </Root/Stereo/RightUV.outputs:out>
+            float2 outputs:out
+        }
+
+        def Shader "Image"
+        {
+            uniform token info:id = "ND_image_color3"
+            asset inputs:file.connect = </Root/Stereo.inputs:Frame>
+            string inputs:filtertype = "linear"
+            float2 inputs:texcoord.connect = </Root/Stereo/EyeUV.outputs:out>
+            string inputs:uaddressmode = "clamp"
+            string inputs:vaddressmode = "clamp"
+            color3f outputs:out
+        }
+    }
+
+    def Material "StereoToneMapped"
+    {
+        asset inputs:Frame
+        float2 inputs:LeftScale = (0.5, 1)
+        float2 inputs:LeftOffset = (0, 0)
+        float2 inputs:RightScale = (0.5, 1)
+        float2 inputs:RightOffset = (0.5, 0)
+        token outputs:mtlx:surface.connect = </Root/StereoToneMapped/Unlit.outputs:out>
+
+        def Shader "Unlit"
+        {
+            uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+            bool inputs:applyPostProcessToneMap = 1
+            color3f inputs:color.connect = </Root/StereoToneMapped/Image.outputs:out>
+            token outputs:out
+        }
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            float2 outputs:out
+        }
+
+        def Shader "LeftScaled"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/StereoToneMapped/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/StereoToneMapped.inputs:LeftScale>
+            float2 outputs:out
+        }
+
+        def Shader "LeftUV"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/StereoToneMapped/LeftScaled.outputs:out>
+            float2 inputs:in2.connect = </Root/StereoToneMapped.inputs:LeftOffset>
+            float2 outputs:out
+        }
+
+        def Shader "RightScaled"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/StereoToneMapped/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/StereoToneMapped.inputs:RightScale>
+            float2 outputs:out
+        }
+
+        def Shader "RightUV"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/StereoToneMapped/RightScaled.outputs:out>
+            float2 inputs:in2.connect = </Root/StereoToneMapped.inputs:RightOffset>
+            float2 outputs:out
+        }
+
+        def Shader "EyeUV"
+        {
+            uniform token info:id = "ND_realitykit_geometry_switch_cameraindex_vector2"
+            float2 inputs:left.connect = </Root/StereoToneMapped/LeftUV.outputs:out>
+            float2 inputs:mono.connect = </Root/StereoToneMapped/LeftUV.outputs:out>
+            float2 inputs:right.connect = </Root/StereoToneMapped/RightUV.outputs:out>
+            float2 outputs:out
+        }
+
+        def Shader "Image"
+        {
+            uniform token info:id = "ND_image_color3"
+            asset inputs:file.connect = </Root/StereoToneMapped.inputs:Frame>
+            string inputs:filtertype = "linear"
+            float2 inputs:texcoord.connect = </Root/StereoToneMapped/EyeUV.outputs:out>
+            string inputs:uaddressmode = "clamp"
+            string inputs:vaddressmode = "clamp"
+            color3f outputs:out
+        }
+    }
+}

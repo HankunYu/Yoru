@@ -1,0 +1,63 @@
+import SwiftUI
+
+struct ControlsView: View {
+    @Environment(ProbeModel.self) private var model
+    @Environment(\.openImmersiveSpace) private var openImmersiveSpace
+    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Button(model.isSpaceOpen ? "Close Space" : "Open Space") {
+                    Task {
+                        if model.isSpaceOpen {
+                            await dismissImmersiveSpace()
+                        } else {
+                            await openImmersiveSpace(id: "probe")
+                        }
+                    }
+                }
+                Toggle("Full Immersion", isOn: Binding(
+                    get: { model.immersion is FullImmersionStyle },
+                    set: { model.immersion = $0 ? .full : .mixed }
+                ))
+            }
+            Section("Picture") {
+                Picker("Surface", selection: $model.surface) { options(Surface.self) }
+                Picker("Layout", selection: $model.layout) { options(StereoLayout.self) }
+                Picker("Pattern", selection: $model.pattern) { options(Pattern.self) }
+                Toggle("Swap Eyes", isOn: $model.swapsEyes)
+                Toggle("Flip Vertically", isOn: $model.flipsVertically)
+            }
+            Section("Target") {
+                Picker("Format", selection: $model.format) { options(TargetFormat.self) }
+                Picker("Size", selection: $model.size) { options(TargetSize.self) }
+                Picker("Frames per Second", selection: $model.framesPerSecond) {
+                    ForEach([24.0, 30, 60, 90, 120], id: \.self) { Text("\(Int($0))").tag($0) }
+                }
+                Toggle("Tone Mapping in Material", isOn: $model.tonemaps)
+            }
+            Section("Measured") {
+                LabeledContent("State", value: model.status)
+                LabeledContent("Presented", value: String(format: "%.1f / s", model.stats.presentedPerSecond))
+                LabeledContent("Timeouts", value: String(format: "%.1f / s", model.stats.timeoutsPerSecond))
+                LabeledContent("Wait for Drawable", value: String(format: "%.2f ms", model.stats.acquireMilliseconds))
+                LabeledContent("Render and Finish", value: String(format: "%.2f ms", model.stats.renderMilliseconds))
+            }
+        }
+        .monospacedDigit()
+        .task {
+            // For runs driven from the command line, where nobody presses the button.
+            if ProcessInfo.processInfo.arguments.contains("-autoOpen") {
+                await openImmersiveSpace(id: "probe")
+            }
+        }
+    }
+
+    private func options<Option: CaseIterable & Identifiable & RawRepresentable & Hashable>(
+        _ type: Option.Type
+    ) -> some View where Option.RawValue == String, Option.AllCases: RandomAccessCollection {
+        ForEach(type.allCases) { Text($0.rawValue).tag($0) }
+    }
+}

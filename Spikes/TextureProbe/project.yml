@@ -1,0 +1,32 @@
+# M0b of Docs/VisionOS.md: RealityKit alone with synthetic textures, no mpv.
+name: TextureProbe
+options:
+  bundleIdPrefix: com.hankunyu
+  deploymentTarget:
+    visionOS: "26.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 47GJJ2S5J8
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  TextureProbe:
+    type: application
+    platform: visionOS
+    sources:
+      - Sources
+      - Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hankunyu.YoruTextureProbe
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Texture Probe
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations: {}

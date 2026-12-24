@@ -1,0 +1,113 @@
+# Yoru on visionOS
+
+> Plan of 2026-12-24, agreed with the user after a review by a second model. Nothing here
+> is built yet except where a result is recorded. `Docs/Design.md` describes the iOS app.
+
+## Goal
+
+A native visionOS version of Yoru that goes as far as immersive playback: 3D
+(side-by-side, over-under) on a screen in an immersive space, VR180 and 360, later MV-HEVC
+spatial video. mpv stays the playback core: its configuration, scripts, subtitles, shaders
+and the streams the app serves (SMB, WebDAV) must work as on iOS.
+
+## Decisions
+
+- Same app and bundle id with visionOS added as a platform; not a separate app.
+- visionOS 26 at least.
+- Projection is not mpv's job. VR180 and 360 are a hemisphere or sphere mesh; which part of
+  the frame each eye samples is a ShaderGraph material switching on the camera index.
+- AVPlayer is not the player. It may still be the path for MV-HEVC if two views cannot be
+  brought through FFmpeg and mpv; that is decided after the investigation in M0.
+- Performance: 4K60 held steady is the first bar. 8K60 is a capability to measure and
+  grade, not a promise.
+
+## The problem: mpv's picture as a RealityKit texture
+
+mpv renders with `vo=gpu-next`, `gpu-api=vulkan`, `gpu-context=moltenvk` into a
+`CAMetalLayer` passed as `wid`. An immersive space needs each frame as a texture on a
+mesh. libmpv's render API offers OpenGL and software only.
+
+`vo_gpu_next.c` takes its target from a `pl_swapchain` and submits to it
+(`pl_swapchain_start_frame`, `pl_swapchain_submit_frame`), so a new gpu-context alone has
+no point at which to hand a finished frame out. The fork has to give gpu-next a small
+interface for "get a target, say its colorspace, submit", with the swapchain as the
+default implementation. `vo_gpu_next.c` is not to be copied into a second VO.
+
+Routes, in the order they are tried:
+
+1. **Render straight into RealityKit's texture.** `TextureResource.DrawableQueue` hands
+   out Metal textures; libplacebo imports one as its target with `PL_HANDLE_MTL_TEX`, the
+   handle `hwdec_vt_pl.m` already uses for decoder output. No copy of the frame. Not known:
+   whether an imported texture can be a render target (the existing use is as a source),
+   and how writing is synchronized with RealityKit reading.
+2. **Render to a texture of our own and copy.** A fixed ring of textures the app owns,
+   imported once each, copied into the RealityKit texture when a frame is done. One full
+   copy a frame: about 127 MiB at 8K in 8 bits, 253 MiB in 16-bit float.
+3. Rejected: a headless surface with a real swapchain, reading the image after present.
+   An image that has been presented is no longer the application's to read.
+
+`LowLevelTexture.replace(using:)` is bound to the main actor, and mpv's render thread
+must never wait on the main thread while the main thread waits on mpv
+(`MPVPlayer`), which is one more reason for the drawable queue.
+
+## Subtitles and the OSD
+
+- A side-by-side file with no stereo metadata gets its subtitles drawn once across the
+  whole frame, half a line to each eye. mpv can lay overlays out for stereo
+  (`mp_get_3d_side_by_side` in `update_overlays`); a layout the user chose by hand has to
+  reach that code.
+- In VR, subtitles drawn into the sphere are distorted and may be behind the viewer. They
+  are to be rendered to a transparent texture of their own, shown on a plane, with libass
+  still doing the layout: `pl_render_image` with no image draws only the target's overlays.
+  A choice between "with the picture" and "on a plane" stays, for signs and positioned
+  lines.
+
+## What differs from iOS
+
+- No screen brightness, orientation lock or `MPVolumeView`: these are offered by
+  capability, not given empty implementations. Display regions already have
+  `DisplayRegionSource`.
+- `UIWindowScene.screen` does not exist, so the EDR headroom and `nativeScale` need
+  another source.
+- Input is designed anew for eyes and pinches; the app's virtual keys and `input.conf`
+  stay the layer below.
+- A window closing does not mean playback ended: the immersive space may still be showing
+  the picture. The player's lifetime is separated from the view that shows it.
+
+## Stages
+
+| Stage | What | Done when |
+|---|---|---|
+| M0a | The eight GPL packages (libmpv and seven FFmpeg libraries) built for visionOS; windowed playback in the fork's visionOS demo | Hardware decoding, sound, Lua, subtitles and a shader work on the device |
+| M0b | RealityKit alone, with synthetic textures: per-eye sampling, sphere, HDR | Projection and the color path are known to work, or known not to |
+| M0c | mpv into the drawable queue, against the copy route | Synchronization, cost and memory are known |
+| M0d | A real side-by-side file: subtitles, seeking, entering and leaving the space | The player survives it and tears down cleanly |
+| M1 | Native windowed Yoru; player lifetime and output target separated | Local files, SMB, WebDAV and the existing configuration work |
+| M2 | Stereo screen in an immersive space | SBS and over-under, full and half, eyes swapped, subtitles, controls |
+| M3 | VR180 and 360 | Equirectangular first; fisheye later, it needs lens models |
+| M4 | MV-HEVC | Investigated in M0, built last |
+
+M0 also has to answer: whether one mpv instance can move between the window and the
+immersive output or has to be rebuilt (Lua state, playlist and `watch_later` depend on
+it); frame pacing without a swapchain (24 to 60 fps, pause, seek, `video-sync`); and the
+output size, which no longer follows a window.
+
+## Results
+
+### M0b, simulator only (2026-12-24, visionOS 27.3 simulator)
+
+`Spikes/TextureProbe` draws a test pattern with Metal into a `DrawableQueue` and shows it
+through a ShaderGraph material written by hand as `.usda` (no Reality Composer Pro
+project).
+
+- The material loads from a plain `.usda` in the bundle with
+  `ShaderGraphMaterial(named:from:in:)`. Node ids come from the SDK's
+  `ShaderGraph.framework/.../apple_nodedefs`: `ND_realitykit_geometry_switch_cameraindex_vector2`
+  picks the texture coordinate for each eye, `ND_image_color3` samples, and
+  `ND_realitykit_unlit_surfaceshader` has `applyPostProcessToneMap` as a uniform, so tone
+  mapping on and off are two materials.
+- A queue of 3840 × 2160 `bgra8Unorm_srgb` is created, written and shown. With texture
+  coordinates running from the bottom left, the top of the drawable comes out on top: no
+  vertical flip is needed.
+- The simulator shows one eye. Per-eye sampling, the sphere, HDR and the cost at 8K are
+  still to be seen on the device.
