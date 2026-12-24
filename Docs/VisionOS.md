@@ -111,3 +111,21 @@ project).
   vertical flip is needed.
 - The simulator shows one eye. Per-eye sampling, the sphere, HDR and the cost at 8K are
   still to be seen on the device.
+
+### M0a, build and simulator (2026-12-24)
+
+- `make build enable-gpl platform=ios,xros` in the fork builds all eight GPL packages
+  with four slices each (iOS, iOS simulator, visionOS, visionOS simulator) with no change
+  to the build scripts or patches. The visionOS simulator slice is arm64 only, so a
+  simulator build needs `ARCHS=arm64`.
+- For now the fork's `Package.swift` on branch `yoru-visionos` points the eight targets
+  at `dist/release/xcframework/` (not committed); a release with the new slices is still
+  to be made.
+- The fork's `Demo/Demo-visionOS` links against them and runs. In the simulator mpv
+  starts, loads its Lua scripts, opens a 4K HDR10 file, starts audio and picks
+  VideoToolbox, then fails with "Could not initialize video chain" when the output is
+  configured for `videotoolbox[p010]`. Not looked into: the simulator's GPU is not the
+  device's, and iOS simulator runs of Yoru use `hwdec=no` for the same kind of reason.
+- On the device the demo is installed (`com.hankunyu.MPVDemoVisionOS`) but has not been
+  run: launching from the Mac hangs while nobody wears the headset.
+
