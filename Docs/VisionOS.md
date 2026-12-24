@@ -160,3 +160,23 @@ project).
   sphere ourselves with Metal instead of RealityKit. SDR output with mpv's tone mapping is
   the baseline; HDR is added where a path turns out to honor it.
 
+### M0c: libplacebo drawing into the drawable (simulator, 2026-12-24)
+
+`Spikes/TextureProbe` gained a second writer ("Written by: libplacebo"): libplacebo on
+MoltenVK from the fork's visionOS build, set up as gpu-next sets it up but with no
+swapchain. Each drawable's `MTLTexture` is imported with `PL_HANDLE_MTL_TEX` as a
+renderable texture, `pl_render_image` draws a checkerboard into it, `pl_gpu_finish`
+waits, and the drawable is presented.
+
+- Route 1 works in the simulator: `gpu->import_caps.tex` lists both Metal textures and
+  IOSurfaces, the import succeeds as a render target, and RealityKit shows what
+  libplacebo drew. 3840 × 2160, no failed frames, with `BGRA8`, `BGRA8 sRGB` (imported
+  as libplacebo's `bgra8`, which has no sRGB variant) and `RGBA16F` (`rgba16hf`).
+- `RGB10A2` is not a format the drawable queue takes, so a 10-bit PQ target is out; a
+  target above 8 bits means `RGBA16F`.
+- The texture is imported and destroyed once per frame. Nothing was assumed about the
+  queue handing the same textures out again; caching by texture is a later saving.
+- Not yet known: the cost on the device (the simulator's 44 to 56 frames a second at 4K
+  say nothing), whether `pl_gpu_finish` per frame is affordable at 8K, and the same
+  through mpv, which needs gpu-next to take a target that is not a swapchain.
+

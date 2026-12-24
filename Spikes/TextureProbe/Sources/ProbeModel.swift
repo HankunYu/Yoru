@@ -19,9 +19,25 @@ enum Pattern: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+enum Writer: String, CaseIterable, Identifiable {
+    case metal = "Metal", placebo = "libplacebo"
+    var id: Self { self }
+}
+
 enum TargetFormat: String, CaseIterable, Identifiable {
     case bgra8 = "BGRA8", bgra8sRGB = "BGRA8 sRGB", rgba16Float = "RGBA16F", rgb10a2 = "RGB10A2", bgr10xr = "BGR10 XR"
     var id: Self { self }
+
+    /// The libplacebo format of the same layout. It has no sRGB formats: an sRGB drawable
+    /// is imported as plain BGRA8, which is itself something to find out about.
+    var placeboName: String? {
+        switch self {
+        case .bgra8, .bgra8sRGB: "bgra8"
+        case .rgba16Float: "rgba16hf"
+        case .rgb10a2: "rgb10a2"
+        case .bgr10xr: nil
+        }
+    }
 
     var pixelFormat: MTLPixelFormat {
         switch self {
@@ -52,6 +68,7 @@ enum TargetSize: String, CaseIterable, Identifiable {
 @MainActor
 @Observable
 final class ProbeModel {
+    var writer = Writer.metal { didSet { rebuild() } }
     var surface = Surface.screen { didSet { rebuild() } }
     var layout = StereoLayout.sideBySide { didSet { rebuild() } }
     var pattern = Pattern.eyes { didSet { rebuild() } }
@@ -150,19 +167,32 @@ final class ProbeModel {
             root.children.removeAll()
             root.addChild(entity)
 
-            let renderer = try PatternRenderer(
-                device: device, drawables: queue, pixelFormat: format.pixelFormat,
-                settings: .init(
-                    layout: Int32(StereoLayout.allCases.firstIndex(of: layout) ?? 0),
-                    pattern: Int32(Pattern.allCases.firstIndex(of: pattern) ?? 0),
-                    grid: grid, framesPerSecond: framesPerSecond
+            let frameWriter: FrameWriter
+            switch writer {
+            case .metal:
+                frameWriter = try MetalPatternWriter(
+                    device: device, pixelFormat: format.pixelFormat,
+                    settings: .init(
+                        layout: Int32(StereoLayout.allCases.firstIndex(of: layout) ?? 0),
+                        pattern: Int32(Pattern.allCases.firstIndex(of: pattern) ?? 0),
+                        grid: grid, framesPerSecond: framesPerSecond
+                    )
                 )
-            )
+            case .placebo:
+                guard let name = format.placeboName else { throw ProbeError.metalUnavailable }
+                frameWriter = PlaceboWriter(formatName: name)
+            }
+            let renderer = PatternRenderer(writer: frameWriter, drawables: queue, framesPerSecond: framesPerSecond)
             renderer.start { [weak self] stats in
-                Task { @MainActor in self?.stats = stats }
+                Task { @MainActor in
+                    if stats.failuresPerSecond > 0 || stats.writerStatus != self?.stats.writerStatus {
+                        print("TextureProbe:", stats.writerStatus ?? "", "failures/s", stats.failuresPerSecond, "presented/s", stats.presentedPerSecond)
+                    }
+                    self?.stats = stats
+                }
             }
             self.renderer = renderer
-            status = "\(format.rawValue), \(width) × \(height)"
+            status = "\(writer.rawValue), \(format.rawValue), \(width) × \(height)"
             print("TextureProbe running:", status)
         } catch {
             status = "Failed: \(error)"

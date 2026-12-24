@@ -4,6 +4,11 @@ options:
   bundleIdPrefix: com.hankunyu
   deploymentTarget:
     visionOS: "26.0"
+packages:
+  # libplacebo and MoltenVK as Yoru's libmpv is built against them, from the fork checked
+  # out beside this repository.
+  MPVKit:
+    path: ../../../MPVKit
 settings:
   base:
     DEVELOPMENT_TEAM: 47GJJ2S5J8
@@ -16,8 +21,17 @@ targets:
     sources:
       - Sources
       - Resources
+    dependencies:
+      - package: MPVKit
+        product: MPVKit-GPL
     settings:
       base:
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/TextureProbe-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/../../../MPVKit/dist/libplacebo/xros/thin/arm64/include
+          - $(SRCROOT)/../../../MPVKit/dist/vulkan-1.4.2/include
+        # The fork's visionOS simulator libraries are arm64 only.
+        "EXCLUDED_ARCHS[sdk=xrsimulator*]": x86_64
         PRODUCT_BUNDLE_IDENTIFIER: com.hankunyu.YoruTextureProbe
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"

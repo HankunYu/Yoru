@@ -31,6 +31,7 @@ struct ControlsView: View {
                 Toggle("Flip Vertically", isOn: $model.flipsVertically)
             }
             Section("Target") {
+                Picker("Written by", selection: $model.writer) { options(Writer.self) }
                 Picker("Format", selection: $model.format) { options(TargetFormat.self) }
                 Picker("Size", selection: $model.size) { options(TargetSize.self) }
                 Picker("Frames per Second", selection: $model.framesPerSecond) {
@@ -44,11 +45,20 @@ struct ControlsView: View {
                 LabeledContent("Timeouts", value: String(format: "%.1f / s", model.stats.timeoutsPerSecond))
                 LabeledContent("Wait for Drawable", value: String(format: "%.2f ms", model.stats.acquireMilliseconds))
                 LabeledContent("Render and Finish", value: String(format: "%.2f ms", model.stats.renderMilliseconds))
+                LabeledContent("Failed", value: String(format: "%.1f / s", model.stats.failuresPerSecond))
+                if let writerStatus = model.stats.writerStatus {
+                    Text(writerStatus).font(.caption)
+                }
             }
         }
         .monospacedDigit()
         .task {
             // For runs driven from the command line, where nobody presses the button.
+            // "-writer libplacebo", "-format RGBA16F" and so on, from the argument domain.
+            let defaults = UserDefaults.standard
+            if let writer = defaults.string(forKey: "writer").flatMap(Writer.init(rawValue:)) { model.writer = writer }
+            if let format = defaults.string(forKey: "format").flatMap(TargetFormat.init(rawValue:)) { model.format = format }
+            if let size = defaults.string(forKey: "size").flatMap(TargetSize.init(rawValue:)) { model.size = size }
             if ProcessInfo.processInfo.arguments.contains("-autoOpen") {
                 await openImmersiveSpace(id: "probe")
             }
