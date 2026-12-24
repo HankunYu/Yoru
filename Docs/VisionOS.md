@@ -126,6 +126,15 @@ project).
   VideoToolbox, then fails with "Could not initialize video chain" when the output is
   configured for `videotoolbox[p010]`. Not looked into: the simulator's GPU is not the
   device's, and iOS simulator runs of Yoru use `hwdec=no` for the same kind of reason.
-- On the device the demo is installed (`com.hankunyu.MPVDemoVisionOS`) but has not been
-  run: launching from the Mac hangs while nobody wears the headset.
+- That failure, and the same one the user saw on the device (sound, no picture), was the
+  demo and not visionOS: the fork's `0005-moltenvk-surface-size` patch makes
+  `moltenvk_reconfig` fail unless the host gives a surface size or the layer has a
+  drawable size, and the upstream demo gives neither. With `drawableSize` and
+  `moltenvk-surface-size` set in the demo's `viewDidLayoutSubviews`, the simulator plays
+  4K HEVC HDR10 and Dolby Vision profile 5 and profile 8 with VideoToolbox, colors right.
+  The demo change is local to the fork's `yoru-visionos` branch, not committed.
+- The Dolby Vision test files have no audio track, which is why they seemed not to load
+  at all while there was no picture.
+- On the device the fixed demo is installed (`com.hankunyu.MPVDemoVisionOS`); the user has
+  yet to see it. Launching from the Mac hangs while nobody wears the headset.
 
