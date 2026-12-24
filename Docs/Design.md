@@ -80,6 +80,11 @@ App/
 - Background playback: `UIBackgroundModes: audio`; `vid=no` when entering the
   background so sound goes on, `vid=auto` when returning; `MPNowPlayingInfoCenter` and
   `MPRemoteCommandCenter` for the lock screen.
+- The screen stays on while a file plays (`PlayerModel.isPlaying`: open, not paused, not
+  at its end; buffering and reconnecting count as playing). The player view controller
+  mirrors it into `isIdleTimerDisabled` and clears it when the player closes; mpv's
+  rendering is not user activity, so the system would otherwise dim and lock. Contributed
+  in PR #4 (2026-12-23).
 - The app handles audio session interruptions (a call) and route changes (headphones
   unplugged → pause). The audio output is audiounit.
 - `write-watch-later-config` is sent when entering the background or pausing (iOS has

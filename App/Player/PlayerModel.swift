@@ -196,6 +196,9 @@ final class PlayerModel {
     private(set) var isIdle = true
     /// Playback stopped on the last frame of the file.
     private(set) var hasReachedEnd = false
+    /// Whether a file is running: open, not paused and not stopped at its end. Waiting for
+    /// data counts as playing.
+    var isPlaying: Bool { !isIdle && !isPaused && !hasReachedEnd }
     /// Whether the folder has a file before / after the current one.
     var hasPrevious = false
     var hasNext = false
