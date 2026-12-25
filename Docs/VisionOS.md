@@ -266,4 +266,13 @@ script; a release has to come from the script.
 - The same run, float target at headroom 2: Dolby Vision profile 5 and profile 8 play
   smoothly (colors not judged by eye there), and the PGS subtitle file shows its
   subtitles in place, sharp and not over-bright, picture in proportion, sound in step.
+- A 7680 × 3840 float target, the 4K file scaled up into it: 24 frames a second for the
+  20 seconds it ran, no timeouts, failures or drops. A file of that size at 60 frames a
+  second is not tested.
+- Taking the headset off (confirmed by the user for this run) takes the GPU away from
+  the app: VideoToolbox fails (-12911, or -12903 in the earlier run) and Vulkan reports
+  `VK_ERROR_DEVICE_LOST`. mpv falls back to software decoding and stays there, and the
+  Vulkan device is gone for good. So the app has to stop the video output when the
+  scene leaves the foreground and build it again, with hardware decoding, when it
+  returns. Not handled in the probe.
 
