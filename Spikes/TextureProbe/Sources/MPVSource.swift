@@ -7,18 +7,15 @@ import RealityKit
 /// What mpv draws to: the drawable queue behind the fork's frame target interface
 /// (`mpv/frame_target.h`). mpv calls in from its video output thread.
 final class FrameTargetHost: @unchecked Sendable {
-    struct Description {
-        var width: Int
-        var height: Int
-        var format: mpv_frame_target_format
-        var transfer: mpv_frame_target_transfer
-        var headroom: Float
-    }
-
-    private let drawables: TextureResource.DrawableQueue
-    private let description: Description
+    private let format: mpv_frame_target_format
+    private let transfer: mpv_frame_target_transfer
+    private let headroom: Float
     private let lock = NSLock()
     // -- protected by lock
+    private var drawables: TextureResource.DrawableQueue?
+    private var width = 0, height = 0
+    /// 0 until there is a queue: the target then describes itself as not ready.
+    private var generation: UInt64 = 0
     private var drawable: TextureResource.Drawable?
     private var token: UInt64 = 0
     private var acquiredAt = 0.0
@@ -26,10 +23,22 @@ final class FrameTargetHost: @unchecked Sendable {
     private var acquireTotal = 0.0, renderTotal = 0.0
     private var windowStart = CACurrentMediaTime()
 
-    init(drawables: TextureResource.DrawableQueue, description: Description) {
-        self.drawables = drawables
-        self.description = description
+    init(format: mpv_frame_target_format, transfer: mpv_frame_target_transfer, headroom: Float) {
+        self.format = format
+        self.transfer = transfer
+        self.headroom = headroom
+    }
+
+    /// Gives the target its textures, or new ones of another size. mpv learns of it
+    /// through `mpv_frame_target_changed`.
+    func configure(drawables: TextureResource.DrawableQueue, width: Int, height: Int) {
         drawables.allowsNextDrawableTimeout = true
+        lock.withLock {
+            self.drawables = drawables
+            self.width = width
+            self.height = height
+            generation += 1
+        }
     }
 
     /// The struct for `mpv_set_frame_target`. mpv keeps the host alive until it calls
@@ -56,30 +65,39 @@ final class FrameTargetHost: @unchecked Sendable {
     }
 
     private func describe(_ result: inout mpv_frame_target_desc) {
-        result.width = Int32(description.width)
-        result.height = Int32(description.height)
-        result.format = description.format
-        result.transfer = description.transfer
-        result.headroom = description.headroom
-        // One queue for the life of this host.
-        result.generation = 1
+        lock.withLock {
+            result.width = Int32(width)
+            result.height = Int32(height)
+            result.generation = generation
+        }
+        result.format = format
+        result.transfer = transfer
+        result.headroom = headroom
     }
 
     private func acquire(
         generation: UInt64, texture: UnsafeMutablePointer<UnsafeMutableRawPointer?>, token: UnsafeMutablePointer<UInt64>
     ) -> mpv_frame_target_status {
         let start = CACurrentMediaTime()
-        guard let next = try? drawables.nextDrawable() else {
+        let (queue, current) = lock.withLock { (drawables, self.generation) }
+        guard let queue else { return MPV_FRAME_TARGET_UNAVAILABLE }
+        guard generation == current else { return MPV_FRAME_TARGET_RECONFIGURE }
+        // Outside the lock: this can wait.
+        guard let next = try? queue.nextDrawable() else {
             lock.withLock { timeouts += 1 }
             return MPV_FRAME_TARGET_UNAVAILABLE
         }
-        lock.withLock {
+        let isCurrent = lock.withLock {
+            guard self.generation == current else { return false }
             drawable = next
             self.token += 1
             token.pointee = self.token
             acquiredAt = CACurrentMediaTime()
             acquireTotal += acquiredAt - start
+            return true
         }
+        // The queue was replaced meanwhile; its drawable goes with it.
+        guard isCurrent else { return MPV_FRAME_TARGET_RECONFIGURE }
         texture.pointee = Unmanaged.passUnretained(next.texture as AnyObject).toOpaque()
         return MPV_FRAME_TARGET_OK
     }
@@ -123,13 +141,21 @@ final class FrameTargetHost: @unchecked Sendable {
 final class MPVSource: @unchecked Sendable {
     private let handle: OpaquePointer
     private let host: FrameTargetHost
+    private let onVideoSize: @Sendable (Int, Int) -> Void
     private let lock = NSLock()
     private var isRunning = true
 
-    init?(url: String, host: FrameTargetHost, extraOptions: [(String, String)] = []) {
+    /// - Parameter onVideoSize: called on the event thread with the size of the frame as
+    ///   displayed (cropped, pixel aspect applied, turned), when it is known and whenever
+    ///   it changes.
+    init?(
+        url: String, host: FrameTargetHost, extraOptions: [(String, String)] = [],
+        onVideoSize: @escaping @Sendable (Int, Int) -> Void
+    ) {
         guard let handle = mpv_create() else { return nil }
         self.handle = handle
         self.host = host
+        self.onVideoSize = onVideoSize
         let options = [
             ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk-texture"),
             ("hwdec", "videotoolbox"), ("video-sync", "audio"), ("loop-file", "inf"),
@@ -145,6 +171,8 @@ final class MPVSource: @unchecked Sendable {
         }
         var target = host.makeTarget()
         mpv_set_frame_target(handle, &target)
+        // What reaches the video output: after the filters, with crop and pixel aspect.
+        mpv_observe_property(handle, 1, "video-out-params", MPV_FORMAT_NODE)
 
         let thread = Thread { [self] in readEvents() }
         thread.name = "MPVSource events"
@@ -163,6 +191,12 @@ final class MPVSource: @unchecked Sendable {
     func run(_ command: String) {
         guard lock.withLock({ isRunning }) else { return }
         mpv_command_string(handle, command)
+    }
+
+    /// The host has textures now, or other ones.
+    func targetChanged() {
+        guard lock.withLock({ isRunning }) else { return }
+        mpv_frame_target_changed(handle)
     }
 
     func takeStats() -> PatternRenderer.Stats {
@@ -196,6 +230,20 @@ final class MPVSource: @unchecked Sendable {
             case MPV_EVENT_LOG_MESSAGE:
                 let message = event.data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
                 print("mpv [\(String(cString: message.prefix!))] \(String(cString: message.level!)): \(String(cString: message.text!))", terminator: "")
+            case MPV_EVENT_PROPERTY_CHANGE:
+                let property = event.data.assumingMemoryBound(to: mpv_event_property.self).pointee
+                guard property.format == MPV_FORMAT_NODE, let data = property.data else { break }
+                let node = data.assumingMemoryBound(to: mpv_node.self).pointee
+                guard node.format == MPV_FORMAT_NODE_MAP, let list = node.u.list?.pointee else { break }
+                // One snapshot of the parameters, not fields read at different moments.
+                var values: [String: Int] = [:]
+                for index in 0..<Int(list.num) {
+                    guard let key = list.keys[index], list.values[index].format == MPV_FORMAT_INT64 else { continue }
+                    values[String(cString: key)] = Int(list.values[index].u.int64)
+                }
+                guard let width = values["dw"], let height = values["dh"], width > 0, height > 0 else { break }
+                let isTurned = (values["rotate"] ?? 0) % 180 != 0
+                onVideoSize(isTurned ? height : width, isTurned ? width : height)
             case MPV_EVENT_END_FILE:
                 let end = event.data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
                 print("mpv end of file, reason \(end.reason.rawValue), error \(end.error)")

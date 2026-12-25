@@ -26,6 +26,7 @@ struct ControlsView: View {
             Section("Picture") {
                 Picker("Surface", selection: $model.surface) { options(Surface.self) }
                 Picker("Layout", selection: $model.layout) { options(StereoLayout.self) }
+                Picker("Packing", selection: $model.packing) { options(Packing.self) }
                 Picker("Pattern", selection: $model.pattern) { options(Pattern.self) }
                 Toggle("Swap Eyes", isOn: $model.swapsEyes)
                 Toggle("Flip Vertically", isOn: $model.flipsVertically)
@@ -43,6 +44,9 @@ struct ControlsView: View {
                 Section("mpv") {
                     Picker("Video", selection: $model.videoURL) {
                         ForEach(ProbeModel.videos, id: \.url) { Text($0.name).tag($0.url) }
+                    }
+                    Picker("Longest Side", selection: $model.maxEdge) {
+                        ForEach([2048, 4096, 8192], id: \.self) { Text("\($0)").tag($0) }
                     }
                     Picker("Headroom (RGBA16F)", selection: $model.headroom) {
                         ForEach([1.0, 2, 4], id: \.self) { Text(String(format: "%.0f ×", $0)).tag($0) }
@@ -67,7 +71,7 @@ struct ControlsView: View {
             // "-writer libplacebo", "-format RGBA16F" and so on, from the argument domain.
             let defaults = UserDefaults.standard
             var settings: [String: String] = [:]
-            for name in ["writer", "format", "size", "layout", "surface", "pattern", "url", "headroom", "fps", "tonemaps", "options", "position"] {
+            for name in ["writer", "format", "size", "layout", "surface", "pattern", "url", "headroom", "fps", "tonemaps", "options", "position", "packing", "maxEdge"] {
                 settings[name] = defaults.string(forKey: name)
             }
             if !settings.isEmpty { model.apply(settings) }

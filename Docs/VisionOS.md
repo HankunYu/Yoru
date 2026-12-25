@@ -306,3 +306,43 @@ it again on return (not yet seen on the device).
 - mpv's own screenshot command crashes the app in the simulator, inside the simulator's
   Metal driver on a buffer allocation. Not tried on the device.
 
+### Picture geometry (2026-12-25, after a second review by Codex)
+
+The rule written under "M0d in the simulator" was too absolute in two places and is
+replaced by this:
+
+- One eye's display aspect is computed once, from the frame as displayed (crop, pixel
+  aspect and rotation applied: `video-out-params` `dw` and `dh`, swapped for a quarter
+  turn), the layout and the packing: frame aspect, divided by the number of columns,
+  multiplied by the number of rows, and for a half pair multiplied back along the axis
+  it was halved on. The layout does take part: a 1920 × 1080 half side-by-side and a
+  1920 × 1080 full one have the same pixels and the same sampling and need a 16:9 and an
+  8:9 screen. Half or full cannot be read off the size; it is metadata, a file name or
+  the user.
+- The target, the part each eye samples and the shape of the flat screen are all made
+  from that one result (`PictureGeometry` in the probe); the material only carries it
+  out. Each eye is kept half a texel inside its part along the split.
+- The target has the aspect of the whole frame as displayed and is scaled down to a
+  budget (longest side for now), not simply the decoded size: non-square pixels and
+  rotated video would otherwise be scaled and padded by mpv, and an 8192 × 8192 float
+  texture is 512 MB apiece. mpv keeps `keepaspect` at its default; `keepaspect=no` turns
+  off its whole placement calculation and is not used.
+- The app learns the frame from `video-out-params` (one node, not fields read at
+  different moments). Until then its frame target describes itself as not ready
+  (0 × 0), and afterwards it makes the queue and calls `mpv_frame_target_changed`. The
+  first patch set failed here: a 0 × 0 description made the video output fail to
+  initialize. Fixed in `0010` (a stand-in layout size, no frame started until ready),
+  together with a race at startup between reading the description and installing the
+  wakeup. The frames before the queue exists are skipped; starting paused would keep
+  them.
+- Still open, for the app and not the spike: budget tiers that survive stream
+  switches, subtitles on a layer of their own for half pairs and for 180°/360° (in the
+  frame they are stretched, warped, and lost when the head turns), reading stereo and
+  projection metadata through mpv, user zoom and pan per eye, and rebuilding the whole
+  video output after the device is lost.
+
+In the simulator with the rebuilt probe: the 3840 × 1080 pair gets a 3840 × 1080 target
+and a 16:9 screen with its squares square; the same file declared half gets a 32:9
+screen, as it should; the 2D file a 3840 × 2160 target; the 180° pair an 8192 × 4096
+one. All four started from a not-ready target.
+

@@ -84,6 +84,9 @@ final class ProbeModel {
     }
     var surface = Surface.screen { didSet { settingChanged() } }
     var layout = StereoLayout.sideBySide { didSet { settingChanged() } }
+    var packing = Packing.full { didSet { settingChanged() } }
+    /// The longest side a target for video may have; a larger frame is scaled down.
+    var maxEdge = 8192 { didSet { settingChanged() } }
     var pattern = Pattern.eyes { didSet { settingChanged() } }
     var format = TargetFormat.bgra8sRGB { didSet { settingChanged() } }
     var size = TargetSize.uhd { didSet { settingChanged() } }
@@ -188,6 +191,8 @@ final class ProbeModel {
         if let value = settings["format"].flatMap(TargetFormat.init(rawValue:)) { format = value }
         if let value = settings["size"].flatMap(TargetSize.init(rawValue:)) { size = value }
         if let value = settings["layout"].flatMap(StereoLayout.init(rawValue:)) { layout = value }
+        if let value = settings["packing"].flatMap(Packing.init(rawValue:)) { packing = value }
+        if let value = settings["maxEdge"].flatMap(Int.init) { maxEdge = value }
         if let value = settings["surface"].flatMap(Surface.init(rawValue:)) { surface = value }
         if let value = settings["pattern"].flatMap(Pattern.init(rawValue:)) { pattern = value }
         // A bare file name means a file in Documents.
@@ -232,78 +237,37 @@ final class ProbeModel {
         }
     }
 
+    @ObservationIgnored private var shown: PictureGeometry?
+    @ObservationIgnored private var playerSerial = 0
+
     private func rebuild() {
-        guard isReady, let device, let texture, var material = materials[tonemaps] else { return }
+        guard isReady, let device else { return }
         stop()
+        shown = nil
         guard isInForeground else { return }
         stats = .init()
         do {
-            let (width, height) = size.dimensions
-            let queue = try TextureResource.DrawableQueue(.init(
-                pixelFormat: format.pixelFormat, width: width, height: height,
-                usage: [.renderTarget, .shaderRead], mipmapsMode: .none
-            ))
-            texture.replace(withDrawables: queue)
-
-            // One eye's part of the frame as scale and offset on the texture coordinate.
-            var scale = SIMD2<Float>(1, 1), second = SIMD2<Float>(0, 0)
-            switch layout {
-            case .mono: break
-            case .sideBySide: scale.x = 0.5; second.x = 0.5
-            case .overUnder: scale.y = 0.5; second.y = 0.5
-            }
-            // In an over-under frame the left eye is the top half, which is the upper
-            // half of v only if v grows upward; the flip toggle settles which it is.
-            var left = SIMD2<Float>(0, 0), right = second
-            if layout == .overUnder, !flipsVertically { left = second; right = .zero }
-            if swapsEyes { swap(&left, &right) }
-            if flipsVertically {
-                scale.y = -scale.y
-                left.y = 1 - left.y
-                right.y = 1 - right.y
-            }
-            try material.setParameter(name: "Frame", value: .textureResource(texture))
-            try material.setParameter(name: "LeftScale", value: .simd2Float(scale))
-            try material.setParameter(name: "RightScale", value: .simd2Float(scale))
-            try material.setParameter(name: "LeftOffset", value: .simd2Float(left))
-            try material.setParameter(name: "RightOffset", value: .simd2Float(right))
-            material.faceCulling = .none
-
-            let entity: Entity
-            let grid: SIMD2<Float>
-            switch surface {
-            case .screen:
-                entity = ModelEntity(mesh: try Meshes.screen(width: 3.2, height: 1.8), materials: [material])
-                entity.position = screenPosition
-                grid = [16, 9]
-            case .dome180, .sphere360:
-                let span: Float = surface == .dome180 ? 180 : 360
-                let dome = ModelEntity(mesh: try Meshes.dome(radius: 10, longitudeSpan: span), materials: [material])
-                // Centered on the head as it was when the space opened; it does not follow.
-                let anchor = AnchorEntity(.head, trackingMode: .once)
-                anchor.addChild(dome)
-                entity = anchor
-                grid = [span / 10, 18]
-            }
-            root.children.removeAll()
-            root.addChild(entity)
-
-            status = "\(writer.rawValue), \(format.rawValue), \(width) × \(height)"
-            print("TextureProbe running:", status)
             if writer == .mpv {
-                try startPlayer(drawables: queue, width: width, height: height)
+                // The target is sized by the video, which is known only once it plays.
+                try startPlayer()
+                status = "mpv, \(format.rawValue), waiting for the video"
+                print("TextureProbe running:", status)
                 return
             }
 
+            let (width, height) = size.dimensions
+            let geometry = geometry(frameWidth: width, frameHeight: height)
+            let queue = try show(geometry)
             let frameWriter: FrameWriter
             switch writer {
             case .metal:
+                let span: Float = surface == .dome180 ? 180 : 360
                 frameWriter = try MetalPatternWriter(
                     device: device, pixelFormat: format.pixelFormat,
                     settings: .init(
                         layout: Int32(StereoLayout.allCases.firstIndex(of: layout) ?? 0),
                         pattern: Int32(Pattern.allCases.firstIndex(of: pattern) ?? 0),
-                        grid: grid, framesPerSecond: framesPerSecond
+                        grid: surface == .screen ? [16, 9] : [span / 10, 18], framesPerSecond: framesPerSecond
                     )
                 )
             case .placebo:
@@ -322,32 +286,91 @@ final class ProbeModel {
                 }
             }
             self.renderer = renderer
+            status = "\(writer.rawValue), \(format.rawValue), \(geometry.targetWidth) × \(geometry.targetHeight)"
+            print("TextureProbe running:", status)
         } catch {
             status = "Failed: \(error)"
             print("TextureProbe rebuild failed:", error)
         }
     }
 
-    private func startPlayer(drawables: TextureResource.DrawableQueue, width: Int, height: Int) throws {
+    private func geometry(frameWidth: Int, frameHeight: Int) -> PictureGeometry {
+        PictureGeometry(
+            frameWidth: frameWidth, frameHeight: frameHeight, layout: layout, packing: packing,
+            swapsEyes: swapsEyes, flipsVertically: flipsVertically, maxEdge: maxEdge
+        )
+    }
+
+    /// Makes the texture, the material and the surface for a geometry, and returns the
+    /// queue whose drawables are what gets shown.
+    private func show(_ geometry: PictureGeometry) throws -> TextureResource.DrawableQueue {
+        guard let texture, var material = materials[tonemaps] else { throw ProbeError.metalUnavailable }
+        let queue = try TextureResource.DrawableQueue(.init(
+            pixelFormat: format.pixelFormat, width: geometry.targetWidth, height: geometry.targetHeight,
+            usage: [.renderTarget, .shaderRead], mipmapsMode: .none
+        ))
+        texture.replace(withDrawables: queue)
+
+        try material.setParameter(name: "Frame", value: .textureResource(texture))
+        try material.setParameter(name: "LeftScale", value: .simd2Float(geometry.scale))
+        try material.setParameter(name: "RightScale", value: .simd2Float(geometry.scale))
+        try material.setParameter(name: "LeftOffset", value: .simd2Float(geometry.leftOffset))
+        try material.setParameter(name: "RightOffset", value: .simd2Float(geometry.rightOffset))
+        material.faceCulling = .none
+
+        let entity: Entity
+        switch surface {
+        case .screen:
+            let screen = geometry.screenSize(maxWidth: 3.2, maxHeight: 1.8)
+            entity = ModelEntity(mesh: try Meshes.screen(width: screen.width, height: screen.height), materials: [material])
+            entity.position = screenPosition
+        case .dome180, .sphere360:
+            let span: Float = surface == .dome180 ? 180 : 360
+            let dome = ModelEntity(mesh: try Meshes.dome(radius: 10, longitudeSpan: span), materials: [material])
+            // Centered on the head as it was when the space opened; it does not follow.
+            let anchor = AnchorEntity(.head, trackingMode: .once)
+            anchor.addChild(dome)
+            entity = anchor
+        }
+        root.children.removeAll()
+        root.addChild(entity)
+        shown = geometry
+        return queue
+    }
+
+    private func startPlayer() throws {
         let isFloat = format == .rgba16Float
         guard isFloat || format == .bgra8 || format == .bgra8sRGB else { throw ProbeError.metalUnavailable }
-        let host = FrameTargetHost(drawables: drawables, description: .init(
-            width: width, height: height,
+        let host = FrameTargetHost(
             format: isFloat ? MPV_FRAME_TARGET_FORMAT_RGBA16F : MPV_FRAME_TARGET_FORMAT_BGRA8,
             // A float texture is sampled as it is, so it takes linear values. An 8 bit
             // one takes sRGB-encoded values; whether an sRGB drawable encodes them a
             // second time on write is one of the things to look at.
             transfer: isFloat ? MPV_FRAME_TARGET_TRANSFER_LINEAR : MPV_FRAME_TARGET_TRANSFER_SRGB,
             headroom: isFloat ? Float(headroom) : 1
-        ))
-        // A stereo frame fills the target whatever its shape: the target holds the two
-        // eyes' pictures, and the surface they are put on has the proportions.
-        let stretch = layout == .mono ? "" : "keepaspect=no,"
-        let options = (stretch + playerOptions).split(separator: ",").compactMap { option -> (String, String)? in
+        )
+        // mpv is told the layout the material applies, so that it draws subtitles once
+        // for each eye instead of one line across both.
+        var tag = ""
+        switch layout {
+        case .mono: break
+        case .sideBySide: tag = "vf=format=stereo-in=\(swapsEyes ? "sbs2r" : "sbs2l"),"
+        case .overUnder: tag = "vf=format=stereo-in=\(swapsEyes ? "ab2r" : "ab2l"),"
+        }
+        let options = (tag + playerOptions).split(separator: ",").compactMap { option -> (String, String)? in
             let parts = option.split(separator: "=", maxSplits: 1)
             return parts.count == 2 ? (String(parts[0]), String(parts[1])) : nil
         }
-        guard let player = MPVSource(url: videoURL, host: host, extraOptions: options) else { throw ProbeError.metalUnavailable }
+        // Which start this is, so a size reported by a player already stopped is dropped.
+        playerSerial += 1
+        let serial = playerSerial
+        let player = MPVSource(url: videoURL, host: host, extraOptions: options) { [weak self] width, height in
+            Task { @MainActor in
+                guard let self, self.playerSerial == serial, let player = self.player else { return }
+                self.videoSizeKnown(width: width, height: height, host: host, player: player)
+            }
+        }
+        guard let player else { throw ProbeError.metalUnavailable }
         self.player = player
         playerStats = Task { [weak self] in
             while !Task.isCancelled {
@@ -357,6 +380,23 @@ final class ProbeModel {
                 print("TextureProbe mpv:", String(format: "presented %.1f/s timeouts %.1f/s failed %.1f/s acquire %.2f ms render %.2f ms", stats.presentedPerSecond, stats.timeoutsPerSecond, stats.failuresPerSecond, stats.acquireMilliseconds, stats.renderMilliseconds), stats.writerStatus ?? "")
                 self.stats = stats
             }
+        }
+    }
+
+    /// The video's frame as displayed is known (or changed): size the target by it,
+    /// build what shows it, and tell mpv there is something to draw to.
+    private func videoSizeKnown(width: Int, height: Int, host: FrameTargetHost, player: MPVSource) {
+        let geometry = geometry(frameWidth: width, frameHeight: height)
+        guard geometry != shown else { return }
+        do {
+            let queue = try show(geometry)
+            host.configure(drawables: queue, width: geometry.targetWidth, height: geometry.targetHeight)
+            player.targetChanged()
+            status = "mpv, \(format.rawValue), video \(width) × \(height), target \(geometry.targetWidth) × \(geometry.targetHeight), eye \(String(format: "%.3f", geometry.eyeAspect))"
+            print("TextureProbe running:", status)
+        } catch {
+            status = "Failed: \(error)"
+            print("TextureProbe target failed:", error)
         }
     }
 
