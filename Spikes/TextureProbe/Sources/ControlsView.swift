@@ -39,6 +39,16 @@ struct ControlsView: View {
                 }
                 Toggle("Tone Mapping in Material", isOn: $model.tonemaps)
             }
+            if model.writer == .mpv {
+                Section("mpv") {
+                    Picker("Video", selection: $model.videoURL) {
+                        ForEach(ProbeModel.sampleVideos, id: \.url) { Text($0.name).tag($0.url) }
+                    }
+                    Picker("Headroom (RGBA16F)", selection: $model.headroom) {
+                        ForEach([1.0, 2, 4], id: \.self) { Text(String(format: "%.0f ×", $0)).tag($0) }
+                    }
+                }
+            }
             Section("Measured") {
                 LabeledContent("State", value: model.status)
                 LabeledContent("Presented", value: String(format: "%.1f / s", model.stats.presentedPerSecond))
@@ -58,7 +68,21 @@ struct ControlsView: View {
             let defaults = UserDefaults.standard
             if let writer = defaults.string(forKey: "writer").flatMap(Writer.init(rawValue:)) { model.writer = writer }
             if let format = defaults.string(forKey: "format").flatMap(TargetFormat.init(rawValue:)) { model.format = format }
+            if let url = defaults.string(forKey: "url") { model.videoURL = url }
+            if defaults.object(forKey: "headroom") != nil { model.headroom = defaults.double(forKey: "headroom") }
+            if let layout = defaults.string(forKey: "layout").flatMap(StereoLayout.init(rawValue:)) { model.layout = layout }
             if let size = defaults.string(forKey: "size").flatMap(TargetSize.init(rawValue:)) { model.size = size }
+            // "-restartEvery 8" tears the source down and starts it again, over and over:
+            // the check that stopping in the middle of playback leaves nothing behind.
+            let restartEvery = defaults.double(forKey: "restartEvery")
+            if restartEvery > 0 {
+                Task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(restartEvery))
+                        model.restart()
+                    }
+                }
+            }
             if ProcessInfo.processInfo.arguments.contains("-autoOpen") {
                 await openImmersiveSpace(id: "probe")
             }

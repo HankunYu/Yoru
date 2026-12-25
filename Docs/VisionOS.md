@@ -196,3 +196,52 @@ waits, and the drawable is presented.
   blocks are brighter than white and differ from each other; that is what tells the
   headroom and whether values are clipped or compressed.
 
+### M0c: mpv drawing into the drawable (simulator, 2026-12-25)
+
+Three patches in the fork (`~/GitHub/MPVKit`, branch `yoru-visionos`, in
+`Sources/BuildScripts/patch/libmpv`), after a review of the design by Codex:
+
+- `0008-gpu-next-frame-target`: `vo_gpu_next.c` no longer calls the `pl_swapchain`
+  itself. Its three uses (start a frame, submit it, color space hint) go through
+  `gpu_ctx_start_frame`, `gpu_ctx_submit_frame` and `gpu_ctx_colorspace_hint`, which
+  use the swapchain or, when the context has one, a `gpu_frame_target`. Nothing changes
+  for a window.
+- `0009-frame-target-registration`: `mpv/frame_target.h`, with `mpv_set_frame_target` and
+  `mpv_frame_target_changed`. The host registers callbacks on the player: `describe`
+  (size, format, transfer, headroom, generation; answered before any texture exists,
+  because mpv lays the picture out before the first frame), `acquire` (a texture and a
+  token, or unavailable, reconfigure, failed), `complete` (exactly once for each texture
+  handed out, drawn or not) and `release`. Callbacks, not an option carrying a pointer:
+  options can come from the user's mpv.conf and scripts. The registration is counted, so
+  the host's object lives until the video output using it is gone.
+- `0010-moltenvk-texture-context`: `--gpu-context=moltenvk-texture`. The Vulkan helpers
+  keep their one function table (mpv finds its Vulkan state by that table's address) and
+  gain `ra_vk_ctx_init_frame_target`, which stops before the surface and the swapchain.
+  Each frame's texture is imported with `PL_HANDLE_MTL_TEX`, and on submit the GPU is
+  waited for, the import dropped and the host told. Only by name, never by probing.
+
+What the first version leaves out, on purpose: display sync (no refresh rate is
+reported, so `video-sync` stays `audio`), interpolation, any cache of imported textures.
+
+`Spikes/TextureProbe` has a third writer, "mpv", which is a player with
+`vo=gpu-next`, `gpu-context=moltenvk-texture`, `hwdec=videotoolbox` and a
+`FrameTargetHost` over the drawable queue. In the simulator:
+
+- The 4K HDR10 test file plays to the screen in the space at its 24 frames a second
+  with VideoToolbox decoding: no dropped frames, no timeouts, no failed frames, and
+  the tone-mapped steps are distinct.
+- `BGRA8 sRGB` as an sRGB target, and `RGBA16F` as a linear one with a headroom of 2
+  (`video-target-params` then reads linear with a peak of 2).
+- Stopping and starting the player every 7 seconds, 7 times: each stop released its
+  target and the app stayed up.
+- The window path (`gpu-context=moltenvk`, the fork's demo) still plays with the same
+  library.
+- All ten patches apply to a clean mpv 0.42.0 and give the tree that was built.
+
+Not done: the device; an sRGB drawable written through a plain `bgra8` import is not
+checked for being encoded once and not twice; stereo files, subtitles in them, seeking
+and pausing (M0d); the iOS build of the fork with these patches, and with it Yoru's own
+tests. The libraries the probe links were rebuilt in place (ninja in the fork's build
+tree, the result copied into `dist/release/xcframework`), not by the fork's build
+script; a release has to come from the script.
+

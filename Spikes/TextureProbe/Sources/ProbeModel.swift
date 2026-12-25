@@ -1,3 +1,4 @@
+import Libmpv
 import CoreGraphics
 import Metal
 import Observation
@@ -20,7 +21,7 @@ enum Pattern: String, CaseIterable, Identifiable {
 }
 
 enum Writer: String, CaseIterable, Identifiable {
-    case metal = "Metal", placebo = "libplacebo"
+    case metal = "Metal", placebo = "libplacebo", mpv = "mpv"
     var id: Self { self }
 }
 
@@ -76,6 +77,19 @@ final class ProbeModel {
     var size = TargetSize.uhd { didSet { rebuild() } }
     var framesPerSecond = 60.0 { didSet { rebuild() } }
     var tonemaps = false { didSet { rebuild() } }
+    /// What mpv plays, and the brightest value it may write as a multiple of SDR white
+    /// (above 1 only with RGBA16F).
+    var videoURL = ProbeModel.sampleVideos[0].url { didSet { rebuild() } }
+    var headroom = 1.0 { didSet { rebuild() } }
+
+    static let sampleVideos: [(name: String, url: String)] = [
+        ("HDR10 tone mapping test", "https://github.com/mpvkit/video-test/raw/master/resources/HDR10_ToneMapping_Test_240_1000_nits.mp4"),
+        ("HDR", "https://github.com/mpvkit/video-test/raw/master/resources/hdr.mkv"),
+        ("Dolby Vision P5", "https://github.com/mpvkit/video-test/raw/master/resources/DolbyVision_P5.mp4"),
+        ("Dolby Vision P8", "https://github.com/mpvkit/video-test/raw/master/resources/DolbyVision_P8.mp4"),
+        ("H.264 SDR", "https://vjs.zencdn.net/v/oceans.mp4"),
+        ("PGS subtitles", "https://github.com/mpvkit/video-test/raw/master/resources/pgs_subtitle.mkv"),
+    ]
     var flipsVertically = false { didSet { rebuild() } }
     var swapsEyes = false { didSet { rebuild() } }
     var immersion: any ImmersionStyle = .mixed
@@ -89,6 +103,8 @@ final class ProbeModel {
 
     @ObservationIgnored private let device = MTLCreateSystemDefaultDevice()
     @ObservationIgnored private var renderer: PatternRenderer?
+    @ObservationIgnored private var player: MPVSource?
+    @ObservationIgnored private var playerStats: Task<Void, Never>?
     @ObservationIgnored private var materials: [Bool: ShaderGraphMaterial] = [:]
     @ObservationIgnored private var texture: TextureResource?
     @ObservationIgnored private var isReady = false
@@ -110,6 +126,14 @@ final class ProbeModel {
     func stop() {
         renderer?.stop()
         renderer = nil
+        playerStats?.cancel()
+        playerStats = nil
+        player?.stop()
+        player = nil
+    }
+
+    func restart() {
+        rebuild()
     }
 
     private func rebuild() {
@@ -167,6 +191,13 @@ final class ProbeModel {
             root.children.removeAll()
             root.addChild(entity)
 
+            status = "\(writer.rawValue), \(format.rawValue), \(width) × \(height)"
+            print("TextureProbe running:", status)
+            if writer == .mpv {
+                try startPlayer(drawables: queue, width: width, height: height)
+                return
+            }
+
             let frameWriter: FrameWriter
             switch writer {
             case .metal:
@@ -181,6 +212,8 @@ final class ProbeModel {
             case .placebo:
                 guard let name = format.placeboName else { throw ProbeError.metalUnavailable }
                 frameWriter = PlaceboWriter(formatName: name)
+            case .mpv:
+                return
             }
             let renderer = PatternRenderer(writer: frameWriter, drawables: queue, framesPerSecond: framesPerSecond)
             renderer.start { [weak self] stats in
@@ -192,11 +225,34 @@ final class ProbeModel {
                 }
             }
             self.renderer = renderer
-            status = "\(writer.rawValue), \(format.rawValue), \(width) × \(height)"
-            print("TextureProbe running:", status)
         } catch {
             status = "Failed: \(error)"
             print("TextureProbe rebuild failed:", error)
+        }
+    }
+
+    private func startPlayer(drawables: TextureResource.DrawableQueue, width: Int, height: Int) throws {
+        let isFloat = format == .rgba16Float
+        guard isFloat || format == .bgra8 || format == .bgra8sRGB else { throw ProbeError.metalUnavailable }
+        let host = FrameTargetHost(drawables: drawables, description: .init(
+            width: width, height: height,
+            format: isFloat ? MPV_FRAME_TARGET_FORMAT_RGBA16F : MPV_FRAME_TARGET_FORMAT_BGRA8,
+            // A float texture is sampled as it is, so it takes linear values. An 8 bit
+            // one takes sRGB-encoded values; whether an sRGB drawable encodes them a
+            // second time on write is one of the things to look at.
+            transfer: isFloat ? MPV_FRAME_TARGET_TRANSFER_LINEAR : MPV_FRAME_TARGET_TRANSFER_SRGB,
+            headroom: isFloat ? Float(headroom) : 1
+        ))
+        guard let player = MPVSource(url: videoURL, host: host) else { throw ProbeError.metalUnavailable }
+        self.player = player
+        playerStats = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                let stats = player.takeStats()
+                print("TextureProbe mpv:", String(format: "presented %.1f/s timeouts %.1f/s failed %.1f/s acquire %.2f ms render %.2f ms", stats.presentedPerSecond, stats.timeoutsPerSecond, stats.failuresPerSecond, stats.acquireMilliseconds, stats.renderMilliseconds), stats.writerStatus ?? "")
+                self.stats = stats
+            }
         }
     }
 
