@@ -247,4 +247,20 @@ script; a release has to come from the script.
 - On the Vision Pro (user, 2026-12-25): the HDR10 test file plays through mpv, the same
   in both eyes with the layout set to mono. Smoothness, sound, the float target with
   its headroom settings and the other sample files are not reported yet.
+- On the Vision Pro through mpv (user looking, settings changed from the Mac through the
+  probe's control file, 2026-12-25), HDR10 test file, mono, 3840 × 2160:
+  - `BGRA8 sRGB` as an sRGB target: smooth, gray steps distinct, not washed out. 24
+    frames a second presented, VideoToolbox, no timeouts, failures or drops.
+  - `RGBA16F` linear, headroom 2: the bright patches are brighter than the white text of
+    the panel, gray steps distinct.
+  - Headroom 4: no brighter than 2, and in every row only the first patches can be told
+    apart; the rest are one level. So the display takes values up to about twice SDR
+    white and cuts off what is above: 2 is the headroom to describe to mpv, and its tone
+    mapping has to bring the picture under it. That matches the 2.0 Apple gives for
+    Compositor Services.
+- A run before that lost its decoder after about 20 seconds: VideoToolbox reported an
+  invalid session (-12903), mpv fell back to software decoding at 12 frames a second,
+  and the app stopped logging. The headset had come off or lost its connection; the
+  user put it back and the next runs were clean. The app has to rebuild hardware
+  decoding when it comes back to the front (Yoru on iOS has the same need).
 

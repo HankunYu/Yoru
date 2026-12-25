@@ -72,24 +72,24 @@ final class ProbeModel {
     var writer = Writer.metal {
         didSet {
             // The sample videos are flat; a stereo layout would split one between the eyes.
-            if writer == .mpv, layout != .mono {
+            if writer == .mpv, layout != .mono, !isApplyingBatch {
                 layout = .mono
             } else {
-                rebuild()
+                settingChanged()
             }
         }
     }
-    var surface = Surface.screen { didSet { rebuild() } }
-    var layout = StereoLayout.sideBySide { didSet { rebuild() } }
-    var pattern = Pattern.eyes { didSet { rebuild() } }
-    var format = TargetFormat.bgra8sRGB { didSet { rebuild() } }
-    var size = TargetSize.uhd { didSet { rebuild() } }
-    var framesPerSecond = 60.0 { didSet { rebuild() } }
-    var tonemaps = false { didSet { rebuild() } }
+    var surface = Surface.screen { didSet { settingChanged() } }
+    var layout = StereoLayout.sideBySide { didSet { settingChanged() } }
+    var pattern = Pattern.eyes { didSet { settingChanged() } }
+    var format = TargetFormat.bgra8sRGB { didSet { settingChanged() } }
+    var size = TargetSize.uhd { didSet { settingChanged() } }
+    var framesPerSecond = 60.0 { didSet { settingChanged() } }
+    var tonemaps = false { didSet { settingChanged() } }
     /// What mpv plays, and the brightest value it may write as a multiple of SDR white
     /// (above 1 only with RGBA16F).
-    var videoURL = ProbeModel.sampleVideos[0].url { didSet { rebuild() } }
-    var headroom = 1.0 { didSet { rebuild() } }
+    var videoURL = ProbeModel.sampleVideos[0].url { didSet { settingChanged() } }
+    var headroom = 1.0 { didSet { settingChanged() } }
 
     static let sampleVideos: [(name: String, url: String)] = [
         ("HDR10 tone mapping test", "https://github.com/mpvkit/video-test/raw/master/resources/HDR10_ToneMapping_Test_240_1000_nits.mp4"),
@@ -99,8 +99,8 @@ final class ProbeModel {
         ("H.264 SDR", "https://vjs.zencdn.net/v/oceans.mp4"),
         ("PGS subtitles", "https://github.com/mpvkit/video-test/raw/master/resources/pgs_subtitle.mkv"),
     ]
-    var flipsVertically = false { didSet { rebuild() } }
-    var swapsEyes = false { didSet { rebuild() } }
+    var flipsVertically = false { didSet { settingChanged() } }
+    var swapsEyes = false { didSet { settingChanged() } }
     var immersion: any ImmersionStyle = .mixed
 
     private(set) var stats = PatternRenderer.Stats()
@@ -143,6 +143,52 @@ final class ProbeModel {
 
     func restart() {
         rebuild()
+    }
+
+    @ObservationIgnored private var isApplyingBatch = false
+
+    private func settingChanged() {
+        if !isApplyingBatch { rebuild() }
+    }
+
+    /// Sets several settings by name and rebuilds once. The names and values are those of
+    /// the launch arguments ("writer", "format", "size", "layout", "surface", "pattern",
+    /// "url", "headroom", "tonemaps", "fps"); the values are what the pickers show.
+    func apply(_ settings: [String: String]) {
+        isApplyingBatch = true
+        if let value = settings["writer"].flatMap(Writer.init(rawValue:)) { writer = value }
+        if let value = settings["format"].flatMap(TargetFormat.init(rawValue:)) { format = value }
+        if let value = settings["size"].flatMap(TargetSize.init(rawValue:)) { size = value }
+        if let value = settings["layout"].flatMap(StereoLayout.init(rawValue:)) { layout = value }
+        if let value = settings["surface"].flatMap(Surface.init(rawValue:)) { surface = value }
+        if let value = settings["pattern"].flatMap(Pattern.init(rawValue:)) { pattern = value }
+        if let value = settings["url"] { videoURL = value }
+        if let value = settings["headroom"].flatMap(Double.init) { headroom = value }
+        if let value = settings["fps"].flatMap(Double.init) { framesPerSecond = value }
+        if let value = settings["tonemaps"] { tonemaps = value == "yes" }
+        isApplyingBatch = false
+        rebuild()
+    }
+
+    /// Remote control for a run where the person wearing the headset is only looking:
+    /// a file "control.txt" in Documents, lines of "name=value", is applied and removed.
+    /// It is put there from the Mac with `devicectl device copy to`.
+    func watchControlFile() async {
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let file = documents.appendingPathComponent("control.txt")
+        while !Task.isCancelled {
+            if let text = try? String(contentsOf: file, encoding: .utf8) {
+                try? FileManager.default.removeItem(at: file)
+                var settings: [String: String] = [:]
+                for line in text.split(whereSeparator: \.isNewline) {
+                    guard let separator = line.firstIndex(of: "=") else { continue }
+                    settings[String(line[..<separator])] = String(line[line.index(after: separator)...])
+                }
+                print("TextureProbe control:", settings)
+                apply(settings)
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
     }
 
     private func rebuild() {

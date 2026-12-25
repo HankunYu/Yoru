@@ -66,12 +66,12 @@ struct ControlsView: View {
             // For runs driven from the command line, where nobody presses the button.
             // "-writer libplacebo", "-format RGBA16F" and so on, from the argument domain.
             let defaults = UserDefaults.standard
-            if let writer = defaults.string(forKey: "writer").flatMap(Writer.init(rawValue:)) { model.writer = writer }
-            if let format = defaults.string(forKey: "format").flatMap(TargetFormat.init(rawValue:)) { model.format = format }
-            if let url = defaults.string(forKey: "url") { model.videoURL = url }
-            if defaults.object(forKey: "headroom") != nil { model.headroom = defaults.double(forKey: "headroom") }
-            if let layout = defaults.string(forKey: "layout").flatMap(StereoLayout.init(rawValue:)) { model.layout = layout }
-            if let size = defaults.string(forKey: "size").flatMap(TargetSize.init(rawValue:)) { model.size = size }
+            var settings: [String: String] = [:]
+            for name in ["writer", "format", "size", "layout", "surface", "pattern", "url", "headroom", "fps", "tonemaps"] {
+                settings[name] = defaults.string(forKey: name)
+            }
+            if !settings.isEmpty { model.apply(settings) }
+            Task { await model.watchControlFile() }
             // "-restartEvery 8" tears the source down and starts it again, over and over:
             // the check that stopping in the middle of playback leaves nothing behind.
             let restartEvery = defaults.double(forKey: "restartEvery")
