@@ -126,7 +126,7 @@ final class MPVSource: @unchecked Sendable {
     private let lock = NSLock()
     private var isRunning = true
 
-    init?(url: String, host: FrameTargetHost) {
+    init?(url: String, host: FrameTargetHost, extraOptions: [(String, String)] = []) {
         guard let handle = mpv_create() else { return nil }
         self.handle = handle
         self.host = host
@@ -135,7 +135,7 @@ final class MPVSource: @unchecked Sendable {
             ("hwdec", "videotoolbox"), ("video-sync", "audio"), ("loop-file", "inf"),
             ("subs-fallback", "yes"), ("msg-level", "all=warn,vo=v,vd=v"),
         ]
-        for (name, value) in options {
+        for (name, value) in options + extraOptions {
             mpv_set_option_string(handle, name, value)
         }
         mpv_request_log_messages(handle, "v")
@@ -159,12 +159,18 @@ final class MPVSource: @unchecked Sendable {
         command(["quit"])
     }
 
+    /// A command as typed into mpv's console, such as "seek 30" or "cycle pause".
+    func run(_ command: String) {
+        guard lock.withLock({ isRunning }) else { return }
+        mpv_command_string(handle, command)
+    }
+
     func takeStats() -> PatternRenderer.Stats {
         var stats = host.takeStats()
         guard lock.withLock({ isRunning }) else { return stats }
         let names = ["video-params/w", "video-params/h", "video-params/gamma", "hwdec-current",
                      "video-target-params/gamma", "video-target-params/sig-peak",
-                     "frame-drop-count", "decoder-frame-drop-count", "avsync"]
+                     "frame-drop-count", "decoder-frame-drop-count", "avsync", "time-pos", "pause"]
         stats.writerStatus = names.compactMap { name in
             guard let value = mpv_get_property_string(handle, name) else { return nil }
             defer { mpv_free(value) }

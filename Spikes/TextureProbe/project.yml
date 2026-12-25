@@ -41,6 +41,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Texture Probe
+        # Test files go into Documents, from the Files app or from the Mac.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations: {}

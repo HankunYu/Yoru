@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct TextureProbeApp: App {
     @State private var model = ProbeModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some SwiftUI.Scene {
         WindowGroup {
@@ -24,5 +25,12 @@ struct TextureProbeApp: App {
             }
         }
         .immersionStyle(selection: $model.immersion, in: .mixed, .full)
+        .onChange(of: scenePhase) { _, phase in
+            // Out of the foreground (the headset taken off, for one) the system takes
+            // the GPU away: decoding fails and the Vulkan device is lost for good. So
+            // the source is stopped on the way out and built again on the way back.
+            print("TextureProbe scene phase:", phase)
+            model.isInForeground = phase == .active
+        }
     }
 }

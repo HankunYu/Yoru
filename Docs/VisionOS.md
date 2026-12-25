@@ -276,3 +276,33 @@ script; a release has to come from the script.
   scene leaves the foreground and build it again, with hardware decoding, when it
   returns. Not handled in the probe.
 
+### M0d in the simulator (2026-12-25)
+
+The probe plays files from its Documents folder, takes mpv commands and settings through
+its control file, and stops its source when the scene leaves the foreground and builds
+it again on return (not yet seen on the device).
+
+- A generated 3840 × 1080 side-by-side file with sound and a text subtitle track: plays
+  at its 30 frames a second; a seek, a pause (no frames presented while paused) and a
+  resume all work through the frame target.
+- Subtitles in a stereo frame: with no stereo metadata mpv draws one line across the
+  whole frame, so each eye gets half a sentence. With `vf=format=stereo-in=sbs2l` it
+  draws the line once in each half and an eye reads all of it. So the app has to tell
+  mpv the layout it applies in the material. The glyphs are as wide as the half they
+  are drawn in is stretched on the surface: right for a full-width pair, twice too wide
+  for a half-width one. Subtitles on a layer of their own would not have this.
+- Proportions: the probe showed the file squashed, because its target (3840 × 2160), the
+  aspect mpv kept inside it, and its fixed 16:9 screen each went their own way.
+  `keepaspect=no` made that case come out right and is not the rule. The rule for the
+  app: the target has the size of the video, so mpv draws one to one; the layout only
+  says which part an eye samples; the proportions of one eye's picture (full or half
+  width) are decided in one place, the shape of the screen mesh.
+- Real files from the user (HEVC, VideoToolbox, no drops, no failures): a 180°
+  side-by-side one of 8192 × 4096 at 25 frames a second on the dome, and a 360°
+  top-bottom one of 5760 × 5760 at 30 on the sphere. Both show upright and in
+  proportion in the one eye the simulator renders.
+- Dolby Vision profile 5 and 8 through the texture path: skin and wood look natural, no
+  green or purple cast.
+- mpv's own screenshot command crashes the app in the simulator, inside the simulator's
+  Metal driver on a buffer allocation. Not tried on the device.
+

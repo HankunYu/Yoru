@@ -52,7 +52,7 @@ enum TargetFormat: String, CaseIterable, Identifiable {
 }
 
 enum TargetSize: String, CaseIterable, Identifiable {
-    case hd = "1920 × 1080", uhd = "3840 × 2160", vr6k = "5760 × 2880", vr8k = "7680 × 3840", uhd8k = "7680 × 4320"
+    case hd = "1920 × 1080", uhd = "3840 × 2160", vr6k = "5760 × 2880", vr8k = "7680 × 3840", uhd8k = "7680 × 4320", vr8kWide = "8192 × 4096", vr6kSquare = "5760 × 5760", vr8kSquare = "8192 × 8192"
     var id: Self { self }
 
     var dimensions: (width: Int, height: Int) {
@@ -62,6 +62,9 @@ enum TargetSize: String, CaseIterable, Identifiable {
         case .vr6k: (5760, 2880)
         case .vr8k: (7680, 3840)
         case .uhd8k: (7680, 4320)
+        case .vr8kWide: (8192, 4096)
+        case .vr6kSquare: (5760, 5760)
+        case .vr8kSquare: (8192, 8192)
         }
     }
 }
@@ -90,6 +93,21 @@ final class ProbeModel {
     /// (above 1 only with RGBA16F).
     var videoURL = ProbeModel.sampleVideos[0].url { didSet { settingChanged() } }
     var headroom = 1.0 { didSet { settingChanged() } }
+    /// Where the flat screen stands. Moved aside for simulator screenshots, where the
+    /// controls window covers the middle of the view.
+    var screenPosition: SIMD3<Float> = [0, 1.5, -3] { didSet { settingChanged() } }
+    /// Extra mpv options for the next start, "name=value" separated by commas.
+    var playerOptions = "" { didSet { settingChanged() } }
+
+    /// The samples, then whatever video files are in the app's Documents folder (put
+    /// there with the Files app or `devicectl device copy to`).
+    static var videos: [(name: String, url: String)] {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let names = (documents.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? [])
+            .filter { ["mp4", "mkv", "mov", "m4v", "webm", "ts"].contains(($0 as NSString).pathExtension.lowercased()) }
+            .sorted()
+        return names.map { (name: $0, url: documents!.appendingPathComponent($0).path) } + sampleVideos
+    }
 
     static let sampleVideos: [(name: String, url: String)] = [
         ("HDR10 tone mapping test", "https://github.com/mpvkit/video-test/raw/master/resources/HDR10_ToneMapping_Test_240_1000_nits.mp4"),
@@ -106,6 +124,13 @@ final class ProbeModel {
     private(set) var stats = PatternRenderer.Stats()
     private(set) var status = "Not started"
     var isSpaceOpen = false
+    /// Nothing draws while the app is out of the foreground.
+    var isInForeground = true {
+        didSet {
+            guard isInForeground != oldValue else { return }
+            if isInForeground { rebuild() } else { stop() }
+        }
+    }
 
     /// What the immersive space shows; its one child is replaced on every change.
     let root = Entity()
@@ -156,17 +181,33 @@ final class ProbeModel {
     /// "url", "headroom", "tonemaps", "fps"); the values are what the pickers show.
     func apply(_ settings: [String: String]) {
         isApplyingBatch = true
-        if let value = settings["writer"].flatMap(Writer.init(rawValue:)) { writer = value }
+        if let value = settings["writer"].flatMap(Writer.init(rawValue:)) {
+            writer = value
+            if value == .mpv, settings["layout"] == nil { layout = .mono }
+        }
         if let value = settings["format"].flatMap(TargetFormat.init(rawValue:)) { format = value }
         if let value = settings["size"].flatMap(TargetSize.init(rawValue:)) { size = value }
         if let value = settings["layout"].flatMap(StereoLayout.init(rawValue:)) { layout = value }
         if let value = settings["surface"].flatMap(Surface.init(rawValue:)) { surface = value }
         if let value = settings["pattern"].flatMap(Pattern.init(rawValue:)) { pattern = value }
-        if let value = settings["url"] { videoURL = value }
+        // A bare file name means a file in Documents.
+        if let value = settings["url"] {
+            videoURL = Self.videos.first { $0.name == value }?.url ?? value
+        }
         if let value = settings["headroom"].flatMap(Double.init) { headroom = value }
         if let value = settings["fps"].flatMap(Double.init) { framesPerSecond = value }
         if let value = settings["tonemaps"] { tonemaps = value == "yes" }
+        if let value = settings["options"] { playerOptions = value }
+        if let parts = settings["position"]?.split(separator: ",").compactMap({ Float($0) }), parts.count == 3 {
+            screenPosition = [parts[0], parts[1], parts[2]]
+        }
         isApplyingBatch = false
+        // An mpv command alone ("mpv=seek 30", "mpv=cycle pause") goes to the running
+        // player; any setting starts it afresh.
+        if let command = settings["mpv"], settings.count == 1 {
+            player?.run(command)
+            return
+        }
         rebuild()
     }
 
@@ -194,6 +235,7 @@ final class ProbeModel {
     private func rebuild() {
         guard isReady, let device, let texture, var material = materials[tonemaps] else { return }
         stop()
+        guard isInForeground else { return }
         stats = .init()
         do {
             let (width, height) = size.dimensions
@@ -232,7 +274,7 @@ final class ProbeModel {
             switch surface {
             case .screen:
                 entity = ModelEntity(mesh: try Meshes.screen(width: 3.2, height: 1.8), materials: [material])
-                entity.position = [0, 1.5, -3]
+                entity.position = screenPosition
                 grid = [16, 9]
             case .dome180, .sphere360:
                 let span: Float = surface == .dome180 ? 180 : 360
@@ -298,7 +340,14 @@ final class ProbeModel {
             transfer: isFloat ? MPV_FRAME_TARGET_TRANSFER_LINEAR : MPV_FRAME_TARGET_TRANSFER_SRGB,
             headroom: isFloat ? Float(headroom) : 1
         ))
-        guard let player = MPVSource(url: videoURL, host: host) else { throw ProbeError.metalUnavailable }
+        // A stereo frame fills the target whatever its shape: the target holds the two
+        // eyes' pictures, and the surface they are put on has the proportions.
+        let stretch = layout == .mono ? "" : "keepaspect=no,"
+        let options = (stretch + playerOptions).split(separator: ",").compactMap { option -> (String, String)? in
+            let parts = option.split(separator: "=", maxSplits: 1)
+            return parts.count == 2 ? (String(parts[0]), String(parts[1])) : nil
+        }
+        guard let player = MPVSource(url: videoURL, host: host, extraOptions: options) else { throw ProbeError.metalUnavailable }
         self.player = player
         playerStats = Task { [weak self] in
             while !Task.isCancelled {
