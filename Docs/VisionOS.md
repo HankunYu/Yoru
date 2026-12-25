@@ -384,4 +384,9 @@ What follows from it:
   shown at 4096 × 2048, 2048 a side for each eye, was clearly blurred next to the full
   size. Full size is the default wherever it runs at full rate; a smaller target is for
   files that cannot.
+- Correction to the table above: 8192 × 8192 does play at full size, into a BGRA8
+  target with `profile=fast`: 25 fps for the 25 fps file, no drops (a dip to about 21
+  in one second out of four, taken to be the short file looping; not checked on its
+  own). What does not work at that size is the float target (app killed) and mpv's
+  default quality settings (20–23 fps). Not tried: 60 fps at this size.
 
