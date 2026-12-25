@@ -471,3 +471,21 @@ The app has to do the same on every change of video, of target and on return to 
 foreground, and still should compute the size from memory: 591 MB is not much room, and
 the limit itself is not known.
 
+### The fork built by its own script (2026-12-25)
+
+Until now the patched libmpv had only been rebuilt in place. `make build enable-gpl
+platform=ios,xros` in the fork, from an empty `dist/`: all ten libmpv patches apply,
+FFmpeg and libmpv are compiled for iOS, the iOS simulator, visionOS and its simulator,
+and the script's own checks pass. The other libraries come prebuilt from MPVKit's
+releases, as before.
+
+- Yoru's tests with this build (the package pointed at the local checkout, not
+  committed): 147 tests in 37 suites pass on the iPad simulator. The app links the new
+  Libmpv, which has `mpv_set_frame_target`; the window path iOS uses is unchanged in
+  behaviour as far as the tests see. Not run: the app on a phone with this build.
+- The probe builds against it for the device and the simulator and plays the
+  side-by-side file in the simulator (mpv "built on Dec 25 2026 14:20").
+- Nothing is released: the fork's `Package.swift` still points at local paths
+  (uncommitted) and `yoru-visionos` is not pushed. A release needs the `-GPL` zips, the
+  checksums and a tag, as written down for the last upgrade.
+
