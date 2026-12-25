@@ -69,7 +69,16 @@ enum TargetSize: String, CaseIterable, Identifiable {
 @MainActor
 @Observable
 final class ProbeModel {
-    var writer = Writer.metal { didSet { rebuild() } }
+    var writer = Writer.metal {
+        didSet {
+            // The sample videos are flat; a stereo layout would split one between the eyes.
+            if writer == .mpv, layout != .mono {
+                layout = .mono
+            } else {
+                rebuild()
+            }
+        }
+    }
     var surface = Surface.screen { didSet { rebuild() } }
     var layout = StereoLayout.sideBySide { didSet { rebuild() } }
     var pattern = Pattern.eyes { didSet { rebuild() } }

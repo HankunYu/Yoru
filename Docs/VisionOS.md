@@ -244,4 +244,7 @@ and pausing (M0d); the iOS build of the fork with these patches, and with it Yor
 tests. The libraries the probe links were rebuilt in place (ninja in the fork's build
 tree, the result copied into `dist/release/xcframework`), not by the fork's build
 script; a release has to come from the script.
+- On the Vision Pro (user, 2026-12-25): the HDR10 test file plays through mpv, the same
+  in both eyes with the layout set to mono. Smoothness, sound, the float target with
+  its headroom settings and the other sample files are not reported yet.
 
