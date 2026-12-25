@@ -183,6 +183,21 @@ struct ThumbnailDecodingTests {
 }
 
 struct PlaybackMemoryTests {
+    /// The readings of a Vision Pro: an 8192×8192 10 bit video left 3358 MB at its first
+    /// frame, and played into float textures of its own size with 591 MB left.
+    @Test func aVideoMeasuredToFitKeepsItsSize() {
+        let limit = PlaybackMemory.targetPixelLimit(available: 3358 << 20, frameWidth: 8192, frameHeight: 8192, bytesPerPixel: 8)
+        #expect(limit >= 8192 * 8192)
+    }
+
+    @Test func aTargetIsSizedToWhatIsLeft() {
+        let limit = PlaybackMemory.targetPixelLimit(available: 2400 << 20, frameWidth: 8192, frameHeight: 8192, bytesPerPixel: 8)
+        #expect(limit < 8192 * 8192 && limit > 4096 * 4096)
+        // With nothing to spare the size stops at a floor, and with nothing known it is not limited.
+        #expect(PlaybackMemory.targetPixelLimit(available: 100 << 20, frameWidth: 8192, frameHeight: 8192, bytesPerPixel: 8) == PlaybackMemory.smallestTarget)
+        #expect(PlaybackMemory.targetPixelLimit(available: 0, frameWidth: 8192, frameHeight: 8192, bytesPerPixel: 8) == .max)
+    }
+
     /// The limit measured on an iPhone: about 3.4 GB.
     private let limit: Int64 = 3_375 << 20
 

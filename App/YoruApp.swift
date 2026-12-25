@@ -3,7 +3,9 @@ import SwiftUI
 
 @main
 struct YoruApp: App {
+    #if os(iOS)
     @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    #endif
 
     init() {
         // Writing to a socket the other end has closed raises SIGPIPE, which by default
@@ -30,6 +32,34 @@ struct YoruApp: App {
         }
     }
 
+    #if os(visionOS)
+    @State private var coordinator = PlaybackCoordinator()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .preferredColorScheme(.dark)
+                .tint(Theme.accent)
+                .environment(coordinator)
+        }
+        // No glass of the system's: the picture stands free, and what needs a backing
+        // gives itself one.
+        .windowStyle(.plain)
+        .defaultSize(width: 1100, height: 720)
+        // Files opened from elsewhere come to this window, not to the immersive space
+        // or to a second window made for them.
+        .handlesExternalEvents(matching: ["*"])
+        .onChange(of: scenePhase) { _, phase in
+            coordinator.setInForeground(phase == .active)
+        }
+
+        ImmersiveSpace(id: PictureSpace.id) {
+            PictureSpace(coordinator: coordinator)
+        }
+        .immersionStyle(selection: Binding(get: { coordinator.immersion }, set: { _ in }), in: .mixed, .full)
+    }
+    #else
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -37,14 +67,45 @@ struct YoruApp: App {
                 .tint(Theme.accent)
         }
     }
+    #endif
 }
 
 struct RootView: View {
     @State private var playing: PlaybackTarget?
     @State private var path: [BrowserItem] = []
     private let transfers = FileTransfers.shared
+    #if os(visionOS)
+    @Environment(PlaybackCoordinator.self) private var coordinator
+    #endif
 
     var body: some View {
+        #if os(visionOS)
+        // The window is the browser or the player; the browser stays alive underneath,
+        // where it was.
+        ZStack {
+            browser
+                .glassBackgroundEffect(displayMode: playing == nil ? .always : .never)
+                .opacity(playing == nil ? 1 : 0)
+                .allowsHitTesting(playing == nil)
+            if playing != nil {
+                PlayerWindowView(coordinator: coordinator)
+            }
+        }
+        .modifier(WindowArrangement(coordinator: coordinator))
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        .onChange(of: playing?.id) {
+            guard let playing else {
+                coordinator.close()
+                return
+            }
+            coordinator.play(playing) { self.playing = nil }
+        }
+        #else
+        browser
+        #endif
+    }
+
+    private var browser: some View {
         NavigationStack(path: $path) {
             BrowserView(directory: .documentsDirectory, playing: $playing, path: $path)
                 .navigationDestination(for: BrowserItem.self) { item in
@@ -74,6 +135,7 @@ struct RootView: View {
             playing?.endAccess()
             playing = PlaybackTarget(openedInPlace: Inbox.shared.claim(url))
         }
+        #if os(iOS)
         .fullScreenCover(item: $playing, onDismiss: nil) { target in
             PlayerScreen(target: target) {
                 target.endAccess()
@@ -83,5 +145,6 @@ struct RootView: View {
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
         }
+        #endif
     }
 }

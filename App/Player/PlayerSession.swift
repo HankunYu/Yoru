@@ -11,6 +11,25 @@ enum MPVVideoOutput {
     #endif
 }
 
+/// Where a playback stood, so that another mpv can take it up: what is not kept in the
+/// file's saved position, or is not kept at all when resuming is turned off.
+struct PlaybackSnapshot {
+    var position: Double
+    var isPaused: Bool
+    var speed: Double
+    /// Track numbers as mpv takes them, "no" for none; nil before the tracks are known.
+    var audioTrack: String?
+    var subtitleTrack: String?
+
+    /// Options for the one file the snapshot was taken of.
+    var fileOptions: [String] {
+        var options = [String(format: "start=%.3f", position), "pause=\(isPaused ? "yes" : "no")"]
+        if let audioTrack { options.append("aid=\(audioTrack)") }
+        if let subtitleTrack { options.append("sid=\(subtitleTrack)") }
+        return options
+    }
+}
+
 /// One playback: the mpv instance, the file it plays and the folder it moves through,
 /// the model the controls read, and what is saved of it. It knows no view: whatever shows
 /// the picture gives it an output to start with and may come and go around it.
@@ -93,8 +112,10 @@ final class PlayerSession {
     /// - Parameters:
     ///   - options: What this output needs on top of the common options.
     ///   - prepare: Called with the new player before anything is loaded into it.
+    ///   - snapshot: Where an earlier mpv left this same file, to go on from there.
     func start(
         output: MPVVideoOutput, options: [(name: String, value: String)],
+        resuming snapshot: PlaybackSnapshot? = nil,
         prepare: (MPVPlayer) -> Void = { _ in }
     ) {
         guard player == nil else { return }
@@ -106,6 +127,9 @@ final class PlayerSession {
                 streamProtocols: MediaSources.streamProtocols
             )
             self.player = player
+            if let snapshot {
+                player.setProperty("speed", String(snapshot.speed))
+            }
             prepare(player)
             model.attach(player)
             model.onStep = { [weak self] offset in self?.step(offset) }
@@ -123,7 +147,7 @@ final class PlayerSession {
                     self?.handle(event)
                 }
             }
-            load(target)
+            load(target, resuming: snapshot)
         } catch {
             Log.player.error("Starting mpv failed: \(error.description, privacy: .public)")
             model.report(error: error.description)
@@ -154,8 +178,21 @@ final class PlayerSession {
         }
     }
 
+    /// Where the playback stands now; nil while nothing is loaded.
+    func snapshot() -> PlaybackSnapshot? {
+        guard player != nil, !model.isIdle else { return nil }
+        func selected(_ tracks: [MediaTrack]) -> String? {
+            guard !model.tracks.isEmpty else { return nil }
+            return tracks.first(where: \.isSelected).map { String($0.id) } ?? "no"
+        }
+        return PlaybackSnapshot(
+            position: model.position, isPaused: model.isPaused, speed: model.speed,
+            audioTrack: selected(model.audioTracks), subtitleTrack: selected(model.subtitleTracks)
+        )
+    }
+
     /// Opens `target` in the running player, replacing whatever is playing.
-    private func load(_ target: PlaybackTarget) {
+    private func load(_ target: PlaybackTarget, resuming snapshot: PlaybackSnapshot? = nil) {
         guard let player else { return }
         let isNew = self.target.location != target.location
         self.target = target
@@ -206,6 +243,8 @@ final class PlayerSession {
         if let title = target.title {
             options.append("force-media-title=%\(title.utf8.count)%\(title)")
         }
+        // Last, so they win over what was said above and, in mpv, over the saved position.
+        options += snapshot?.fileOptions ?? []
         if options.isEmpty {
             player.command("loadfile", target.location)
         } else {

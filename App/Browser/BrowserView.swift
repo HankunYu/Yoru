@@ -186,9 +186,11 @@ struct BrowserView: View {
                 Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
             }
             // Keeps the two glass groups apart; older toolbars have no groups to separate.
+            #if !os(visionOS)
             if #available(iOS 26, *) {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
+            #endif
             if selection != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { selection = nil }

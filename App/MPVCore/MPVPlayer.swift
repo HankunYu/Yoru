@@ -31,8 +31,6 @@ final class MPVPlayer: @unchecked Sendable {
     private let alive = OSAllocatedUnfairLock(initialState: true)
     // Custom URL schemes; mpv calls into these until the handle is destroyed.
     private var streamProtocols: [MPVStreamProtocol] = []
-    // Tells mpv the output's textures changed; nil for an output that has none.
-    private var frameTargetChanged: (() -> Void)?
 
     /// Creates and initializes an mpv instance rendering to `output`.
     ///
@@ -85,7 +83,6 @@ final class MPVPlayer: @unchecked Sendable {
             // it starts.
             var target = host.makeTarget()
             try Self.check(mpv_set_frame_target(handle, &target), "frame target")
-            frameTargetChanged = { mpv_frame_target_changed(handle) }
         }
         #endif
         let continuation = continuation
@@ -95,6 +92,11 @@ final class MPVPlayer: @unchecked Sendable {
                 onStatus: { continuation.yield(.streamStatus($0)) }, on: handle
             )
         }
+        #if os(visionOS)
+        if case .textures(let host) = output {
+            host.retry = { [weak self] in self?.outputTexturesChanged() }
+        }
+        #endif
     }
 
     deinit {
@@ -126,7 +128,9 @@ final class MPVPlayer: @unchecked Sendable {
 
     /// The output has textures to draw to now, or other ones than before.
     func outputTexturesChanged() {
-        _ = withHandle { _ in frameTargetChanged?() }
+        #if os(visionOS)
+        _ = withHandle { mpv_frame_target_changed($0) }
+        #endif
     }
 
     // MARK: - Commands and properties

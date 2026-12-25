@@ -10,11 +10,15 @@ extension View {
     /// The style of a lone action button on an empty screen.
     @ViewBuilder
     func surfaceButtonStyle() -> some View {
+        #if os(visionOS)
+        buttonStyle(.bordered)
+        #else
         if #available(iOS 26, *) {
             buttonStyle(.glass)
         } else {
             buttonStyle(.bordered)
         }
+        #endif
     }
 }
 
@@ -23,6 +27,10 @@ private struct Surface<Outline: Shape>: ViewModifier {
     let isInteractive: Bool
 
     func body(content: Content) -> some View {
+        #if os(visionOS)
+        // A material that reads against a room as well as against video.
+        content.background(.regularMaterial, in: shape)
+        #else
         if #available(iOS 26, *) {
             content.glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
         } else {
@@ -32,5 +40,6 @@ private struct Surface<Outline: Shape>: ViewModifier {
                 // A material follows the color scheme; surfaces lie over video and are always dark.
                 .environment(\.colorScheme, .dark)
         }
+        #endif
     }
 }

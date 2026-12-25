@@ -33,12 +33,23 @@ enum TouchBindings {
             bindings.append("GESTURE_DOUBLE_TAP_RIGHT cycle pause")
         }
 
+        #if os(visionOS)
+        // The headset has no display brightness or volume an app may set.
+        bindings += drag(on: "LEFT", action: nil) + drag(on: "RIGHT", action: nil)
+        #else
         let brightnessSide = options.swapsGestureSides ? "RIGHT" : "LEFT"
         let volumeSide = options.swapsGestureSides ? "LEFT" : "RIGHT"
         bindings += drag(on: brightnessSide, action: options.brightnessGesture ? "brightness" : nil)
         bindings += drag(on: volumeSide, action: options.volumeGesture ? "volume" : nil)
+        #endif
 
         return bindings.joined(separator: "\n") + "\n"
+    }
+
+    /// Gives a player the bindings, as a section the user's own input.conf goes before.
+    static func load(into player: MPVPlayer) {
+        player.command("define-section", "yoru-touch", section(for: YoruOptions.load()), "default")
+        player.command("enable-section", "yoru-touch")
     }
 
     /// The two bindings of a vertical drag; `ignore` when the gesture is turned off.

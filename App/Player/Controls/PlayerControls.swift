@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Top bar: close, title and the playback menu.
-struct PlayerTopBar: View {
+/// Top bar: close, title, whatever the platform adds, and the playback menu.
+struct PlayerTopBar<Accessory: View>: View {
     let model: PlayerModel
+    @ViewBuilder var accessory: Accessory
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -17,11 +18,18 @@ struct PlayerTopBar: View {
                 .shadow(color: Theme.controlShadow, radius: 6, y: 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            accessory
             PlaybackMenu(model: model)
         }
         .padding(.horizontal, ControlMetrics.edgeInset(horizontalSizeClass))
         .padding(.top, ControlMetrics.topInset(horizontalSizeClass))
         .padding(.bottom, 8)
+    }
+}
+
+extension PlayerTopBar where Accessory == EmptyView {
+    init(model: PlayerModel) {
+        self.init(model: model) { EmptyView() }
     }
 }
 

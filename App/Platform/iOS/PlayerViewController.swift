@@ -181,7 +181,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         session.start(output: .layer(playerView.metalLayer), options: options) { [weak self] player in
             guard let self else { return }
             syncSurfaceSize(of: player)
-            loadTouchBindings(into: player)
+            TouchBindings.load(into: player)
             // Cached so the background handler can restore it without a synchronous read.
             player.observe("vid", format: .string)
             // The layer decides the peak the output is described with; mpv renders to it.
@@ -201,11 +201,6 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
     /// Installs the built-in touch bindings as a default input section, so bindings for
     /// the same keys in the user's input.conf win.
-    private func loadTouchBindings(into player: MPVPlayer) {
-        player.command("define-section", "yoru-touch", TouchBindings.section(for: YoruOptions.load()), "default")
-        player.command("enable-section", "yoru-touch")
-    }
-
     /// Tells mpv the layer's pixel size; this is what makes it resize its swapchain and
     /// repaint, including while paused.
     private func syncSurfaceSize() {
