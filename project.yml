@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.hankunyu
   deploymentTarget:
     iOS: "18.0"
+    visionOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en
 
@@ -11,8 +12,7 @@ packages:
   # prebuilt Libmpv-GPL from the fork's releases. To work on libmpv itself, check the fork
   # out next to this repository and use `path: ../MPVKit` instead.
   MPVKit:
-    url: https://github.com/HankunYu/MPVKit
-    branch: yoru
+    path: ../MPVKit
   # libsmb2, for SMB playback; see Vendor/CSMB2/Package.swift.
   CSMB2:
     path: Vendor/CSMB2
@@ -22,13 +22,13 @@ settings:
     DEVELOPMENT_TEAM: 47GJJ2S5J8
     SWIFT_VERSION: "6.0"
     CODE_SIGN_STYLE: Automatic
-    TARGETED_DEVICE_FAMILY: "1,2"
+    TARGETED_DEVICE_FAMILY: "1,2,7"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
 targets:
   Yoru:
     type: application
-    platform: iOS
+    supportedDestinations: [iOS, visionOS]
     sources:
       - path: App
         excludes:

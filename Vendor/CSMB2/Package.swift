@@ -6,7 +6,7 @@ import PackageDescription
 // which says why. Imported as `SMB2`.
 let package = Package(
     name: "CSMB2",
-    platforms: [.iOS(.v17)],
+    platforms: [.iOS(.v17), .visionOS(.v1)],
     products: [
         .library(name: "CSMB2", targets: ["libsmb2"]),
     ],

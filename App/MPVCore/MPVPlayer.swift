@@ -31,16 +31,19 @@ final class MPVPlayer: @unchecked Sendable {
     private let alive = OSAllocatedUnfairLock(initialState: true)
     // Custom URL schemes; mpv calls into these until the handle is destroyed.
     private var streamProtocols: [MPVStreamProtocol] = []
+    // Tells mpv the output's textures changed; nil for an output that has none.
+    private var frameTargetChanged: (() -> Void)?
 
-    /// Creates and initializes an mpv instance rendering into `layer`.
+    /// Creates and initializes an mpv instance rendering to `output`.
     ///
     /// - Parameters:
-    ///   - layer: The Metal layer mpv's MoltenVK context presents into. The caller keeps it alive.
+    ///   - output: A Metal layer mpv's MoltenVK context presents into, which the caller
+    ///     keeps alive, or a host of textures, which mpv keeps alive itself.
     ///   - configDirectory: mpv's `config-dir`; `mpv.conf`, `input.conf` and `scripts/` are read from it.
     ///   - options: App defaults applied before the config file, so `mpv.conf` can override any of them.
     ///   - streamProtocols: URL schemes served by the app instead of mpv's own stream layer.
     init(
-        layer: CAMetalLayer,
+        output: MPVVideoOutput,
         configDirectory: URL,
         options: [(name: String, value: String)],
         streamProtocols: [String: MPVStreamOpener] = [:]
@@ -51,8 +54,16 @@ final class MPVPlayer: @unchecked Sendable {
         self.handle = handle
         (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
 
-        var layerPointer = Int64(Int(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
-        try Self.check(mpv_set_option(handle, "wid", MPV_FORMAT_INT64, &layerPointer), "wid")
+        switch output {
+        case .layer(let layer):
+            var layerPointer = Int64(Int(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
+            try Self.check(mpv_set_option(handle, "wid", MPV_FORMAT_INT64, &layerPointer), "wid")
+        #if os(visionOS)
+        case .textures:
+            // Registered once mpv is initialized, below.
+            break
+        #endif
+        }
         for (name, value) in options {
             try Self.check(mpv_set_option_string(handle, name, value), "option \(name)")
         }
@@ -68,6 +79,15 @@ final class MPVPlayer: @unchecked Sendable {
 
         // On any failure above or here, deinit runs `destroy()` and releases the handle.
         try Self.check(mpv_initialize(handle), "mpv_initialize")
+        #if os(visionOS)
+        if case .textures(let host) = output {
+            // Before anything is loaded: a video output takes the target registered when
+            // it starts.
+            var target = host.makeTarget()
+            try Self.check(mpv_set_frame_target(handle, &target), "frame target")
+            frameTargetChanged = { mpv_frame_target_changed(handle) }
+        }
+        #endif
         let continuation = continuation
         self.streamProtocols = streamProtocols.map { scheme, opener in
             MPVStreamProtocol.register(
@@ -102,6 +122,11 @@ final class MPVPlayer: @unchecked Sendable {
             continuation.finish()
             completion?()
         }
+    }
+
+    /// The output has textures to draw to now, or other ones than before.
+    func outputTexturesChanged() {
+        _ = withHandle { _ in frameTargetChanged?() }
     }
 
     // MARK: - Commands and properties
