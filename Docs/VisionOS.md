@@ -346,3 +346,35 @@ and a 16:9 screen with its squares square; the same file declared half gets a 32
 screen, as it should; the 2D file a 3840 × 2160 target; the 180° pair an 8192 × 4096
 one. All four started from a not-ready target.
 
+### Stereo, 180° and 360° files on the device (2026-12-25)
+
+Vision Pro (M2), float target with headroom 2 unless noted, the user looking.
+
+| File | Target | Result |
+|---|---|---|
+| 3840 × 1080 side by side, HEVC, with subtitles | 3840 × 1080 | 30 fps, no drops. Squares square, each eye its own half, no line at the edges, subtitles whole and sharp in both eyes |
+| 180° side by side, 8192 × 4096, 30 fps | 8192 × 4096 | 30 fps, no drops, 33 ms a frame. Depth, direction and edges right |
+| 360° over-under, 5760 × 5760, 30 fps (two files, one a seam test) | 5760 × 5760 | 30 fps, 33 ms a frame. No seam behind, poles clean, eyes right |
+| 360° over-under, 8192 × 8192, 25 fps | 8192 × 8192 float | The app was killed (signal 9) as playback started, with no error before it. Three such textures are about 1.5 GB; memory is the likely reason, not confirmed from a system record |
+| same | 8192 × 8192 BGRA8 | Plays at 20–23 fps, 42 ms a frame: too slow |
+| same | 5760 × 5760 float, default scaling | 13 fps, 60 ms a frame: scaling down with the default scaler costs more than it saves |
+| same | 5760 × 5760 float, `profile=fast` | 22–25 fps, 37–40 ms a frame: at the edge for a 25 fps file |
+
+What follows from it:
+
+- About 33 million pixels of video (8192 × 4096, 5760 × 5760) play at full rate into a
+  float target. 67 million (8192 × 8192) do not, whatever the target: the cost is in
+  handling the source, so a smaller target alone does not rescue it. The budget has to
+  cover memory (the float queue at that size gets the app killed) and the scaler used
+  when a frame is reduced.
+- Taking the headset off and putting it back on now works: the app stops the player
+  when it leaves the foreground and builds it again on return, with hardware decoding
+  and no lost device. Two things had to be added. The system closes the immersive space,
+  so the app opens it again when it comes back. And it stops ARKit's session; a stopped
+  world tracking provider does not run again, a new one is started.
+- A dome or sphere is placed at the head's position and turned to the head's heading
+  only, about the vertical axis. Placed by the full head pose (a head anchor), the whole
+  picture was tilted whenever the user was not looking level when playback started;
+  the top of a 180° or 360° picture must stay straight up.
+- Playback starts over after the headset comes back; the app should keep the position.
+

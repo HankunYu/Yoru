@@ -1,7 +1,9 @@
+import ARKit
 import Libmpv
 import CoreGraphics
 import Metal
 import Observation
+import QuartzCore
 import RealityKit
 import SwiftUI
 
@@ -127,6 +129,8 @@ final class ProbeModel {
     private(set) var stats = PatternRenderer.Stats()
     private(set) var status = "Not started"
     var isSpaceOpen = false
+    /// Whether the space is meant to be open: the system can close it on its own.
+    var wantsSpace = false
     /// Nothing draws while the app is out of the foreground.
     var isInForeground = true {
         didSet {
@@ -239,6 +243,9 @@ final class ProbeModel {
 
     @ObservationIgnored private var shown: PictureGeometry?
     @ObservationIgnored private var playerSerial = 0
+    @ObservationIgnored private let headSession = ARKitSession()
+    @ObservationIgnored private var headTracking: WorldTrackingProvider?
+    @ObservationIgnored private var placement: Task<Void, Never>?
 
     private func rebuild() {
         guard isReady, let device else { return }
@@ -327,15 +334,50 @@ final class ProbeModel {
         case .dome180, .sphere360:
             let span: Float = surface == .dome180 ? 180 : 360
             let dome = ModelEntity(mesh: try Meshes.dome(radius: 10, longitudeSpan: span), materials: [material])
-            // Centered on the head as it was when the space opened; it does not follow.
-            let anchor = AnchorEntity(.head, trackingMode: .once)
-            anchor.addChild(dome)
-            entity = anchor
+            // Shown once it is placed around the head.
+            dome.isEnabled = false
+            placement?.cancel()
+            placement = Task { [weak self] in await self?.placeAroundHead(dome) }
+            entity = dome
         }
         root.children.removeAll()
         root.addChild(entity)
         shown = geometry
         return queue
+    }
+
+    /// Centers a dome on the head and turns it to where the head faces, about the vertical
+    /// axis only: the picture's top stays straight up however the head is tilted when
+    /// playback starts. It does not follow the head afterwards.
+    private func placeAroundHead(_ dome: Entity) async {
+        // The system stops the session when the app leaves the foreground, and a provider
+        // that was stopped does not run again: a new one is started.
+        if headTracking?.state != .running, WorldTrackingProvider.isSupported {
+            let provider = WorldTrackingProvider()
+            try? await headSession.run([provider])
+            headTracking = provider
+        }
+        var head: simd_float4x4?
+        // The pose is not there in the first moments after the provider starts.
+        for _ in 0..<40 where head == nil {
+            head = headTracking?.queryDeviceAnchor(atTimestamp: CACurrentMediaTime())?.originFromAnchorTransform
+            if head == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        guard !Task.isCancelled else { return }
+        if let head {
+            let forward = -SIMD3(head.columns.2.x, head.columns.2.y, head.columns.2.z)
+            let up = SIMD3(head.columns.1.x, head.columns.1.y, head.columns.1.z)
+            // Looking straight up or down, forward has no heading; the top of the head does.
+            var heading = SIMD2(forward.x, forward.z)
+            if simd_length(heading) < 0.2 { heading = forward.y > 0 ? -SIMD2(up.x, up.z) : SIMD2(up.x, up.z) }
+            dome.position = SIMD3(head.columns.3.x, head.columns.3.y, head.columns.3.z)
+            dome.orientation = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
+            print("TextureProbe dome placed, heading", atan2(-heading.x, -heading.y) * 180 / .pi)
+        } else {
+            dome.position = [0, 1.5, 0]
+            print("TextureProbe dome placed without a head pose")
+        }
+        dome.isEnabled = true
     }
 
     private func startPlayer() throws {

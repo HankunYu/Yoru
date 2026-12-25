@@ -4,6 +4,7 @@ struct ControlsView: View {
     @Environment(ProbeModel.self) private var model
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var model = model
@@ -11,6 +12,7 @@ struct ControlsView: View {
             Section {
                 Button(model.isSpaceOpen ? "Close Space" : "Open Space") {
                     Task {
+                        model.wantsSpace = !model.isSpaceOpen
                         if model.isSpaceOpen {
                             await dismissImmersiveSpace()
                         } else {
@@ -66,6 +68,12 @@ struct ControlsView: View {
             }
         }
         .monospacedDigit()
+        .onChange(of: scenePhase) { _, phase in
+            // The system closes the space when the headset comes off. Coming back, it
+            // is opened again if it was open before.
+            guard phase == .active, model.wantsSpace, !model.isSpaceOpen else { return }
+            Task { await openImmersiveSpace(id: "probe") }
+        }
         .task {
             // For runs driven from the command line, where nobody presses the button.
             // "-writer libplacebo", "-format RGBA16F" and so on, from the argument domain.
@@ -88,6 +96,7 @@ struct ControlsView: View {
                 }
             }
             if ProcessInfo.processInfo.arguments.contains("-autoOpen") {
+                model.wantsSpace = true
                 await openImmersiveSpace(id: "probe")
             }
         }
