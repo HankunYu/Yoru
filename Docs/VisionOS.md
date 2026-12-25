@@ -489,3 +489,17 @@ releases, as before.
   (uncommitted) and `yoru-visionos` is not pushed. A release needs the `-GPL` zips, the
   checksums and a tag, as written down for the last upgrade.
 
+### Wanted after the basics (user, 2026-12-25)
+
+Beyond the viewing features the app should have anyway, the user wants two things on
+the Vision Pro. Both are to be discussed once the basic features are done, and are not
+part of M1 to M3:
+
+- Control by hand gestures: pause, play, seek and so on (the examples given: a fist
+  pauses, an open palm plays).
+- A virtual cinema.
+
+Until then the basics only have to leave room for them: input reaches the player
+through the same virtual keys whatever produces it, and the immersive scene is built so
+that something can stand around the screen.
+
