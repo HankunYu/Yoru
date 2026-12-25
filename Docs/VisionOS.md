@@ -390,3 +390,49 @@ What follows from it:
   own). What does not work at that size is the float target (app killed) and mpv's
   default quality settings (20–23 fps). Not tried: 60 fps at this size.
 
+### Choosing the target size when a file is too much (decided 2026-12-25)
+
+A file that cannot be played as it is gets the largest target that can, not a fixed
+small tier. "Cannot" has two causes that are handled differently.
+
+- **Memory.** Known before playback: a texture is width × height × bytes per pixel
+  (4 for BGRA8, 8 for the float format) and the queue holds several. From the memory the
+  process may still use (`os_proc_available_memory`) the largest size that fits is
+  computed, and the frame is reduced in proportion to exactly that, even sides. A file
+  that fits is never reduced.
+- **Time.** Seen only while playing, as dropped frames. Reducing the target does not buy
+  time here: the 8192 × 8192 file ran at 20–23 fps at full size and at 13 fps reduced to
+  5760 with the same default settings, and at full rate both ways with `profile=fast`.
+  The cost is in handling the source, and reducing adds a scaling pass. So the first
+  step down is the quality of processing, and size only if measurement shows it helps,
+  and then only as far as needed.
+- The choice is made once near the start and kept for the file, so the picture does not
+  keep changing during playback.
+
+Measured on the Vision Pro for this rule (free memory is `os_proc_available_memory`,
+read once a second):
+
+| Case | Free before the queue | Free while playing | Result |
+|---|---|---|---|
+| App idle, nothing playing | about 5040 MB | | |
+| Float queue 5760 × 5760, written by Metal, no mpv | 5044 MB | 4238 MB | The queue takes about 800 MB: three textures of 265 MB |
+| Float queue 8192 × 8192, written by Metal, no mpv | | 3429 MB | Alive: the queue alone (about 1.6 GB) is not what kills |
+| mpv, 8-bit 8192 × 8192 file, float 5760 × 5760, fast | 2163 MB | 2009 MB | 30 fps |
+| same, float 6656 × 6656 | | 1839 MB | 30 fps |
+| same, float 7424 × 7424 | | 1491 MB | 30 fps |
+| same, float 8192 × 8192 | 2438 MB | 1220 MB | 30 fps, alive |
+| same, float 8192 × 8192, default settings | 3705 MB | 1066 MB | Alive, 20–26 fps for a 30 fps file |
+| mpv, 10-bit 8192 × 8192 file, float 8192 × 8192, fast | 1709 MB | | Killed (signal 9) on making the queue |
+
+- The earlier kill is explained and it is memory: the 10-bit file decodes to P010,
+  whose frames are twice the size, and leaves 1.7 GB where the queue needs 1.6 GB. The
+  8-bit file at the same size plays into the full-size float target at 30 fps. So there
+  is no fixed size limit for the float format; what is left after the decoder decides.
+- The process has about 5 GB. An 8192 × 8192 source takes roughly 1.3 to 2.6 GB of it
+  before any target exists (8-bit) and over 3 GB when 10-bit, and the "before the queue"
+  reading moves by more than 1 GB between runs of the same file, depending on how far
+  decoding has got. The size must be computed from a reading taken once decoding has
+  filled its buffers, with a margin, not from the first one.
+- Still unmeasured: where the system's limit really is (how low the free figure may go),
+  and 10-bit 8192 × 8192 into a smaller float target.
+

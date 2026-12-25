@@ -3,6 +3,7 @@ import Libmpv
 import CoreGraphics
 import Metal
 import Observation
+import os
 import QuartzCore
 import RealityKit
 import SwiftUI
@@ -293,6 +294,11 @@ final class ProbeModel {
                 }
             }
             self.renderer = renderer
+            Task {
+                // What the queue's textures took, once they have all been drawn to.
+                try? await Task.sleep(for: .seconds(3))
+                print("TextureProbe memory left with the queue in use:", os_proc_available_memory() >> 20, "MB")
+            }
             status = "\(writer.rawValue), \(format.rawValue), \(geometry.targetWidth) × \(geometry.targetHeight)"
             print("TextureProbe running:", status)
         } catch {
@@ -312,6 +318,7 @@ final class ProbeModel {
     /// queue whose drawables are what gets shown.
     private func show(_ geometry: PictureGeometry) throws -> TextureResource.DrawableQueue {
         guard let texture, var material = materials[tonemaps] else { throw ProbeError.metalUnavailable }
+        print("TextureProbe memory left before a", geometry.targetWidth, "×", geometry.targetHeight, format.rawValue, "queue:", os_proc_available_memory() >> 20, "MB")
         let queue = try TextureResource.DrawableQueue(.init(
             pixelFormat: format.pixelFormat, width: geometry.targetWidth, height: geometry.targetHeight,
             usage: [.renderTarget, .shaderRead], mipmapsMode: .none
@@ -419,6 +426,7 @@ final class ProbeModel {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self else { return }
                 let stats = player.takeStats()
+                print("TextureProbe memory left:", os_proc_available_memory() >> 20, "MB")
                 print("TextureProbe mpv:", String(format: "presented %.1f/s timeouts %.1f/s failed %.1f/s acquire %.2f ms render %.2f ms", stats.presentedPerSecond, stats.timeoutsPerSecond, stats.failuresPerSecond, stats.acquireMilliseconds, stats.renderMilliseconds), stats.writerStatus ?? "")
                 self.stats = stats
             }
