@@ -172,6 +172,21 @@ final class ProbeModel {
         playerStats = nil
         player?.stop()
         player = nil
+        // The texture holds on to the queue it was last given, and with it to textures
+        // that can add up to over a gigabyte. Without this the old queue is still there
+        // when the next one is made, and the two together can get the app killed.
+        root.children.removeAll()
+        placement?.cancel()
+        // Putting an image back does not do it (measured: the memory stays taken); a
+        // queue is only let go of when another takes its place, so a tiny one does.
+        if queueBytes > 0, let small = try? TextureResource.DrawableQueue(.init(
+            pixelFormat: .bgra8Unorm, width: 16, height: 16, usage: [.renderTarget, .shaderRead], mipmapsMode: .none
+        )) {
+            texture?.replace(withDrawables: small)
+        }
+        shown = nil
+        queueBytes = 0
+        print("TextureProbe stopped, memory left:", os_proc_available_memory() >> 20, "MB")
     }
 
     func restart() {
@@ -244,15 +259,38 @@ final class ProbeModel {
 
     @ObservationIgnored private var shown: PictureGeometry?
     @ObservationIgnored private var playerSerial = 0
+    @ObservationIgnored private var queueBytes = 0
+    @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private let headSession = ARKitSession()
     @ObservationIgnored private var headTracking: WorldTrackingProvider?
     @ObservationIgnored private var placement: Task<Void, Never>?
 
     private func rebuild() {
-        guard isReady, let device else { return }
+        guard isReady, device != nil else { return }
+        let held = queueBytes
         stop()
-        shown = nil
-        guard isInForeground else { return }
+        // After the player is gone, which gives back its own memory at once.
+        let before = os_proc_available_memory()
+        starting?.cancel()
+        starting = Task { [weak self] in
+            // A queue's textures are not given back the moment it is let go of, but some
+            // time within the next seconds. The next queue waits for that: the two
+            // together can be over three gigabytes, which gets the app killed.
+            let start = ContinuousClock.now
+            while held > 0, os_proc_available_memory() < before + held * 4 / 5,
+                  ContinuousClock.now - start < .seconds(4), !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            if held > 0 {
+                print("TextureProbe waited", ContinuousClock.now - start, "for", held >> 20, "MB of queue, memory left:", os_proc_available_memory() >> 20, "MB")
+            }
+            guard !Task.isCancelled else { return }
+            self?.start()
+        }
+    }
+
+    private func start() {
+        guard isReady, let device, isInForeground else { return }
         stats = .init()
         do {
             if writer == .mpv {
@@ -324,6 +362,8 @@ final class ProbeModel {
             usage: [.renderTarget, .shaderRead], mipmapsMode: .none
         ))
         texture.replace(withDrawables: queue)
+        // Three textures, as measured on the device.
+        queueBytes = geometry.targetWidth * geometry.targetHeight * (format == .rgba16Float ? 8 : 4) * 3
 
         try material.setParameter(name: "Frame", value: .textureResource(texture))
         try material.setParameter(name: "LeftScale", value: .simd2Float(geometry.scale))

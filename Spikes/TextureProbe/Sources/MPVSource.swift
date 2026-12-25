@@ -143,6 +143,7 @@ final class MPVSource: @unchecked Sendable {
     private let host: FrameTargetHost
     private let onVideoSize: @Sendable (Int, Int) -> Void
     private let lock = NSLock()
+    private let destroyed = DispatchSemaphore(value: 0)
     private var isRunning = true
 
     /// - Parameter onVideoSize: called on the event thread with the size of the frame as
@@ -181,10 +182,16 @@ final class MPVSource: @unchecked Sendable {
         command(["loadfile", url])
     }
 
+    /// Stops and waits until the player is gone. Its decoder and its hold on the target's
+    /// textures are gigabytes at the largest sizes: a next player started while this one
+    /// is still being taken down has both to pay for, and the app can be killed for it.
     func stop() {
         lock.withLock { isRunning = false }
         // The event thread destroys the player when it sees the shutdown.
         command(["quit"])
+        if destroyed.wait(timeout: .now() + 5) == .timedOut {
+            print("TextureProbe: the player was not gone after 5 s")
+        }
     }
 
     /// A command as typed into mpv's console, such as "seek 30" or "cycle pause".
@@ -226,6 +233,7 @@ final class MPVSource: @unchecked Sendable {
             switch event.event_id {
             case MPV_EVENT_SHUTDOWN:
                 mpv_terminate_destroy(handle)
+                destroyed.signal()
                 return
             case MPV_EVENT_LOG_MESSAGE:
                 let message = event.data.assumingMemoryBound(to: mpv_event_log_message.self).pointee

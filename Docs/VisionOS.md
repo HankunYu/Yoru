@@ -436,3 +436,38 @@ read once a second):
 - Still unmeasured: where the system's limit really is (how low the free figure may go),
   and 10-bit 8192 × 8192 into a smaller float target.
 
+**Correction (same day).** The explanation above is wrong: the 10-bit file was not the
+cause of the kills, and neither format has a size it cannot reach. Every kill happened
+after a switch or a return from the background, never on a fresh launch: the probe
+still held the previous queue, and two full-size float queues with a decoder do not
+fit. From a fresh launch each time, with the 10-bit 8192 × 8192 file and
+`profile=fast`:
+
+| Float target | Free while playing | Result |
+|---|---|---|
+| 5760 × 5760 | 1406 MB | 25 fps |
+| 6400 × 6400 | 1218 MB | 25 fps |
+| 6912 × 6912 | 1054 MB | 25 fps |
+| 7424 × 7424 | 877 MB | 25 fps |
+| 7936 × 7936 | 690 MB | 25 fps |
+| 8192 × 8192 | 591 MB | 25 fps, alive |
+
+The slope is 24 bytes a pixel: three float textures. Free memory before the queue was
+3358 MB each time (5044 idle, so about 1.7 GB for the player and the 10-bit decoder).
+
+What it takes to give the memory back, each step measured:
+
+- The player must be gone before the next one starts. `quit` only asks; the probe now
+  waits for `mpv_terminate_destroy` to return. That returns about 2.2 GB at once.
+- RealityKit does not let go of a queue when the texture is given an image again: four
+  seconds later the 1.5 GB were still taken. It does when another queue takes its
+  place, within 50 ms. So on stopping, the probe puts a 16 × 16 queue on the texture.
+  This is observed behaviour, not something found in Apple's documentation.
+- With both, switching between the 8-bit and the 10-bit file at full-size float three
+  times in a row and returning from the background (headset off and on) at the tightest
+  case all survive, with free memory back to where a fresh launch has it.
+
+The app has to do the same on every change of video, of target and on return to the
+foreground, and still should compute the size from memory: 591 MB is not much room, and
+the limit itself is not known.
+
