@@ -377,4 +377,11 @@ What follows from it:
   picture was tilted whenever the user was not looking level when playback started;
   the top of a 180° or 360° picture must stay straight up.
 - Playback starts over after the headset comes back; the app should keep the position.
+- The 8192 × 8192 file reduced to 4096 × 4096 with `profile=fast` plays at its 25 fps
+  with no drops, and the user found it smooth and sharp enough. So such a file is
+  playable, at a quarter of its pixels.
+- Reducing costs sharpness that is plain to see: the detailed 180° pair (8192 × 4096)
+  shown at 4096 × 2048, 2048 a side for each eye, was clearly blurred next to the full
+  size. Full size is the default wherever it runs at full rate; a smaller target is for
+  files that cannot.
 
