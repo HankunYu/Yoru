@@ -89,10 +89,14 @@ final class SpaceStage {
             tracking = provider
         }
         var head: simd_float4x4?
-        // The pose is not there in the first moments after the provider starts.
+        // The pose is not there in the first moments after the provider starts, and one
+        // that is not tracked says nothing (the simulator hands out the origin).
         for _ in 0..<40 where head == nil {
-            head = tracking?.queryDeviceAnchor(atTimestamp: CACurrentMediaTime())?.originFromAnchorTransform
-            if head == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            if let anchor = tracking?.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()), anchor.isTracked {
+                head = anchor.originFromAnchorTransform
+            } else {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         }
         guard !Task.isCancelled else { return }
         if let head {

@@ -124,6 +124,17 @@ final class PlaybackCoordinator {
         }
     }
 
+    /// The window left the screen. With the app still in the foreground it was closed
+    /// under an open space, which would go on playing with nothing to control it: the
+    /// playback ends. Whether the app itself is leaving is only known a moment later.
+    func windowDidLeave() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, isInForeground, isSpaceOpen else { return }
+            close()
+        }
+    }
+
     /// Out of the foreground (the headset taken off, for one) the system takes the GPU
     /// away: decoding fails and the Vulkan device is lost for good. So mpv is taken down
     /// on the way out and built again on the way back, where it was.

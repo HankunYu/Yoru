@@ -37,13 +37,19 @@ App/
 │             # MPVPlayer (create/destroy, commands, properties), events, stream protocols
 ├─ Library/   # MediaSource (local, SMB, WebDAV), sibling subtitles, folder playback
 ├─ Network/   # SMB (libsmb2) and WebDAV clients and their streams
-├─ Player/    # Metal layer view, gestures → virtual keys, controls, panels
+├─ Player/    # PlayerSession (one playback, no view), the model, gestures → virtual
+│             # keys, controls, panels
+├─ Platform/  # What one platform alone has: iOS/ (the view controller on a Metal
+│             # layer, brightness, volume, posture), visionOS/ (see Docs/VisionOS.md)
 ├─ Browser/   # Files and servers
 ├─ Media/     # Thumbnails and resume files
 ├─ Config/    # Readers and writers of the config files
 └─ Settings/
 ```
 
+- `PlayerSession` owns mpv, the file and its folder, the model, Now Playing and the
+  saved position, and knows no view. What shows the picture starts it on an output: the
+  iOS view controller on its Metal layer, the visionOS coordinator on textures.
 - `MediaSource` lists a directory and says how an item is played; subtitle matching and
   folder playback are done by `Library` on the listing, the same way for all three
   sources (local files do not rely on `sub-auto` either, which mpv does not apply to

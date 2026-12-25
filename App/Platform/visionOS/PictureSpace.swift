@@ -37,6 +37,9 @@ struct WindowArrangement: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background { WindowShape(shape: shape) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { coordinator.windowDidLeave() }
+            }
             // Not run when the space opens or closes by itself: the system closing it is
             // not undone here, but when the app is active again.
             .task(id: SpaceRequest(isWanted: coordinator.place == .space, isActive: scenePhase == .active)) {

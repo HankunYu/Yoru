@@ -489,6 +489,117 @@ releases, as before.
   (uncommitted) and `yoru-visionos` is not pushed. A release needs the `-GPL` zips, the
   checksums and a tag, as written down for the last upgrade.
 
+### The app (2026-12-25)
+
+M1 to M3 are built into the one `Yoru` target, which has iOS and visionOS as
+destinations. The two verifications Codex asked for first (one texture handed between
+the window and the space on the device; the script-built library on the device) were
+skipped at the user's word, so everything below is checked in the simulator only, and
+the list at the end is what the headset still has to show.
+
+**Structure**
+
+- `App/Platform/iOS` and `App/Platform/visionOS` hold what one platform alone has (the
+  XcodeGen `destinationFilters` keep each out of the other's build); everything else is
+  shared. Nothing absent on the headset has an empty stand-in there: brightness,
+  system volume, orientation lock and posture are iOS files.
+- `PlayerSession` (shared) is one playback: mpv, the file and its folder, the model
+  the controls read, Now Playing and the saved position. It knows no view. The iOS view
+  controller starts it on its Metal layer; the visionOS coordinator on a
+  `FrameTargetHost`. `MPVVideoOutput` names the two outputs.
+- `PlaybackCoordinator` (visionOS) owns the session above the views. The window and the
+  immersive space both show it and either can go away.
+- `TextureOutput` owns the one `TextureResource`, its drawable queue and the material;
+  `PictureGeometry` (shared, tested) gives the size, the per-eye rectangles and the
+  screen shape. Only the texture route exists on visionOS: the window shows the same
+  texture on a screen in its own plane (a `RealityView`), so moving between window and
+  space replaces neither mpv nor the textures, only the mesh the material is on. One
+  of the two shows it at a time.
+- `SpaceStage` is the immersive scene: a pivot placed at the head, turned about the
+  vertical axis only, with the screen, dome or sphere under it. A cinema's room would
+  go under its `root` beside the pivot.
+
+**What is decided**
+
+- A file's presentation (`Presentation`: flat, 180°, 360°; mono, side by side, over
+  and under; full or half; eyes swapped) is the user's choice, kept for the file in
+  `PresentationStore` and first guessed from the file's name (`_180_SBS`, `HSBS`, `TB`
+  and the like; a number alone means nothing). Where the picture is shown, window or
+  space, is a separate state and is not stored. A 180° or 360° picture goes to the
+  space by itself; a flat one goes there when asked ("Show Around Me"), in the room or
+  in the dark.
+- With the picture in the space the window is the controls and nothing else: no
+  attachment floats in the space. It is the model's "controls have their own area"
+  state, the same one the half-folded phone uses, so the controls stay up. Closing the
+  space with the crown brings the picture back to the window.
+- The window takes the picture's proportions and keeps them while resized; the side
+  panel is an ornament beside it.
+- Touches on the picture go through `TouchInput` and the same virtual keys and
+  `input.conf` section as on iOS (the two vertical drags are bound to nothing). Hand
+  gestures later only have to send keys.
+- Out of the foreground mpv is taken down, and built again on the way back, at the
+  position, speed and tracks it had (`PlaybackSnapshot`, given as options of the one
+  `loadfile`; mpv applies them after the saved position, so they also work with
+  resuming turned off). It comes back paused: whoever puts the headset on needs a
+  moment. The next mpv waits for the last to be gone and for its textures to be given
+  back, as measured above.
+- Sizing follows the rule above: `PlaybackMemory.targetPixelLimit` gives the most
+  pixels that fit what is left when the first frame is out (six more decoder frames
+  and 400 MB are set aside; three textures a queue), and a file that fits is not drawn
+  smaller. A file that drops frames (`DroppedFrameWatch`: twelve within four seconds,
+  not counting the two seconds after a seek) gets the `yoru-fast` profile once, taken
+  back when the next file starts.
+- `PlaybackMemory.framesHeld` is 16 on visionOS (36 on iOS): the headset was measured
+  to hold about 14 frames of an 8192×8192 video, and the iOS figure refused files that
+  play.
+- An HDR picture (PQ or HLG) gets float textures with linear values and a headroom of
+  2; anything else 8 bit sRGB.
+- A frame that finds no texture to draw to is asked for again a tenth of a second
+  later. Without that a file that starts paused stays black: its first frame comes
+  before anything shows the new textures, and nothing draws a second one.
+- The Info.plist for visionOS is the iOS one with multiple scenes allowed, made by a
+  build script: an immersive space needs that, and an iPad must not have it.
+- Subtitles are drawn by mpv into the frame, once for each eye (the `stereo-in` tag).
+  That is right for full side by side and over and under on a screen. For half-packed
+  files they are squeezed, and on a dome they bend with the projection; the separate
+  subtitle layer (patch 0011) is still to be built.
+
+**Checked in the simulator**
+
+- A side-by-side file in the window: one eye's picture, the window in its shape, the
+  controls over it, the side panel beside it.
+- The same file started paused: the first frame shows.
+- An 8192×4096 180° file by its name: the space opens in full immersion, the picture
+  is on the dome, the window turns into the controls.
+- Another file opened while immersed: the first mpv goes, the second plays.
+- Leaving and returning to the foreground (called by hand, the simulator cannot be
+  backgrounded from outside): back paused at the same position with its frame shown.
+- A flat picture moved into the space in mixed immersion.
+- iOS: builds, 163 tests pass.
+
+**Not checked, needs the headset**
+
+- Everything about looking: the two eyes in the window and in the space, the screen's
+  size and distance (5.2 m wide at 4 m), the controls' size at a distance (they are
+  the iOS sizes).
+- The window to space handover on real hardware, and the crown closing the space.
+- Taking the headset off and on with the real app, including the memory after it.
+- Whether mpv's dropped-frame counters rise in the case measured before (8192×8192 at
+  default settings) so that the fast profile is applied; and what it does at 60 fps.
+- HDR files end to end in the app.
+- Pinches as touches: tap, double tap, drag to scrub, hold.
+- Closing the window while the space is open is meant to end the playback (the
+  window's scene goes to the background while the app stays in front). The simulator
+  offers no way to close a window from outside, so this has never run.
+
+**Before this can be merged or released**
+
+- `project.yml` points at `../MPVKit`: the fork's `yoru-visionos` branch is neither
+  pushed nor released. It has to go back to the fork's URL with a release that has the
+  visionOS libraries and the frame target patches.
+- A visionOS app icon (the layered kind) is missing; the iOS icon is used.
+- No App Store Connect setup for the visionOS platform has been done.
+
 ### Wanted after the basics (user, 2026-12-25)
 
 Beyond the viewing features the app should have anyway, the user wants two things on

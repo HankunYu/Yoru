@@ -113,8 +113,10 @@ private struct PlayerOverlay: View {
             visibility: model.showsAdjustments ? .visible : .hidden,
             attachmentAnchor: .scene(.trailing), contentAlignment: .leading
         ) {
+            // Beside the window it has no picture behind it, so it gets the system's glass.
             SidePanel(model: model)
                 .frame(width: 380, height: 560)
+                .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .padding(.leading, 20)
         }
     }
@@ -136,8 +138,8 @@ struct PresentationMenu: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             }
-            Section("3D") {
-                Picker("3D", selection: binding(\.layout)) {
+            Section {
+                Picker("Picture", selection: binding(\.layout)) {
                     Text(verbatim: "2D").tag(StereoLayout.mono)
                     Text("Side by Side").tag(StereoLayout.sideBySide)
                     Text("Top and Bottom").tag(StereoLayout.overUnder)
