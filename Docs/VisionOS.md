@@ -263,4 +263,7 @@ script; a release has to come from the script.
   and the app stopped logging. The headset had come off or lost its connection; the
   user put it back and the next runs were clean. The app has to rebuild hardware
   decoding when it comes back to the front (Yoru on iOS has the same need).
+- The same run, float target at headroom 2: Dolby Vision profile 5 and profile 8 play
+  smoothly (colors not judged by eye there), and the PGS subtitle file shows its
+  subtitles in place, sharp and not over-bright, picture in proportion, sound in step.
 
