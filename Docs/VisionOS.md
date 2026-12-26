@@ -670,8 +670,18 @@ user, then reviewed by Codex (its points taken are marked):
   says what the picture says in the window: notices, messages, waiting; diagnostics
   go on an ornament above it. The model no longer treats the space as a control area
   of its own that never hides.
-- A menu's opening keeps the bar for 20 s: nothing tells when a menu closes, and an
-  ornament that hides would take the menu's anchor with it.
+- A menu's opening kept the bar for 20 s: nothing tells when a system menu closes, and
+  a bar that leaves takes the menu's anchor with it. On the headset that closed menus
+  under the user's hands (the 20 s ran out, a submenu did not renew them, and a change
+  of the playback state cut them back to 3.5 s). Since 2026-12-26, agreed with the user
+  after Codex's review: the bar's menus are popovers it presents itself (`BarMenuButton`,
+  one open at a time, rows with the app's highlight), and `PlayerModel` keeps the
+  controls up while something holds them (`ControlsHold`: an open menu, the panel
+  beside the picture) on top of what it knew already (paused, scrubbing). The timer
+  runs again when the last hold ends. The pinch that closes a menu by landing beside
+  it is not taken as a tap on the picture. iOS keeps the system's menus; both read
+  the same tracks, speeds and actions from the model. Not seen on the headset yet:
+  where a popover opens from an ornament.
 - **Window size** (Codex): coming back from the controls' size, the picture's window
   was sized from the height of the controls. The last height around a picture is now
   kept and used.

@@ -351,6 +351,8 @@ final class PlayerModel {
     /// from whatever `af` the user's mpv.conf sets without disturbing it.
     private static let normalizeFilter = "@yoru-normalize:dynaudnorm=g=5:f=250:r=0.9:p=0.5"
     private var isScrubbing = false
+    @ObservationIgnored private var controlsHolds: Set<ControlsHold> = []
+    @ObservationIgnored private var menuClosed: ContinuousClock.Instant?
     private var seekInFlight = false
     /// Where the seek in flight is going.
     private var seekTarget: Double?
@@ -1058,6 +1060,9 @@ final class PlayerModel {
     static let controlsTime = Duration.seconds(3.5)
 
     func toggleControls() {
+        // The tap that closes a menu, by landing beside it, is not one on the picture.
+        if controlsHolds.contains(.menu) { return }
+        if let menuClosed, .now - menuClosed < .milliseconds(300) { return }
         // A tap on the picture dismisses the adjustments panel first.
         if showsAdjustments {
             hideAdjustments()
@@ -1073,11 +1078,30 @@ final class PlayerModel {
         keepControlsVisible()
     }
 
-    /// Shows the controls and restarts the auto-hide timer, which may be given longer
-    /// than usual to run.
-    func keepControlsVisible(for time: Duration = PlayerModel.controlsTime) {
+    /// Shows the controls and restarts the auto-hide timer.
+    func keepControlsVisible() {
         controlsVisible = true
-        scheduleControlsHide(after: time)
+        scheduleControlsHide()
+    }
+
+    /// Something the user is in the middle of that the controls must not leave under:
+    /// they stay until the last of these is over, and only then does the timer run.
+    enum ControlsHold: Hashable {
+        /// A menu of the controls is open.
+        case menu
+        /// A panel beside the picture is open, where it does not take the controls' place.
+        case panel
+    }
+
+    func holdControls(_ hold: ControlsHold, _ isHeld: Bool) {
+        guard isHeld != controlsHolds.contains(hold) else { return }
+        if isHeld {
+            controlsHolds.insert(hold)
+        } else {
+            controlsHolds.remove(hold)
+            if hold == .menu { menuClosed = .now }
+        }
+        keepControlsVisible()
     }
 
     // MARK: - Seek pacing
@@ -1323,13 +1347,14 @@ final class PlayerModel {
         controlsVisible = false
     }
 
-    private func scheduleControlsHide(after time: Duration = PlayerModel.controlsTime) {
+    private func scheduleControlsHide() {
         hideControlsTask?.cancel()
-        guard controlsVisible, !isPaused, !isScrubbing, !hasDedicatedControlArea else { return }
+        guard controlsVisible, !isPaused, !isScrubbing, !hasDedicatedControlArea, controlsHolds.isEmpty else { return }
         hideControlsTask = Task { [weak self] in
-            try? await Task.sleep(for: time)
-            guard !Task.isCancelled else { return }
-            self?.controlsVisible = false
+            try? await Task.sleep(for: Self.controlsTime)
+            // Whatever began meanwhile schedules the hiding anew when it ends.
+            guard !Task.isCancelled, let self, controlsHolds.isEmpty else { return }
+            controlsVisible = false
         }
     }
 

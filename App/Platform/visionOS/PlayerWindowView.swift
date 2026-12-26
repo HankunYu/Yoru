@@ -44,6 +44,10 @@ struct PlayerWindowView: View {
                 .animation(.easeInOut(duration: 0.25), value: isExpanded)
             }
         }
+        // The panel stands beside the bar here, not in its place: the bar stays with it.
+        .onChange(of: model?.showsAdjustments == true, initial: true) { _, isShown in
+            model?.holdControls(.panel, isShown)
+        }
         .ornament(
             visibility: model?.showsAdjustments == true ? .visible : .hidden,
             attachmentAnchor: .scene(.trailing), contentAlignment: .leading
@@ -166,78 +170,5 @@ private struct WindowPicture: View {
         // No depth of its own: left to take what the window offers, the picture would lie
         // at the back of that and everything else of the window well in front of it.
         .frame(depth: 0)
-    }
-}
-
-/// How the frames are packed and where the picture is shown.
-struct PresentationMenu: View {
-    let coordinator: PlaybackCoordinator
-
-    var body: some View {
-        let presentation = coordinator.presentation
-        Menu {
-            Section("Projection") {
-                Picker("Projection", selection: binding(\.projection)) {
-                    Text("Flat").tag(Projection.flat)
-                    Text(verbatim: "180°").tag(Projection.dome180)
-                    Text(verbatim: "360°").tag(Projection.sphere360)
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-            Section {
-                Picker("Picture", selection: binding(\.layout)) {
-                    Text(verbatim: "2D").tag(StereoLayout.mono)
-                    Text("Side by Side").tag(StereoLayout.sideBySide)
-                    Text("Top and Bottom").tag(StereoLayout.overUnder)
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                if presentation.layout != .mono {
-                    Toggle("Half Width or Height", isOn: Binding(
-                        get: { presentation.packing == .half },
-                        set: { isHalf in update { $0.packing = isHalf ? .half : .full } }
-                    ))
-                    Toggle("Swap Eyes", isOn: binding(\.swapsEyes))
-                }
-            }
-            Section {
-                if !presentation.isImmersive {
-                    Toggle("Show Around Me", systemImage: "visionpro", isOn: Binding(
-                        get: { coordinator.place == .space },
-                        set: { coordinator.setPlace($0 ? .space : .window) }
-                    ))
-                }
-                if coordinator.place == .space {
-                    if !presentation.isImmersive {
-                        Toggle("Dark Surroundings", systemImage: "moon", isOn: Binding(
-                            get: { coordinator.darkensSurroundings },
-                            set: { coordinator.darkensSurroundings = $0 }
-                        ))
-                    }
-                    Toggle("Hand Gestures", systemImage: "hand.raised", isOn: Binding(
-                        get: { coordinator.usesHandPoses },
-                        set: { coordinator.usesHandPoses = $0 }
-                    ))
-                    Button("Recenter", systemImage: "scope") { coordinator.stage.recenter() }
-                }
-            }
-        } label: {
-            Label("Picture", systemImage: "view.3d")
-        }
-        .menuOrder(.fixed)
-    }
-
-    private func binding<Value>(_ keyPath: WritableKeyPath<Presentation, Value>) -> Binding<Value> {
-        Binding(
-            get: { coordinator.presentation[keyPath: keyPath] },
-            set: { value in update { $0[keyPath: keyPath] = value } }
-        )
-    }
-
-    private func update(_ change: (inout Presentation) -> Void) {
-        var presentation = coordinator.presentation
-        change(&presentation)
-        coordinator.setPresentation(presentation)
     }
 }

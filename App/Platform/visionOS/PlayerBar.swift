@@ -13,8 +13,9 @@ struct PlayerBar: View {
     var showsStatus = false
 
     static let width: CGFloat = 880
-    // How long the bar stays once a menu was asked for: nothing tells when one closes.
-    private static let menuTime = Duration.seconds(20)
+
+    // The menu that is open, if one is; the bar stays while it is.
+    @State private var menu: BarMenu?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -23,8 +24,11 @@ struct PlayerBar: View {
             timeline
             HStack(spacing: 16) {
                 Button("Close", systemImage: "xmark") { model.close() }
-                PresentationMenu(coordinator: coordinator)
-                    .simultaneousGesture(TapGesture().onEnded { model.keepControlsVisible(for: Self.menuTime) })
+                BarMenuButton(menu: .picture, active: $menu, width: 340) {
+                    PictureChoices(coordinator: coordinator)
+                } label: {
+                    Label("Picture", systemImage: "view.3d")
+                }
                 Spacer(minLength: 0)
                 transport
                 Spacer(minLength: 0)
@@ -38,6 +42,8 @@ struct PlayerBar: View {
         .padding(.bottom, 14)
         .frame(width: Self.width)
         .glassBackgroundEffect(in: .rect(cornerRadius: 40, style: .continuous))
+        .onChange(of: menu) { _, menu in model.holdControls(.menu, menu != nil) }
+        .onDisappear { model.holdControls(.menu, false) }
     }
 
     @ViewBuilder private var status: some View {
@@ -118,28 +124,34 @@ struct PlayerBar: View {
 
     private var tools: some View {
         HStack(spacing: 16) {
-            Group {
-                SubtitleMenu(model: model) {
-                    Label("Subtitles", systemImage: "captions.bubble")
-                }
-                if model.audioTracks.count > 1 {
-                    AudioMenu(model: model) {
-                        Label("Audio", systemImage: "waveform")
-                    }
-                }
-                SpeedMenu(model: model) {
-                    Text(PlayerModel.format(speed: model.speed))
-                        .font(.callout.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(abs(model.speed - 1) < 0.001 ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.accent))
-                        .frame(width: 44, height: 44)
-                        .accessibilityLabel("Speed")
+            BarMenuButton(menu: .subtitles, active: $menu) {
+                SubtitleChoices(model: model) { menu = nil }
+            } label: {
+                Label("Subtitles", systemImage: "captions.bubble")
+            }
+            if model.audioTracks.count > 1 {
+                BarMenuButton(menu: .audio, active: $menu) {
+                    TrackChoices(model: model, tracks: model.audioTracks, kind: .audio) { menu = nil }
+                } label: {
+                    Label("Audio", systemImage: "waveform")
                 }
             }
-            .simultaneousGesture(TapGesture().onEnded { model.keepControlsVisible(for: Self.menuTime) })
+            BarMenuButton(menu: .speed, active: $menu, width: 220) {
+                SpeedChoices(model: model) { menu = nil }
+            } label: {
+                Text(PlayerModel.format(speed: model.speed))
+                    .font(.callout.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(abs(model.speed - 1) < 0.001 ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.accent))
+                    .frame(width: 44, height: 44)
+                    .accessibilityLabel("Speed")
+            }
             Button("Playlist and Chapters", systemImage: "list.bullet") { model.showContents() }
             Button("Adjustments", systemImage: "slider.horizontal.3") { model.showAdjustments() }
-            PlaybackMenu(model: model)
-                .simultaneousGesture(TapGesture().onEnded { model.keepControlsVisible(for: Self.menuTime) })
+            BarMenuButton(menu: .more, active: $menu, width: 280) {
+                MoreChoices(model: model) { menu = nil }
+            } label: {
+                Label("More", systemImage: "ellipsis")
+            }
         }
     }
 }
