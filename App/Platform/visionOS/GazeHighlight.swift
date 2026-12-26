@@ -1,26 +1,72 @@
 import SwiftUI
 
-extension View {
-    /// The app's own mark of being looked at, in place of the system's glow: a lit
-    /// plate with a bright rim comes in behind the view, which grows a little.
-    ///
-    /// The system draws it, outside the app, which is never told where the eyes are:
-    /// all the app does is say what changes.
-    func gazeHighlight(in shape: some InsettableShape, scale: CGFloat) -> some View {
-        background {
-            shape
-                .fill(.white.opacity(0.12))
-                .overlay { shape.strokeBorder(.white.opacity(0.55), lineWidth: 1.5) }
-                .hoverEffect { effect, isActive, _ in
-                    effect.opacity(isActive ? 1 : 0)
+/// The app's own mark of being looked at: a lit plate with a bright rim comes in behind
+/// the view, the rim a moment after the plate, and the view grows a little and settles.
+///
+/// The system draws it, outside the app, which is never told where the eyes are: all
+/// the app does is say what changes. Only the system's own highlight knows the spot
+/// looked at; where the view is large enough for that to show, its glow is laid over
+/// the plate and follows the eyes across it.
+struct GazeHighlight<Plate: InsettableShape>: ViewModifier {
+    let shape: Plate
+    /// How large the view is while looked at.
+    let scale: CGFloat
+    /// Whether the system's glow follows the eyes across the plate.
+    var followsGaze = false
+    /// How large the plate starts out, to open up behind a small view. 1 leaves it.
+    var plateStart: CGFloat = 1
+    /// How fast it all comes and goes; a small view answers faster.
+    var pace: Double = 1
+
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    func body(content: Content) -> some View {
+        let reducesMotion = reducesMotion
+        let (scale, plateStart, pace) = (scale, plateStart, pace)
+        content
+            .background {
+                ZStack {
+                    shape
+                        .fill(.white.opacity(0.12))
+                        .hoverEffect { effect, isActive, _ in
+                            effect.animation(Self.plate(isActive, pace)) {
+                                $0.opacity(isActive ? 1 : 0)
+                                    .scaleEffect(isActive || reducesMotion ? 1 : plateStart)
+                            }
+                        }
+                    shape
+                        .strokeBorder(.white.opacity(0.55), lineWidth: 1.5)
+                        .hoverEffect { effect, isActive, _ in
+                            effect.animation(Self.rim(isActive, pace)) {
+                                $0.opacity(isActive ? 1 : 0)
+                            }
+                        }
                 }
-        }
-        .contentShape(.hoverEffect, shape)
-        .hoverEffect { effect, isActive, _ in
-            effect.scaleEffect(isActive ? scale : 1)
-        }
-        // The plate and the growing go together, wherever in the view the eyes are.
-        .hoverEffectGroup()
+            }
+            .contentShape(.hoverEffect, shape)
+            .hoverEffect(.highlight, isEnabled: followsGaze)
+            .hoverEffect { effect, isActive, _ in
+                effect.animation(Self.growth(isActive, pace)) {
+                    $0.scaleEffect(isActive && !reducesMotion ? scale : 1)
+                }
+            }
+            // The plate, the rim and the growing go together, wherever in the view the
+            // eyes are.
+            .hoverEffectGroup()
+    }
+
+    // In: the plate at once, the rim after it, the growing with a little spring.
+    // Out: a breath later, so that eyes passing over do not make it flicker.
+    private static func plate(_ isActive: Bool, _ pace: Double) -> Animation {
+        isActive ? .easeOut(duration: 0.10 * pace) : .easeOut(duration: 0.16 * pace).delay(0.045 * pace)
+    }
+
+    private static func rim(_ isActive: Bool, _ pace: Double) -> Animation {
+        isActive ? .easeOut(duration: 0.14 * pace).delay(0.045 * pace) : .easeOut(duration: 0.16 * pace).delay(0.045 * pace)
+    }
+
+    private static func growth(_ isActive: Bool, _ pace: Double) -> Animation {
+        isActive ? .spring(duration: 0.22 * pace, bounce: 0.10) : .easeOut(duration: 0.16 * pace).delay(0.045 * pace)
     }
 }
 
@@ -30,7 +76,8 @@ struct GazeButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .gazeHighlight(in: Circle(), scale: 1.12)
+            // Too small for a glow to wander over: the plate opens up behind it instead.
+            .modifier(GazeHighlight(shape: Circle(), scale: isEnabled ? 1.12 : 1, plateStart: 0.88, pace: 0.7))
             .contentShape(Circle())
             .opacity(isEnabled ? (configuration.isPressed ? 0.55 : 1) : 0.35)
             .scaleEffect(configuration.isPressed ? 0.92 : 1)

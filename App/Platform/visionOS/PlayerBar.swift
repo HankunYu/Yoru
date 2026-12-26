@@ -4,7 +4,7 @@ import SwiftUI
 /// the picture is in it, and is all the window shows while the picture is in the space.
 ///
 /// The buttons are 44 points across and 16 apart, and show that they are looked at the
-/// app's own way (`gazeHighlight`); the accent color marks only what is on or chosen.
+/// app's own way (`GazeHighlight`); the accent color marks only what is on or chosen.
 struct PlayerBar: View {
     let model: PlayerModel
     let coordinator: PlaybackCoordinator

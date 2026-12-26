@@ -706,9 +706,18 @@ changes has been seen on the headset yet.
   that brings it back.
 - **The app's own highlight** in place of the system's glow, asked for by the user. The
   app is never told where the eyes are; it can only say what changes when the system
-  finds a view looked at (a custom hover effect: opacity, scale). `gazeHighlight`: a
+  finds a view looked at (a custom hover effect: opacity, scale). `GazeHighlight`: a
   lit plate with a bright rim comes in behind the view, which grows a little (4% for a
-  tile, 12% for a bar button). On the bar's buttons (`GazeButtonStyle`) and the
+  tile, 12% for a bar button). The user liked this over a layered look Codex drew up
+  (the thumbnail alone growing, a gradient, a top edge), and asked for movement and
+  for something that answers to where the eyes are. So the plate comes first (100 ms),
+  the rim 45 ms after it, the growing settles with a slight spring, and all of it
+  leaves 45 ms late so that passing eyes do not make it flicker; with Reduce Motion
+  only the light changes. The spot looked at is known to the system's own highlight
+  alone (and to RealityKit's hover effects on entities, which tiles are not): on the
+  tiles its glow is laid over the plate in the same group. A button is too small for
+  a glow to wander over; its plate opens from 88% instead. Not seen on the headset
+  yet, the glow over the plate in particular. On the bar's buttons (`GazeButtonStyle`) and the
   browser's tiles; the browser's rows, its toolbar, the side panel and the menus keep
   the system's.
 - **What a file is, is found out** when neither the user nor its name says: before mpv
