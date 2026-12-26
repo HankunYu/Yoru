@@ -809,6 +809,19 @@ thirteen buttons was too crowded and its close button stood beside the system's 
   seen. The ways out are the crown, or a pinch for the bar and then its window's close
   button. If that is not enough on the headset, the bar gets a way out in the space.
 
+### Met on the headset with two windows (user, 2026-12-26), open
+
+Noted as the user reported them; to be taken one at a time.
+
+1. **Recentering**: the picture does not come back to the middle, only the panel does.
+   The crown's recentering is not listened for, and the app's own button samples the
+   head while it faces the panel (see Codex's review; a fix was proposed and not yet
+   agreed).
+2. **A second player window**: watching in the space, the crown pressed to go to the
+   home view, the app opened again: one more player window than before.
+3. **Panels are misplaced and too far**: the settings panel, and every other panel that
+   opens, should sit on the player's window, at its upper right, not out beside it.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
