@@ -1330,13 +1330,18 @@ final class PlayerModel {
         show(message())
     }
 
+    /// Says something in passing, where the passing messages are said, for `duration`.
+    func say(_ text: String, symbol: String, for duration: Duration) {
+        show(OSDMessage(symbol: symbol, text: text), for: duration)
+    }
+
     /// - Parameter sticky: Keep the message up until it is replaced or cleared.
-    private func show(_ message: OSDMessage, sticky: Bool = false) {
+    private func show(_ message: OSDMessage, sticky: Bool = false, for duration: Duration = .seconds(1.2)) {
         osd = message
         hideOSDTask?.cancel()
         guard !sticky else { return }
         hideOSDTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1.2))
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             self?.osd = nil
         }

@@ -873,6 +873,37 @@ Later the same day:
   ornament's content does nothing (the panel lay on the bar: the user's screenshot),
   and an offset is cut off.
 
+### Recentering (user, 2026-12-26)
+
+Problem 1 above: the crown held brought only the panel ahead, and the app's own button
+set the picture toward the panel. Agreed with the user after Codex's review of the code:
+
+- **The crown is the way to recenter.** `PictureSpace` listens with `onWorldRecenter`
+  (visionOS 26): when the system has recentered, the picture is placed again where the
+  head is and faces (`PlaybackCoordinator.worldRecenter`). A countdown of the app's own
+  that is running is dropped: the crown wins.
+- **The app's button is "Recenter in 2 Seconds"** (`recenterSoon`). The panel closes, a
+  line says to face where the picture should be, and the head is read when the time is
+  up: asking is done facing a panel, which is not where the picture is wanted.
+- **The place is taken when the space opens** (`SpaceStage.enter`), not when the first
+  frame comes, which may be while the viewer looks at something else. A picture that
+  goes and comes back in the same space (a new file, another projection) stands where
+  the last one stood.
+- **Nothing jumps when the head cannot be seen.** A picture that has its place keeps it
+  and the viewer is told to try again. Only with no place yet does it stand at the
+  stand-in place (the simulator always), and it moves once the head is seen.
+- **Only the heading and the position are taken**, as before: no pitch, no roll, and
+  the tilt the viewer set stays. Looking straight up or down, the heading the picture
+  already has is kept (lying back), but not after the system recentered.
+- **"Level Picture"** sets the tilt back to level and keeps the heading: a thing of
+  its own, not part of recentering.
+- The head is read at once when tracking runs, not after waiting on the hands'
+  authorization.
+- Not done: turning the picture's heading by a drag (sideways is the scrub).
+- Checked: builds, the iOS tests (175), and in the simulator that the picture stands
+  in the space as before. The simulator has no head pose and no crown: the crown, the
+  countdown and the failure line are for the headset.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

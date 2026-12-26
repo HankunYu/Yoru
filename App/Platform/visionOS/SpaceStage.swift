@@ -21,6 +21,8 @@ final class SpaceStage: PictureSurface {
     private var projection: Projection?
     private let tracking: HeadsetTracking
     private var placement: Task<Void, Never>?
+    // Whether the pivot stands where a head was seen, not at the stand-in place.
+    private var isPlaced = false
     // Where the pivot faces, about the vertical axis.
     private var heading = simd_quatf(angle: 0, axis: [0, 1, 0])
 
@@ -80,9 +82,6 @@ final class SpaceStage: PictureSurface {
                 pivot.addChild(entity)
                 surface = entity
                 self.projection = projection
-                // A picture that comes back after the space was away is placed again:
-                // the viewer may stand elsewhere.
-                if !pivot.isEnabled { recenter() }
             } else {
                 surface?.model?.materials = [material]
             }
@@ -96,19 +95,49 @@ final class SpaceStage: PictureSurface {
         }
     }
 
-    /// Takes the picture away; the next one is placed where the viewer is then.
+    /// Takes the picture away. Where it stood stays: the next one stands there too.
     func clear() {
-        placement?.cancel()
         surface?.removeFromParent()
         surface = nil
         projection = nil
+    }
+
+    /// The space opened: the picture's place is where the viewer is and faces now,
+    /// whenever the first frame comes.
+    func enter() {
+        isPlaced = false
+        pivot.isEnabled = false
+        recenter()
+    }
+
+    /// The space closed: nothing of the place holds for the next time.
+    func leave() {
+        placement?.cancel()
+        clear()
+        isPlaced = false
         pivot.isEnabled = false
     }
 
-    /// Puts the picture where the viewer is and faces now.
-    func recenter() {
+    /// Puts the picture where the viewer is and faces now. `isNewWorld` after the
+    /// system recentered: nothing known of the old bearings holds any more.
+    /// `onFailure` is called when the head could not be seen and the picture stays.
+    func recenter(isNewWorld: Bool = false, onFailure: (() -> Void)? = nil) {
         placement?.cancel()
-        placement = Task { [weak self] in await self?.place() }
+        placement = Task { [weak self] in
+            guard let self else { return }
+            if await !place(isNewWorld: isNewWorld), !Task.isCancelled { onFailure?() }
+        }
+    }
+
+    /// Stops a placement that has not happened yet.
+    func cancelRecentering() {
+        guard isPlaced else { return }
+        placement?.cancel()
+    }
+
+    /// Sets the picture level again, keeping where it faces.
+    func level() {
+        setTilt(0)
     }
 
     /// How far across the picture a point of the space lies, 0 at its leading edge and
@@ -151,30 +180,57 @@ final class SpaceStage: PictureSurface {
     /// Centers the pivot on the head and turns it to where the head faces, about the
     /// vertical axis only: the picture's top stays straight up however the head is held,
     /// but for the tilt the viewer chose.
-    /// It does not follow the head afterwards.
-    private func place() async {
-        await tracking.run()
+    /// It does not follow the head afterwards. False when the head could not be seen:
+    /// a picture that has its place keeps it then, and does not jump to a made-up one.
+    private func place(isNewWorld: Bool) async -> Bool {
+        // Running already, the head is read at once: not after a wait for the hands.
+        if tracking.head == nil { await tracking.run() }
         var head: simd_float4x4?
         // The pose is not there in the first moments after tracking starts.
         for _ in 0..<40 where head == nil {
             head = tracking.head
             if head == nil { try? await Task.sleep(for: .milliseconds(50)) }
         }
-        guard !Task.isCancelled else { return }
-        if let head {
-            let forward = -SIMD3(head.columns.2.x, head.columns.2.y, head.columns.2.z)
-            let up = SIMD3(head.columns.1.x, head.columns.1.y, head.columns.1.z)
-            // Looking straight up or down, forward has no heading; the top of the head does.
-            var heading = SIMD2(forward.x, forward.z)
-            if simd_length(heading) < 0.2 { heading = forward.y > 0 ? -SIMD2(up.x, up.z) : SIMD2(up.x, up.z) }
-            pivot.position = SIMD3(head.columns.3.x, head.columns.3.y, head.columns.3.z)
-            self.heading = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
-        } else {
-            // No pose, as in the simulator: about where a standing viewer's head is.
+        guard !Task.isCancelled else { return true }
+        guard let head else {
+            guard !isPlaced else { return false }
+            // No pose and no place yet, as in the simulator: about where a standing
+            // viewer's head is, until the head is seen.
             pivot.position = [0, 1.5, 0]
             heading = simd_quatf(angle: 0, axis: [0, 1, 0])
+            orient()
+            pivot.isEnabled = true
+            await placeWhenSeen()
+            return true
+        }
+        stand(at: head, keepsHeadingAtPole: isPlaced && !isNewWorld)
+        return true
+    }
+
+    /// Waits for the head to be seen, for a picture that stands at the stand-in place.
+    private func placeWhenSeen() async {
+        while !Task.isCancelled, !isPlaced {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let head = tracking.head else { continue }
+            stand(at: head, keepsHeadingAtPole: false)
+        }
+    }
+
+    private func stand(at head: simd_float4x4, keepsHeadingAtPole: Bool) {
+        let forward = -SIMD3(head.columns.2.x, head.columns.2.y, head.columns.2.z)
+        let up = SIMD3(head.columns.1.x, head.columns.1.y, head.columns.1.z)
+        var bearing = SIMD2(forward.x, forward.z)
+        // Looking straight up or down, forward has no heading. The one the picture has
+        // is the best there is, lying back for one; with none, the top of the head.
+        if simd_length(bearing) < 0.2 {
+            bearing = keepsHeadingAtPole ? .zero : (forward.y > 0 ? -SIMD2(up.x, up.z) : SIMD2(up.x, up.z))
+        }
+        pivot.position = SIMD3(head.columns.3.x, head.columns.3.y, head.columns.3.z)
+        if bearing != .zero {
+            heading = simd_quatf(angle: atan2(-bearing.x, -bearing.y), axis: [0, 1, 0])
         }
         orient()
         pivot.isEnabled = true
+        isPlaced = true
     }
 }

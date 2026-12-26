@@ -17,6 +17,7 @@ struct PictureSpace: View {
             coordinator.stage.show(material: material, geometry: geometry, projection: projection)
         }
         .modifier(PictureGestures(coordinator: coordinator, surface: coordinator.stage))
+        .onWorldRecenter { phase in coordinator.worldRecenter(phase) }
         .onAppear { coordinator.spaceDidOpen() }
         .onDisappear { coordinator.spaceDidClose() }
     }

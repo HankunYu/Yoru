@@ -156,8 +156,11 @@ struct PictureChoices: View {
             BarMenuRow(title: String(localized: "Hand Gestures"), symbol: "hand.raised", isChosen: coordinator.usesHandPoses) {
                 coordinator.usesHandPoses.toggle()
             }
-            BarMenuRow(title: String(localized: "Recenter"), symbol: "scope") {
-                coordinator.stage.recenter()
+            BarMenuRow(title: String(localized: "Recenter in \(PlaybackCoordinator.recenterDelay) Seconds"), symbol: "scope") {
+                coordinator.recenterSoon()
+            }
+            BarMenuRow(title: String(localized: "Level Picture"), symbol: "arrow.up.and.down") {
+                coordinator.stage.level()
             }
         }
     }
