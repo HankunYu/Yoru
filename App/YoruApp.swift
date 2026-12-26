@@ -24,6 +24,11 @@ struct YoruApp: App {
                 containerID: containerID
             )
         }
+        #if os(visionOS)
+        let coordinator = PlaybackCoordinator()
+        _coordinator = State(initialValue: coordinator)
+        _library = State(initialValue: LibraryState(coordinator: coordinator))
+        #endif
         do {
             // Playback category keeps audio going with the screen locked or the app in the background.
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -33,26 +38,45 @@ struct YoruApp: App {
     }
 
     #if os(visionOS)
-    @State private var coordinator = PlaybackCoordinator()
+    @State private var coordinator: PlaybackCoordinator
+    @State private var library: LibraryState
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
-        WindowGroup {
+        // The browser, first: the window the app starts with. It leaves while something
+        // plays and comes back where it was; what it showed is kept in `library`.
+        WindowGroup(id: PlaybackCoordinator.Window.browser.rawValue) {
             RootView()
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .environment(coordinator)
+                .environment(library)
+                .modifier(SceneReport(coordinator: coordinator, window: .browser))
         }
-        // No glass of the system's: the picture stands free, and what needs a backing
-        // gives itself one.
-        .windowStyle(.plain)
         .defaultSize(width: 1100, height: 720)
-        // Files opened from elsewhere come to this window, not to the immersive space
-        // or to a second window made for them.
+        // Files opened from elsewhere come to a window, whichever is there, and not to
+        // the immersive space.
         .handlesExternalEvents(matching: ["*"])
         .onChange(of: scenePhase) { _, phase in
             coordinator.setInForeground(phase == .active)
         }
+
+        // The player: the picture alone, with the system's bar and close button under
+        // it as any window has them. Closing it ends the playback.
+        WindowGroup(id: PlaybackCoordinator.Window.player.rawValue) {
+            PlayerWindowView(coordinator: coordinator)
+                .preferredColorScheme(.dark)
+                .tint(Theme.accent)
+                .environment(coordinator)
+                .modifier(SceneReport(coordinator: coordinator, window: .player))
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+                .onOpenURL { library.open($0) }
+        }
+        // No glass of the system's: the picture stands free, and what needs a backing
+        // gives itself one.
+        .windowStyle(.plain)
+        .defaultSize(width: 1100, height: 620)
+        .handlesExternalEvents(matching: ["*"])
 
         ImmersiveSpace(id: PictureSpace.id) {
             PictureSpace(coordinator: coordinator)
@@ -71,41 +95,88 @@ struct YoruApp: App {
 }
 
 struct RootView: View {
-    @State private var playing: PlaybackTarget?
-    @State private var path: [BrowserItem] = []
-    private let transfers = FileTransfers.shared
     #if os(visionOS)
-    @Environment(PlaybackCoordinator.self) private var coordinator
-    #endif
+    // Kept above the window, which is closed while something plays.
+    @Environment(LibraryState.self) private var library
 
     var body: some View {
-        #if os(visionOS)
-        // The window is the browser or the player; the browser stays alive underneath,
-        // where it was.
-        ZStack {
-            browser
-                .glassBackgroundEffect(displayMode: playing == nil ? .always : .never)
-                .opacity(playing == nil ? 1 : 0)
-                .allowsHitTesting(playing == nil)
-            if playing != nil {
-                PlayerWindowView(coordinator: coordinator)
-            }
-        }
-        .modifier(WindowArrangement(coordinator: coordinator))
-        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
-        .onChange(of: playing?.id) {
-            guard let playing else {
+        @Bindable var library = library
+        BrowserStack(playing: $library.playing, path: $library.path)
+            .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+    }
+    #else
+    @State private var playing: PlaybackTarget?
+    @State private var path: [BrowserItem] = []
+
+    var body: some View {
+        BrowserStack(playing: $playing, path: $path)
+    }
+    #endif
+}
+
+#if os(visionOS)
+/// Where the browser is and what was picked to play. Picking plays: the browser's
+/// window is not there to see to it while something does.
+@MainActor @Observable
+final class LibraryState {
+    var playing: PlaybackTarget? {
+        didSet {
+            guard playing?.id != oldValue?.id else { return }
+            if let playing {
+                coordinator.play(playing) { [weak self] in self?.playing = nil }
+            } else {
                 coordinator.close()
-                return
             }
-            coordinator.play(playing) { self.playing = nil }
         }
-        #else
-        browser
-        #endif
+    }
+    var path: [BrowserItem] = []
+    @ObservationIgnored private let coordinator: PlaybackCoordinator
+
+    init(coordinator: PlaybackCoordinator) {
+        self.coordinator = coordinator
     }
 
-    private var browser: some View {
+    /// A file opened from another app. One opened in place (Files) plays where it is;
+    /// a copy handed over (share sheet, AirDrop) is moved into the library first.
+    func open(_ url: URL) {
+        guard url.isFileURL else { return }
+        playing?.endAccess()
+        playing = PlaybackTarget(openedInPlace: Inbox.shared.claim(url))
+    }
+}
+
+/// Tells the coordinator of a window: hands it what opens and closes scenes, and says
+/// when the window is shown and when it no longer is.
+struct SceneReport: ViewModifier {
+    let coordinator: PlaybackCoordinator
+    let window: PlaybackCoordinator.Window
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openImmersiveSpace) private var openImmersiveSpace
+    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                coordinator.adopt(PlaybackCoordinator.SceneActions(
+                    openWindow: openWindow, dismissWindow: dismissWindow,
+                    openImmersiveSpace: openImmersiveSpace, dismissImmersiveSpace: dismissImmersiveSpace
+                ))
+                coordinator.window(window, isLive: phase != .background)
+            }
+            .onDisappear { coordinator.window(window, isLive: false) }
+    }
+}
+#endif
+
+/// The browser's pages, on the bindings of whoever keeps what is shown and played.
+private struct BrowserStack: View {
+    @Binding var playing: PlaybackTarget?
+    @Binding var path: [BrowserItem]
+    private let transfers = FileTransfers.shared
+
+    var body: some View {
         NavigationStack(path: $path) {
             BrowserView(directory: .documentsDirectory, playing: $playing, path: $path)
                 .navigationDestination(for: BrowserItem.self) { item in

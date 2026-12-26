@@ -1,9 +1,8 @@
 import RealityKit
 import SwiftUI
 
-/// The app's window while something plays: the picture, with the controls on a bar under
-/// it that comes and goes with a tap; or, with the picture in the immersive space, the
-/// bar alone.
+/// The player's window: the picture, with the controls on a bar under it that comes and
+/// goes with a tap; or, with the picture in the immersive space, the bar alone.
 struct PlayerWindowView: View {
     let coordinator: PlaybackCoordinator
     @State private var screen = WindowScreen()
@@ -22,6 +21,7 @@ struct PlayerWindowView: View {
                 SpaceControls(model: model, coordinator: coordinator)
             }
         }
+        .background { PlayerWindowShape(shape: shape) }
         // Under the window and clear of it: nothing lies over the picture. With nothing
         // done with it the bar is gone altogether; a pinch on the picture brings it back.
         .ornament(
@@ -47,7 +47,8 @@ struct PlayerWindowView: View {
             if let model {
                 // Beside the window it has no picture behind it, so it gets the system's glass.
                 SidePanel(model: model)
-                    .frame(width: 380, height: 560)
+                    .environment(coordinator)
+                    .frame(width: 440, height: 560)
                     .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .padding(.leading, 20)
             }
@@ -63,6 +64,13 @@ struct PlayerWindowView: View {
                     .padding(.bottom, 20)
             }
         }
+    }
+}
+
+private extension PlayerWindowView {
+    var shape: PlayerWindowShape.Shape {
+        if coordinator.place == .space { return .controls }
+        return coordinator.output.geometry.map { .picture(aspect: CGFloat($0.eyeAspect)) } ?? .unchanged
     }
 }
 

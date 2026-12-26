@@ -1,11 +1,17 @@
 import SwiftUI
 
-/// The player's controls on visionOS: one bar of glass. It hangs under the window while
-/// the picture is in it, and is all the window shows while the picture is in the space.
-/// While nothing is done with it, it is not there at all.
+/// The player's controls on visionOS: one low bar of glass, as IINA has its bar along
+/// the bottom. It hangs under the window while the picture is in it, and is all the
+/// window shows while the picture is in the space. While nothing is done with it, it
+/// is not there at all.
 ///
-/// The buttons are 44 points across and 16 apart, and show that they are looked at the
-/// app's own way (`GazeHighlight`); the accent color marks only what is on or chosen.
+/// On it is only what playing takes: back and forward, play, the place in the file,
+/// and three ways on: the tracks, the list, the settings. Everything else is in the
+/// panel beside the picture. There is no way out on it: the window's own close button,
+/// under it as under any window, ends the playback.
+///
+/// The buttons are 44 points across and 18 apart, and show that they are looked at the
+/// app's own way (`GazeHighlight`); the accent color marks only the place in the file.
 struct PlayerBar: View {
     let model: PlayerModel
     let coordinator: PlaybackCoordinator
@@ -13,43 +19,44 @@ struct PlayerBar: View {
     /// the passing messages, waiting. For when the picture is not in the window.
     var showsStatus = false
 
-    static let width: CGFloat = 880
+    static let width: CGFloat = 900
 
-    // The menu that is open, if one is; the bar stays while it is.
-    @State private var menu: BarMenu?
+    // Whether the tracks are being chosen from; the bar stays while they are.
+    @State private var showsTracks = false
 
     var body: some View {
-        VStack(spacing: 6) {
-            status
-                .frame(height: 26)
-            timeline
-            HStack(spacing: 16) {
-                Button("Close", systemImage: "xmark") { model.close() }
-                BarMenuButton(menu: .picture, active: $menu, width: 340) {
-                    PictureChoices(coordinator: coordinator)
+        VStack(spacing: 10) {
+            if showsStatus {
+                status
+            }
+            HStack(spacing: 18) {
+                Button("Back 10 Seconds", systemImage: "gobackward.10") { model.skip(-10) }
+                PlayPauseButton(model: model)
+                Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }
+                timeline
+                BarMenuButton(isPresented: $showsTracks) {
+                    TrackChoices(model: model) { showsTracks = false }
                 } label: {
-                    Label("Picture", systemImage: "view.3d")
+                    Label("Subtitles and Audio", systemImage: "captions.bubble")
                 }
-                Spacer(minLength: 0)
-                transport
-                Spacer(minLength: 0)
-                tools
+                Button("Playlist and Chapters", systemImage: "list.bullet") { model.showContents() }
+                Button("Settings", systemImage: "gearshape") { model.showAdjustments() }
             }
             .labelStyle(BarLabelStyle())
             .buttonStyle(GazeButtonStyle())
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .frame(width: Self.width)
+            .glassBackgroundEffect(in: .capsule)
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 12)
-        .padding(.bottom, 14)
-        .frame(width: Self.width)
-        .glassBackgroundEffect(in: .rect(cornerRadius: 40, style: .continuous))
-        .onChange(of: menu) { _, menu in model.holdControls(.menu, menu != nil) }
+        .onChange(of: showsTracks) { _, isShown in model.holdControls(.menu, isShown) }
         .onDisappear { model.holdControls(.menu, false) }
     }
 
+    /// A line over the bar, there only while there is something to say.
     @ViewBuilder private var status: some View {
         Group {
-            if showsStatus, let notice = model.notice {
+            if let notice = model.notice {
                 HStack(spacing: 12) {
                     Label(notice.title, systemImage: notice.symbol)
                     if let detail = notice.detail {
@@ -61,27 +68,23 @@ struct PlayerBar: View {
                             .controlSize(.small)
                     }
                 }
-            } else if showsStatus, let message = model.osd {
+            } else if let message = model.osd {
                 Label(message.text, systemImage: message.symbol)
                     .monospacedDigit()
-            } else {
-                HStack(spacing: 10) {
-                    if showsStatus, model.isWaiting {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                    Text(model.title)
-                        .foregroundStyle(.secondary)
-                        .truncationMode(.middle)
-                }
+            } else if model.isWaiting {
+                ProgressView()
+                    .controlSize(.small)
             }
         }
         .font(.callout)
         .lineLimit(1)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .glassBackgroundEffect(in: .capsule)
     }
 
     private var timeline: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 14) {
             // As wide as the duration, which the position never outgrows, so the bar
             // keeps its length when the position gains a digit.
             time(model.duration)
@@ -98,6 +101,7 @@ struct PlayerBar: View {
             )
             time(model.duration)
         }
+        .padding(.horizontal, 6)
     }
 
     private func time(_ seconds: Double) -> some View {
@@ -105,55 +109,6 @@ struct PlayerBar: View {
             .font(.callout.monospacedDigit())
             .foregroundStyle(.secondary)
             .fixedSize()
-    }
-
-    private var transport: some View {
-        HStack(spacing: 16) {
-            if model.hasPrevious || model.hasNext {
-                Button("Previous", systemImage: "backward.end.fill") { model.step(-1) }
-                    .disabled(!model.hasPrevious)
-            }
-            Button("Back 10 Seconds", systemImage: "gobackward.10") { model.skip(-10) }
-            PlayPauseButton(model: model)
-            Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }
-            if model.hasPrevious || model.hasNext {
-                Button("Next", systemImage: "forward.end.fill") { model.step(1) }
-                    .disabled(!model.hasNext)
-            }
-        }
-    }
-
-    private var tools: some View {
-        HStack(spacing: 16) {
-            BarMenuButton(menu: .subtitles, active: $menu) {
-                SubtitleChoices(model: model) { menu = nil }
-            } label: {
-                Label("Subtitles", systemImage: "captions.bubble")
-            }
-            if model.audioTracks.count > 1 {
-                BarMenuButton(menu: .audio, active: $menu) {
-                    TrackChoices(model: model, tracks: model.audioTracks, kind: .audio) { menu = nil }
-                } label: {
-                    Label("Audio", systemImage: "waveform")
-                }
-            }
-            BarMenuButton(menu: .speed, active: $menu, width: 220) {
-                SpeedChoices(model: model) { menu = nil }
-            } label: {
-                Text(PlayerModel.format(speed: model.speed))
-                    .font(.callout.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(abs(model.speed - 1) < 0.001 ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.accent))
-                    .frame(width: 44, height: 44)
-                    .accessibilityLabel("Speed")
-            }
-            Button("Playlist and Chapters", systemImage: "list.bullet") { model.showContents() }
-            Button("Adjustments", systemImage: "slider.horizontal.3") { model.showAdjustments() }
-            BarMenuButton(menu: .more, active: $menu, width: 280) {
-                MoreChoices(model: model) { menu = nil }
-            } label: {
-                Label("More", systemImage: "ellipsis")
-            }
-        }
     }
 }
 

@@ -2,9 +2,14 @@ import ARKit
 import QuartzCore
 import SwiftUI
 
-/// The one playback of the app on visionOS, owned above its views: the window and the
-/// immersive space both show it, either can go away, and mpv itself is taken down and
-/// built again around the app's time in the background.
+/// The one playback of the app on visionOS, owned above its views: the player's window
+/// and the immersive space both show it, either can go away, and mpv itself is taken
+/// down and built again around the app's time in the background.
+///
+/// It also keeps the app's scenes in step with the playback. The browser and the player
+/// are windows of their own, one at a time: the browser leaves while something plays,
+/// and closing the player's window, by the system's button under it, ends the playback
+/// and brings the browser back.
 @MainActor @Observable
 final class PlaybackCoordinator {
     /// Where the picture is shown.
@@ -15,8 +20,24 @@ final class PlaybackCoordinator {
         case space
     }
 
+    /// The app's windows, by the id of their scene.
+    enum Window: String {
+        case browser, player
+    }
+
+    /// What opens and closes the app's scenes. Only views are given these, so the first
+    /// window to appear hands them over.
+    struct SceneActions {
+        let openWindow: OpenWindowAction
+        let dismissWindow: DismissWindowAction
+        let openImmersiveSpace: OpenImmersiveSpaceAction
+        let dismissImmersiveSpace: DismissImmersiveSpaceAction
+    }
+
     private(set) var session: PlayerSession?
-    private(set) var place = Place.window
+    private(set) var place = Place.window {
+        didSet { if place != oldValue { arrangeSpace() } }
+    }
     /// How the current file's frames are to be shown.
     private(set) var presentation = Presentation()
     /// Whether a flat screen in the space stands in the dark or in the viewer's room.
@@ -65,6 +86,13 @@ final class PlaybackCoordinator {
     // The file whose presentation is so far only the default: neither the user nor its
     // name said anything, and it has not been looked into yet.
     @ObservationIgnored private var unprobed: UUID?
+    @ObservationIgnored private var scenes: SceneActions?
+    // The windows the system shows now.
+    @ObservationIgnored private var liveWindows: Set<Window> = []
+    // When the player's window was last asked for: it takes a moment to be there.
+    @ObservationIgnored private var playerRequested: ContinuousClock.Instant?
+    @ObservationIgnored private var windowCheck: Task<Void, Never>?
+    @ObservationIgnored private var spaceChange: Task<Void, Never>?
 
     private static let stereoFilter = "@yoru-stereo"
     private static let dropCounters = ["frame-drop-count", "decoder-frame-drop-count"]
@@ -87,6 +115,7 @@ final class PlaybackCoordinator {
         adoptPresentation(of: target)
         place = presentation.isImmersive ? .space : .window
         start()
+        arrangeWindows()
     }
 
     /// Ends the playback.
@@ -95,6 +124,7 @@ final class PlaybackCoordinator {
         let onClose = onClose
         shutDown()
         onClose?()
+        arrangeWindows()
     }
 
     /// Shows the frames another way; remembered for the file.
@@ -124,7 +154,84 @@ final class PlaybackCoordinator {
         self.place = place
     }
 
-    // MARK: - What the scenes report
+    // MARK: - The app's scenes
+
+    func adopt(_ scenes: SceneActions) {
+        self.scenes = scenes
+    }
+
+    /// A window came to be shown, or stopped being: closed by the user or by the app, or
+    /// in the background with the app.
+    func window(_ window: Window, isLive: Bool) {
+        guard isLive != liveWindows.contains(window) else { return }
+        if isLive {
+            liveWindows.insert(window)
+        } else {
+            liveWindows.remove(window)
+            // Closed under a playback, the player's window was the app's last, and an
+            // app without one leaves the foreground: the browser comes at once. Should
+            // the app only be on its way out, the browser leaves again on the way back.
+            if window == .player, isActive, !liveWindows.contains(.browser) {
+                scenes?.openWindow(id: Window.browser.rawValue)
+            }
+        }
+        arrangeWindows(after: .seconds(1))
+    }
+
+    /// Shows the window that belongs to what the app is doing, and not the other. With
+    /// a delay where what happened is only known a moment later: a window leaves the
+    /// screen the same way whether it was closed or the headset taken off.
+    private func arrangeWindows(after delay: Duration = .zero) {
+        windowCheck?.cancel()
+        windowCheck = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled, isInForeground, let scenes else { return }
+            if isActive {
+                if liveWindows.contains(.player) {
+                    playerRequested = nil
+                    if liveWindows.contains(.browser) {
+                        scenes.dismissWindow(id: Window.browser.rawValue)
+                    }
+                } else if let playerRequested, .now - playerRequested < .seconds(5) {
+                    arrangeWindows(after: .seconds(1))
+                } else if playerRequested == nil, delay == .zero {
+                    playerRequested = .now
+                    scenes.openWindow(id: Window.player.rawValue)
+                    arrangeWindows(after: .seconds(1))
+                } else {
+                    // The player's window was closed: that ends the playback.
+                    playerRequested = nil
+                    close()
+                }
+            } else {
+                playerRequested = nil
+                if !liveWindows.contains(.browser) {
+                    scenes.openWindow(id: Window.browser.rawValue)
+                }
+                if liveWindows.contains(.player) {
+                    scenes.dismissWindow(id: Window.player.rawValue)
+                }
+            }
+        }
+    }
+
+    /// Opens the immersive space while the picture belongs there, and closes it when it
+    /// no longer does. Not run when the space opens or closes by itself: the system
+    /// closing it is not undone here, but when the app is active again.
+    private func arrangeSpace() {
+        spaceChange?.cancel()
+        spaceChange = Task { [weak self] in
+            guard let self, let scenes else { return }
+            if place == .space {
+                guard isInForeground, !isSpaceOpen else { return }
+                if case .opened = await scenes.openImmersiveSpace(id: PictureSpace.id) { return }
+                guard !Task.isCancelled else { return }
+                place = .window
+            } else if isSpaceOpen {
+                await scenes.dismissImmersiveSpace()
+            }
+        }
+    }
 
     func spaceDidOpen() {
         isSpaceOpen = true
@@ -149,17 +256,6 @@ final class PlaybackCoordinator {
         }
     }
 
-    /// The window left the screen. With the app still in the foreground it was closed
-    /// under an open space, which would go on playing with nothing to control it: the
-    /// playback ends. Whether the app itself is leaving is only known a moment later.
-    func windowDidLeave() {
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard let self, isInForeground, isSpaceOpen else { return }
-            close()
-        }
-    }
-
     /// Out of the foreground (the headset taken off, for one) the system takes the GPU
     /// away: decoding fails and the Vulkan device is lost for good. So mpv is taken down
     /// on the way out and built again on the way back, where it was.
@@ -167,6 +263,12 @@ final class PlaybackCoordinator {
         guard isInForeground != self.isInForeground else { return }
         self.isInForeground = isInForeground
         if !isInForeground { spaceLoss?.cancel() }
+        if isInForeground {
+            // The windows report themselves back one by one.
+            if isActive { playerRequested = .now }
+            arrangeWindows(after: .seconds(1))
+            arrangeSpace()
+        }
         guard isActive else { return }
         if isInForeground {
             if session == nil { start() }

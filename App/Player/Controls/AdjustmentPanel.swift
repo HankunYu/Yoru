@@ -91,6 +91,10 @@ struct AdjustmentPanel: View {
     @State private var tab = Tab.subtitles
 
     private enum Tab: CaseIterable {
+        #if os(visionOS)
+        /// What the frames are and where the picture stands: the headset's own page.
+        case space
+        #endif
         case subtitles
         case audio
         case picture
@@ -98,6 +102,9 @@ struct AdjustmentPanel: View {
 
         var title: LocalizedStringKey {
             switch self {
+            #if os(visionOS)
+            case .space: "Space"
+            #endif
             case .subtitles: "Subtitles"
             case .audio: "Audio"
             case .picture: "Picture"
@@ -111,6 +118,9 @@ struct AdjustmentPanel: View {
         ScrollView {
             VStack(spacing: 22) {
                 switch tab {
+                #if os(visionOS)
+                case .space: VStack(spacing: 4) { PictureChoices() }
+                #endif
                 case .subtitles: SubtitleAdjustments(model: model)
                 case .audio: AudioAdjustments(model: model)
                 case .picture: PictureAdjustments(model: model)
@@ -516,6 +526,17 @@ private struct PlaybackAdjustments: View {
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
         }
+        #if os(visionOS)
+        // On iOS these are a menu of the top bar; the headset's bar has no room for one.
+        Button("File Info", systemImage: "info.circle") { model.showInfo() }
+            .buttonStyle(PanelButtonStyle())
+        Toggle("Statistics", isOn: Binding(get: { model.showsStats }, set: { _ in model.toggleStats() }))
+            .tint(Theme.accent)
+        if model.offersDiagnostics {
+            Toggle("Diagnostics", isOn: Binding(get: { model.showsDiagnostics }, set: { model.showsDiagnostics = $0 }))
+                .tint(Theme.accent)
+        }
+        #endif
     }
 
     /// A button placing one end of the loop at the current position; shows where it is once placed.

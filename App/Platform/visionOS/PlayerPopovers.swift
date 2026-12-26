@@ -1,34 +1,22 @@
 import SwiftUI
 
-/// The menus of the player's bar on visionOS. The system's menu does not tell when it
-/// is open, and the bar it hangs from leaves when nothing is done with it, taking the
-/// menu along; a popover the bar presents itself is known to be open, and holds the bar.
-enum BarMenu: Hashable {
-    case picture, subtitles, audio, speed, more
-}
-
-/// A button of the bar that opens one of its menus, one at a time.
+/// A button of the bar that opens a menu of the bar's own. The system's menu does not
+/// tell when it is open, and the bar it hangs from leaves when nothing is done with it,
+/// taking the menu along; a popover the bar presents itself is known to be open, and
+/// holds the bar.
 struct BarMenuButton<Label: View, Content: View>: View {
-    let menu: BarMenu
-    @Binding var active: BarMenu?
-    var width: CGFloat = 320
+    @Binding var isPresented: Bool
+    var width: CGFloat = 340
     @ViewBuilder let content: Content
     @ViewBuilder let label: Label
 
     var body: some View {
         Button {
-            active = active == menu ? nil : menu
+            isPresented.toggle()
         } label: {
             label
         }
-        .popover(
-            isPresented: Binding(
-                get: { active == menu },
-                // Closed by the system, on a pinch beside it; another may be open by now.
-                set: { isPresented in if !isPresented, active == menu { active = nil } }
-            ),
-            arrowEdge: .bottom
-        ) {
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             ScrollView {
                 VStack(spacing: 4) { content }
                     .padding(12)
@@ -82,29 +70,28 @@ private struct BarMenuRowStyle: ButtonStyle {
     }
 }
 
-/// The subtitle tracks, and none.
-struct SubtitleChoices: View {
+/// The subtitle tracks and none, and the audio tracks where there is a choice.
+struct TrackChoices: View {
     let model: PlayerModel
     let close: () -> Void
 
     var body: some View {
+        MenuHeading(title: "Subtitles")
         BarMenuRow(
             title: String(localized: "Off"), isChosen: !model.subtitleTracks.contains(where: \.isSelected)
         ) {
             model.select(nil, kind: .sub)
             close()
         }
-        TrackChoices(model: model, tracks: model.subtitleTracks, kind: .sub, close: close)
+        rows(model.subtitleTracks, kind: .sub)
+        if model.audioTracks.count > 1 {
+            Divider().padding(.vertical, 4)
+            MenuHeading(title: "Audio")
+            rows(model.audioTracks, kind: .audio)
+        }
     }
-}
 
-struct TrackChoices: View {
-    let model: PlayerModel
-    let tracks: [MediaTrack]
-    let kind: MediaTrack.Kind
-    let close: () -> Void
-
-    var body: some View {
+    private func rows(_ tracks: [MediaTrack], kind: MediaTrack.Kind) -> some View {
         ForEach(tracks) { track in
             BarMenuRow(title: track.displayName, isChosen: track.isSelected) {
                 model.select(track, kind: kind)
@@ -114,54 +101,33 @@ struct TrackChoices: View {
     }
 }
 
-struct SpeedChoices: View {
-    let model: PlayerModel
-    let close: () -> Void
+/// The name of a group of rows.
+struct MenuHeading: View {
+    let title: LocalizedStringKey
 
     var body: some View {
-        ForEach(PlayerModel.speeds, id: \.self) { speed in
-            BarMenuRow(title: PlayerModel.format(speed: speed), isChosen: abs(model.speed - speed) < 0.001) {
-                model.setSpeed(speed)
-                close()
-            }
-        }
+        Text(title)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.top, 4)
     }
 }
 
-/// What is asked for less often: the file's facts, and what is drawn over the picture.
-struct MoreChoices: View {
-    let model: PlayerModel
-    let close: () -> Void
-
-    var body: some View {
-        BarMenuRow(title: String(localized: "File Info"), symbol: "info.circle") {
-            close()
-            model.showInfo()
-        }
-        // These stay open: they are switches, and may be wanted together.
-        BarMenuRow(title: String(localized: "Statistics"), symbol: "chart.bar.xaxis", isChosen: model.showsStats) {
-            model.toggleStats()
-        }
-        if model.offersDiagnostics {
-            BarMenuRow(title: String(localized: "Diagnostics"), symbol: "stethoscope", isChosen: model.showsDiagnostics) {
-                model.showsDiagnostics.toggle()
-            }
-        }
-    }
-}
-
-/// How the frames are packed and where the picture is shown.
+/// How the frames are packed and where the picture is shown: the settings panel's page
+/// for what only the headset has.
 struct PictureChoices: View {
-    let coordinator: PlaybackCoordinator
+    @Environment(PlaybackCoordinator.self) private var coordinator
 
     var body: some View {
         let presentation = coordinator.presentation
-        heading("Projection")
+        MenuHeading(title: "Projection")
         choice(String(localized: "Flat"), \.projection, .flat)
         choice("180°", \.projection, .dome180)
         choice("360°", \.projection, .sphere360)
         Divider().padding(.vertical, 4)
-        heading("Picture")
+        MenuHeading(title: "Picture")
         choice("2D", \.layout, .mono)
         choice(String(localized: "Side by Side"), \.layout, .sideBySide)
         choice(String(localized: "Top and Bottom"), \.layout, .overUnder)
@@ -194,15 +160,6 @@ struct PictureChoices: View {
                 coordinator.stage.recenter()
             }
         }
-    }
-
-    private func heading(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.top, 4)
     }
 
     private func choice<Value: Equatable>(

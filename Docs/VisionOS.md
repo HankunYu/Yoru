@@ -763,6 +763,52 @@ changes has been seen on the headset yet.
   - Cost: one more opening of the file before playing, for files with no tags and no
     remembered choice.
 
+### Two windows, and a bar after IINA (user, 2026-12-26)
+
+Decided with the user after the first run on the headset, where the bar's row of up to
+thirteen buttons was too crowded and its close button stood beside the system's own.
+
+- **The browser and the player are windows of their own**, one at a time. Until now one
+  window was the browser, then the picture, then the controls alone, and its close
+  button could not mean "back to the browser". Every window on the headset carries the
+  system's bar and close button; the app now lets them mean what they say. Picking a
+  file opens the player's window and the browser's leaves (the user's choice: not kept
+  beside the picture); closing the player's window ends the playback and the browser
+  comes back, at the folder it was in (`LibraryState`, kept above the window).
+- `PlaybackCoordinator` arranges the scenes. Views hand it what opens and closes them
+  (`SceneReport`) and tell it when their window is shown and when not; it opens the
+  window that belongs to what the app is doing and dismisses the other, and opens and
+  closes the immersive space (what `WindowArrangement` did from a view that is no
+  longer always there). A window leaves the screen the same way whether it was closed
+  or the headset taken off, so the coordinator waits a second and looks whether the app
+  is still in the foreground. The player's window is the app's last while something
+  plays: when it leaves, the browser is opened at once, so that the app is not left
+  without a window, and dismissed again if it turns out the app was only on its way out.
+- Files opened from another app come to whichever window is there.
+- **The bar** (the second of three drawn for the user, after IINA's bar along the
+  bottom): one row, 900 points, a capsule of glass. Back 10 s, play, forward 10 s; the
+  times and the seek bar; subtitles and audio (one popover), the list, the settings.
+  No close button, no title, no previous and next (they are in the list). With the
+  picture in the space a line over the bar says what the picture would: a notice, a
+  passing message, waiting.
+- **Settings are the panel beside the picture**, as IINA's are a sidebar: its pages are
+  Space (what the frames are and where the picture stands; only here), Subtitles, Audio,
+  Picture, Playback. File info, statistics and diagnostics, a menu of the top bar on
+  iOS, are rows of the Playback page here. The popovers for speed, the picture and
+  "more" made earlier the same day are gone again.
+- The player window's shape (`PlayerWindowShape`): the picture's proportions, or the
+  controls' size while the picture is in the space, not resizable then.
+- Checked in the simulator: the browser on the system's glass; a file opens the player's
+  window and the browser leaves; a second file opened from outside replaces the first
+  and goes to the space; the bar under the window and as the window in the space. iOS
+  tests pass (175). Not checked, since nothing can be pressed there: closing the
+  player's window and the browser coming back (the step most in doubt: whether the app
+  may open a window while its last one is closing); where the browser reappears; taking
+  the headset off and on with two scenes; the popover and the panel from the ornament.
+- Open: with a 180° or 360° picture and the bar hidden there is no close button to be
+  seen. The ways out are the crown, or a pinch for the bar and then its window's close
+  button. If that is not enough on the headset, the bar gets a way out in the space.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
