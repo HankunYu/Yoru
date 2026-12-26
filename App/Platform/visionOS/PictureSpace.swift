@@ -113,7 +113,10 @@ private struct WindowShape: UIViewRepresentable {
                 let width = min(height * aspect, 1800)
                 preferences = .init(size: CGSize(width: width, height: width / aspect), resizingRestrictions: .uniform)
             case .controls:
-                preferences = .init(size: Self.controlsSize, resizingRestrictions: .uniform)
+                // Spelled out: a bare `.none` would be the optional's, which asks for nothing.
+                preferences = .init(
+                    size: Self.controlsSize, resizingRestrictions: UIWindowScene.ResizingRestrictions.none
+                )
             case .unchanged:
                 return
             }

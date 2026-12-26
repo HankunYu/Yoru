@@ -711,9 +711,18 @@ changes has been seen on the headset yet.
   window's screen is an entity with a collision shape and an input target, and takes
   the same SwiftUI gestures as the picture in the space: one modifier,
   `PictureGestures`, over a `PictureSurface` (the space's `SpaceStage`, the window's
-  `WindowScreen`, which cannot be tipped). And the bar's ornament no longer hides: it
-  shrinks to the handle it has in the space, so there is always something to look at
-  that brings it back.
+  `WindowScreen`, which cannot be tipped). For a day the bar also left a handle behind
+  when it hid, in the window as in the space, so that something to look at always
+  brought it back. The user wants nothing left while watching, in either: the handle
+  is gone. In the window the ornament hides; in the space the window that is only the
+  controls shows nothing (a passing message for a moment, where a gesture did
+  something) and asks the system to hide its own bar too
+  (`persistentSystemOverlays(.hidden)`). A pinch on the picture brings the bar back.
+  That window can no longer be resized (`UIWindowScene.ResizingRestrictions.none`,
+  spelled out: a bare `.none` is the optional's). Not seen on the headset: whether the
+  empty window still takes pinches meant for the picture, and whether the system's bar
+  stays away. If it does not come out clean, the bar moves into the space as an
+  attachment and the window goes (Codex's second route).
 - **The app's own highlight** in place of the system's glow, asked for by the user. The
   app is never told where the eyes are; it can only say what changes when the system
   finds a view looked at (a custom hover effect: opacity, scale). `GazeHighlight`: a

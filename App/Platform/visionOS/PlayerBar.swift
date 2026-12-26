@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The player's controls on visionOS: one bar of glass. It hangs under the window while
 /// the picture is in it, and is all the window shows while the picture is in the space.
+/// While nothing is done with it, it is not there at all.
 ///
 /// The buttons are 44 points across and 16 apart, and show that they are looked at the
 /// app's own way (`GazeHighlight`); the accent color marks only what is on or chosen.
@@ -153,29 +154,6 @@ struct PlayerBar: View {
                 Label("More", systemImage: "ellipsis")
             }
         }
-    }
-}
-
-/// What is left of the bar while nothing is done with it and the picture is in the
-/// space: the window cannot go away, so a small way back stays in it.
-struct PlayerBarHandle: View {
-    let model: PlayerModel
-
-    var body: some View {
-        HStack(spacing: 16) {
-            PlayPauseButton(model: model)
-            if let message = model.osd {
-                Label(message.text, systemImage: message.symbol)
-                    .labelStyle(.titleAndIcon)
-                    .font(.callout.monospacedDigit())
-                    .lineLimit(1)
-            }
-            Button("Show Controls", systemImage: "chevron.up") { model.keepControlsVisible() }
-        }
-        .labelStyle(BarLabelStyle())
-        .buttonStyle(GazeButtonStyle())
-        .padding(8)
-        .glassBackgroundEffect(in: .capsule)
     }
 }
 

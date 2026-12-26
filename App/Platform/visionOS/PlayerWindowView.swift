@@ -22,28 +22,20 @@ struct PlayerWindowView: View {
                 SpaceControls(model: model, coordinator: coordinator)
             }
         }
-        // Under the window and clear of it: nothing lies over the picture. While nothing
-        // is done with it the bar leaves a handle behind, as in the space: there is
-        // always something to look at that brings it back.
+        // Under the window and clear of it: nothing lies over the picture. With nothing
+        // done with it the bar is gone altogether; a pinch on the picture brings it back.
         .ornament(
-            visibility: isInWindow && model != nil ? .visible : .hidden,
+            visibility: isInWindow && model?.controlsVisible == true ? .visible : .hidden,
             attachmentAnchor: .scene(.bottom), contentAlignment: .top
         ) {
             if let model {
-                let isExpanded = model.controlsVisible
-                ZStack(alignment: .top) {
-                    if isExpanded {
-                        PlayerBar(model: model, coordinator: coordinator)
-                            .transition(.opacity)
-                    } else {
-                        PlayerBarHandle(model: model)
-                            .transition(.opacity)
-                    }
-                }
-                .padding(.top, 24)
-                .animation(.easeInOut(duration: 0.25), value: isExpanded)
+                PlayerBar(model: model, coordinator: coordinator)
+                    .padding(.top, 24)
             }
         }
+        // The window that is only the controls leaves nothing behind either, not the
+        // system's bar under it.
+        .persistentSystemOverlays(isInWindow || model?.controlsVisible != false || model?.notice != nil ? .automatic : .hidden)
         // The panel stands beside the bar here, not in its place: the bar stays with it.
         .onChange(of: model?.showsAdjustments == true, initial: true) { _, isShown in
             model?.holdControls(.panel, isShown)
@@ -90,7 +82,8 @@ private struct PictureMessages: View {
 }
 
 /// The window with the picture in the space: the bar, or while nothing is done with it
-/// only a handle to bring it back. The window keeps its size, so nothing jumps.
+/// nothing at all but a passing message. The window keeps its size, so nothing jumps;
+/// a pinch on the picture brings the bar back.
 private struct SpaceControls: View {
     let model: PlayerModel
     let coordinator: PlaybackCoordinator
@@ -102,13 +95,21 @@ private struct SpaceControls: View {
             if isExpanded {
                 PlayerBar(model: model, coordinator: coordinator, showsStatus: true)
                     .transition(.opacity)
-            } else {
-                PlayerBarHandle(model: model)
+            } else if let message = model.osd {
+                // What a gesture on the picture did, said where the bar would say it.
+                Label(message.text, systemImage: message.symbol)
+                    .font(.callout.monospacedDigit())
+                    .lineLimit(1)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .glassBackgroundEffect(in: .capsule)
+                    .allowsHitTesting(false)
                     .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(.easeInOut(duration: 0.25), value: isExpanded)
+        .animation(.easeInOut(duration: 0.2), value: model.osd?.text)
     }
 }
 
