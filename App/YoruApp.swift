@@ -56,6 +56,7 @@ struct YoruApp: App {
                 .modifier(SceneReport(coordinator: coordinator, window: .browser))
         }
         .defaultSize(width: 1100, height: 720)
+        .defaultWindowPlacement { _, context in Self.placement(inPlaceOf: .player, among: context.windows) }
         // Files opened from elsewhere come to a window, whichever is there, and not to
         // the immersive space.
         .handlesExternalEvents(matching: ["*"])
@@ -78,12 +79,21 @@ struct YoruApp: App {
         // gives itself one.
         .windowStyle(.plain)
         .defaultSize(width: 1100, height: 620)
+        .defaultWindowPlacement { _, context in Self.placement(inPlaceOf: .browser, among: context.windows) }
         .handlesExternalEvents(matching: ["*"])
 
         ImmersiveSpace(id: PictureSpace.id) {
             PictureSpace(coordinator: coordinator)
         }
         .immersionStyle(selection: Binding(get: { coordinator.immersion }, set: { _ in }), in: .mixed, .full)
+    }
+
+    /// One window takes the other's place: where the viewer already looks, not beside it.
+    private static func placement(
+        inPlaceOf other: PlaybackCoordinator.Window, among windows: [WindowProxy]
+    ) -> WindowPlacement {
+        guard let window = windows.last(where: { $0.id == other.rawValue }) else { return WindowPlacement() }
+        return WindowPlacement(.replacing(window))
     }
     #else
     var body: some Scene {

@@ -856,6 +856,23 @@ Done about it the same day (problems 2 to 4; recentering still waits for the use
 - A file that ends goes on to the next in the folder, as on iOS, also from a flat one
   into the space. Left as it is until the user says otherwise.
 
+Later the same day:
+
+- **Leaving the space ends a surrounding picture** (the user's choice of three). The
+  crown pressed once closes the space and leaves the app in front; the picture then
+  went to the window, where a 180° or 360° frame lay flat as a warped square. Now that
+  ends the playback and the browser comes back; the place in the file is kept as at
+  any end. A flat picture shown around the viewer still returns to the window
+  (`spaceWasLost`). Turned down: pausing with a card to go back in, and a flat view
+  cut from the sphere.
+- **Each window opens in the other's place** (`defaultWindowPlacement`, `.replacing`).
+  Without it the browser, opened while the player's window was still there, came up
+  above and to the right of it. In the simulator it now returns where it was, a little
+  smaller the first time and the same from then on.
+- The panel over the bar is kept clear of it by padding. An alignment guide on an
+  ornament's content does nothing (the panel lay on the bar: the user's screenshot),
+  and an offset is cut off.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

@@ -228,7 +228,7 @@ final class PlaybackCoordinator {
                 guard isInForeground, !isSpaceOpen else { return }
                 if case .opened = await scenes.openImmersiveSpace(id: PictureSpace.id) { return }
                 guard !Task.isCancelled else { return }
-                place = .window
+                spaceWasLost()
             } else if isSpaceOpen {
                 await scenes.dismissImmersiveSpace()
             }
@@ -247,13 +247,26 @@ final class PlaybackCoordinator {
         isSpaceOpen = false
         stage.clear()
         followHands()
-        // Closed under a playback that goes on, the picture returns to the window. Not
-        // when the app is on its way out of the foreground, which is only known a moment
-        // later: then the space is opened again on the way back.
+        // Closed under a playback that goes on. Not when the app is on its way out of
+        // the foreground, which is only known a moment later: then the space is opened
+        // again on the way back.
         spaceLoss?.cancel()
         spaceLoss = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self, !Task.isCancelled, isInForeground, !isSpaceOpen, place == .space else { return }
+            spaceWasLost()
+        }
+    }
+
+    /// The picture can no longer be in the space: the user left it (the crown), or it
+    /// would not open. A flat picture returns to the window. One made to surround the
+    /// viewer says nothing there, so leaving the space ends its playback (the user's
+    /// choice); the place in the file is kept as at any end.
+    private func spaceWasLost() {
+        if presentation.isImmersive {
+            Log.app.info("Left the space under a surrounding picture: ending the playback")
+            close()
+        } else {
             place = .window
         }
     }

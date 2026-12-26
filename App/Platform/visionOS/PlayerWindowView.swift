@@ -51,11 +51,10 @@ struct PlayerWindowView: View {
                     .environment(coordinator)
                     .frame(width: 440, height: 520)
                     .frame(width: PlayerBar.width, alignment: .trailing)
-                    // The bar hangs under the window's edge, or lies along it inside. By
-                    // the guide and not an offset, which the ornament would cut off.
-                    .alignmentGuide(.bottom) { size in
-                        size[.bottom] + (isInWindow ? 12 - Self.barDrop : PlayerBar.height + 12)
-                    }
+                    // Clear of the bar, which hangs under the window's edge or lies
+                    // along it inside. By padding: an ornament cuts off what is moved
+                    // out of its bounds, and does not go by an alignment guide.
+                    .padding(.bottom, isInWindow ? 0 : PlayerBar.height + 16)
             }
         }
         // With the picture away there is nowhere else for them.
