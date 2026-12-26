@@ -822,6 +822,19 @@ Noted as the user reported them; to be taken one at a time.
 3. **Panels are misplaced and too far**: the settings panel, and every other panel that
    opens, should sit on the player's window, at its upper right, not out beside it.
 
+Run through in the simulator afterwards, by pointer (Device Hub's compact window):
+
+- Closing the player's window with the system's button, in the space: the playback
+  ends and the browser comes back where it was. Passes.
+- Home pressed while a picture is in the space, app opened again: **two player
+  windows**, one bar under the other. Problem 2 reproduced.
+- The settings panel hangs off the right end of the bar's window, small and far.
+  Problem 3 confirmed. The subtitle popover opens straight above its button, which is
+  where the user wants every panel: above the bar's upper edge, at its right end.
+- In the space the system's close button shows beside the window's grabber once it is
+  looked at; it works. With the picture in the window the bar lies over the place of
+  the grabber and no close button could be found there: to look into.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
