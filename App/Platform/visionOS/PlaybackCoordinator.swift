@@ -221,18 +221,30 @@ final class PlaybackCoordinator {
     /// Opens the immersive space while the picture belongs there, and closes it when it
     /// no longer does. Not run when the space opens or closes by itself: the system
     /// closing it is not undone here, but when the app is active again.
+    ///
+    /// One change at a time, and again until the space is what is wanted: what is
+    /// wanted may change while the system is still opening or closing. Asked to open
+    /// while the last close was under way, the space was left closed for good, and a
+    /// picture for it played unseen (the user: one 180° file closed, the next opened).
     private func arrangeSpace() {
-        spaceChange?.cancel()
+        guard spaceChange == nil, let scenes else { return }
         spaceChange = Task { [weak self] in
-            guard let self, let scenes else { return }
-            if place == .space {
-                guard isInForeground, !isSpaceOpen else { return }
-                if case .opened = await scenes.openImmersiveSpace(id: PictureSpace.id) { return }
-                guard !Task.isCancelled else { return }
-                spaceWasLost()
-            } else if isSpaceOpen {
-                await scenes.dismissImmersiveSpace()
+            while let self {
+                if place == .space, isInForeground, !isSpaceOpen {
+                    if case .opened = await scenes.openImmersiveSpace(id: PictureSpace.id) {
+                        isSpaceOpen = true
+                    } else {
+                        Log.app.error("The immersive space did not open")
+                        spaceWasLost()
+                    }
+                } else if place != .space, isSpaceOpen {
+                    await scenes.dismissImmersiveSpace()
+                    isSpaceOpen = false
+                } else {
+                    break
+                }
             }
+            self?.spaceChange = nil
         }
     }
 
@@ -284,6 +296,12 @@ final class PlaybackCoordinator {
         recentering?.cancel()
         stage.leave()
         followHands()
+        // The app's own doing (the picture no longer belongs there, or a change is
+        // still under way): nothing was lost, and what is wanted by now is seen to.
+        if place != .space || spaceChange != nil {
+            arrangeSpace()
+            return
+        }
         // Closed under a playback that goes on. Not when the app is on its way out of
         // the foreground, which is only known a moment later: then the space is opened
         // again on the way back.

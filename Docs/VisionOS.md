@@ -910,6 +910,18 @@ set the picture toward the panel. Agreed with the user after Codex's review of t
   in the space as before. The simulator has no head pose and no crown: the crown, the
   countdown and the failure line are for the headset.
 
+### The space left closed under a picture (user, 2026-12-26)
+
+Found on the headset: a 180° file closed with the system's button, another opened,
+and the app hung with at most the sound playing. `arrangeSpace` cancelled its task and
+started a new one at every change of the picture's place; the new one, asked to open
+while the last close was still under way, saw the space as open, did nothing, and
+nobody asked again. Now it is one loop that makes one change at a time and looks again
+until the space is what is wanted, and a close of the app's own doing is not taken for
+the user leaving. In the simulator a 180° file, a flat one and a 180° one opened within
+half a second and within a second end with the picture in the space. The user's own
+steps (close, then pick in the browser) are not confirmed on the headset yet.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
