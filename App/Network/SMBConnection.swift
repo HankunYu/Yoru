@@ -107,6 +107,9 @@ final class SMBConnection {
     private static let serverShare = "IPC$"
 
     private var context: OpaquePointer?
+    /// True only until the first Bonjour address establishes TCP. Once SMB
+    /// negotiation starts, never retry an error as a different endpoint.
+    private var tryingAddress = false
     /// A pipe polled along with the sockets; a byte written to it wakes the wait.
     private let wake: (read: Int32, write: Int32)
     /// How long a call may go without anything arriving from the server.
@@ -124,6 +127,22 @@ final class SMBConnection {
         guard pipe(&ends) == 0 else { throw SMBError(code: errno) }
         wake = (ends[0], ends[1])
         // Thrown past here, `deinit` still runs and closes the pipe.
+        if let endpoint = SMBAddress.endpoint(for: credentials.host) {
+            tryingAddress = true
+            do {
+                try connect(credentials, host: endpoint, share: share)
+                return
+            } catch {
+                // libsmb2 also reports immediate connect failures as EIO.
+                guard tryingAddress, error.code != ECANCELED, error.code != EACCES,
+                      error.code != ENOMEM else { throw error }
+                tryingAddress = false
+            }
+        }
+        try connect(credentials, host: credentials.host, share: share)
+    }
+
+    private func connect(_ credentials: SMBCredentials, host: String, share: String) throws(SMBError) {
         var refusal = SMBError(code: EACCES)
         for login in credentials.logins {
             guard let context = Self.registry.withLock({ smb2_init_context() }) else { throw SMBError(code: ENOMEM) }
@@ -138,7 +157,7 @@ final class SMBConnection {
             }
             do {
                 _ = try run { context, callback, data in
-                    smb2_connect_share_async(context, credentials.host, share, login.user, callback, data)
+                    smb2_connect_share_async(context, host, share, login.user, callback, data)
                 }
                 return
             } catch {
@@ -323,7 +342,12 @@ final class SMBConnection {
             var polled = (0..<count).map { pollfd(fd: sockets[$0], events: events, revents: 0) }
             polled.append(pollfd(fd: wake.read, events: Int16(POLLIN), revents: 0))
 
-            let left = patience - Date().timeIntervalSince(lastHeard)
+            // libsmb2 requests POLLOUT alone while connecting, then includes
+            // POLLIN. Give a silent first address one second before falling
+            // back to the host name and libsmb2's own address selection.
+            if events & Int16(POLLIN) != 0 { tryingAddress = false }
+            let timeout = tryingAddress ? min(patience, 1) : patience
+            let left = timeout - Date().timeIntervalSince(lastHeard)
             guard left > 0 else { throw SMBError(code: ETIMEDOUT) }
             // libsmb2 keeps its own time only while it is served, a second apart at most.
             var wait = min(Int32(left * 1000) + 1, 1000)

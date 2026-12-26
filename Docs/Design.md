@@ -288,6 +288,13 @@ local files.
   libsmb2 as a refused connection; `SMBError` tells the two apart by the server's status.
 - **Discovery**: Bonjour `_smb._tcp` via `NWBrowser`; the host name comes from
   `DNSServiceResolve`, since the service's display name is not an address.
+  For `.local` names, `SMBAddress` asks Bonjour for IPv4 and IPv6 together and gives
+  libsmb2 the first address returned within 500 ms. Bonjour manages the cache. The
+  saved name stays intact. If no address arrives or TCP cannot connect within one
+  second, libsmb2 tries the original name with its usual address selection. On a Mac
+  connecting to a NAS that returned only IPv4, waiting for both families in `getaddrinfo` took
+  about five seconds per connection. The first reply plus TCP took 5–10 ms in three
+  trials. This measures connection setup only, before login or file reads.
 - **Subtitles**: mpv scans for same-folder subtitles only for local files, so the browser
   passes matching siblings to the player, which attaches them with `sub-add`.
 - **Limits**: items on a server cannot be deleted, renamed or moved

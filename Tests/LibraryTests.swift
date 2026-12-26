@@ -227,6 +227,27 @@ struct SMBLinkTests {
     }
 }
 
+struct SMBAddressTests {
+    @Test func resolvesBonjourNamesAndKeepsPortsAndScopes() {
+        #expect(SMBAddress.endpoint(for: "nas.local") { _ in "192.0.2.1" } == "192.0.2.1")
+        let endpoint = SMBAddress.endpoint(for: "NAS.LOCAL.:4451") { name in
+            #expect(name == "NAS.LOCAL.")
+            return "fe80::1%en0"
+        }
+        #expect(endpoint == "[fe80::1%en0]:4451")
+        #expect(SMBAddress.endpoint(for: "nas.local") { _ in nil } == nil)
+    }
+
+    @Test(arguments: ["nas", "nas.local.example", "192.0.2.1:445", "[fe80::1%en0]", "nas.local:bad"])
+    func skipsOtherHosts(_ host: String) {
+        let endpoint = SMBAddress.endpoint(for: host) { _ in
+            Issue.record("Unexpected Bonjour lookup")
+            return nil
+        }
+        #expect(endpoint == nil)
+    }
+}
+
 struct SMBLoginTests {
     private func logins(_ username: String, password: String = "secret") -> [SMBCredentials.Login] {
         SMBCredentials(host: "nas", username: username, password: password).logins
