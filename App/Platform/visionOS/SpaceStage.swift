@@ -6,7 +6,7 @@ import simd
 /// dome or sphere around them. Anything else that is to stand around the screen later
 /// goes under `root` beside it.
 @MainActor
-final class SpaceStage {
+final class SpaceStage: PictureSurface {
     let root = Entity()
 
     /// A flat screen: how far ahead, and the box it is fitted into, in meters.
@@ -27,7 +27,8 @@ final class SpaceStage {
     /// How far the picture is tipped up (or, negative, down) from level, in radians.
     /// The viewer sets it, lying back for one; it stays through recentering and from
     /// file to file.
-    private(set) var tilt: Float = 0
+    private(set) var angle: Float = 0
+    var tilt: Float? { angle }
 
     private static let tiltLimit: Float = .pi / 2
     // Close to level is level: it is the one position that has to be found again.
@@ -127,12 +128,12 @@ final class SpaceStage {
     /// Tips the picture about the viewer, keeping its heading.
     func setTilt(_ angle: Float) {
         let angle = min(max(angle, -Self.tiltLimit), Self.tiltLimit)
-        tilt = abs(angle) < Self.levelSnap ? 0 : angle
+        self.angle = abs(angle) < Self.levelSnap ? 0 : angle
         orient()
     }
 
     private func orient() {
-        pivot.orientation = heading * simd_quatf(angle: tilt, axis: [1, 0, 0])
+        pivot.orientation = heading * simd_quatf(angle: angle, axis: [1, 0, 0])
     }
 
     /// The direction that is up for the viewer now: the top of the head.

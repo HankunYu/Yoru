@@ -6,16 +6,15 @@ import SwiftUI
 /// bar alone.
 struct PlayerWindowView: View {
     let coordinator: PlaybackCoordinator
+    @State private var screen = WindowScreen()
 
     var body: some View {
         let model = coordinator.model
         let isInWindow = coordinator.place == .window
         ZStack {
             if isInWindow {
-                WindowPicture(output: coordinator.output)
-                if let session = coordinator.session {
-                    TouchSurface(session: session)
-                }
+                WindowPicture(output: coordinator.output, screen: screen)
+                    .modifier(PictureGestures(coordinator: coordinator, surface: screen))
                 if let model {
                     PictureMessages(model: model)
                 }
@@ -23,14 +22,26 @@ struct PlayerWindowView: View {
                 SpaceControls(model: model, coordinator: coordinator)
             }
         }
-        // Under the window and clear of it: nothing lies over the picture.
+        // Under the window and clear of it: nothing lies over the picture. While nothing
+        // is done with it the bar leaves a handle behind, as in the space: there is
+        // always something to look at that brings it back.
         .ornament(
-            visibility: isInWindow && model?.controlsVisible == true ? .visible : .hidden,
+            visibility: isInWindow && model != nil ? .visible : .hidden,
             attachmentAnchor: .scene(.bottom), contentAlignment: .top
         ) {
             if let model {
-                PlayerBar(model: model, coordinator: coordinator)
-                    .padding(.top, 24)
+                let isExpanded = model.controlsVisible
+                ZStack(alignment: .top) {
+                    if isExpanded {
+                        PlayerBar(model: model, coordinator: coordinator)
+                            .transition(.opacity)
+                    } else {
+                        PlayerBarHandle(model: model)
+                            .transition(.opacity)
+                    }
+                }
+                .padding(.top, 24)
+                .animation(.easeInOut(duration: 0.25), value: isExpanded)
             }
         }
         .ornament(
@@ -97,10 +108,41 @@ private struct SpaceControls: View {
     }
 }
 
+/// The flat screen the window shows the picture on, in the window's plane.
+@MainActor
+final class WindowScreen: PictureSurface {
+    let root = Entity()
+    private let screen = ModelEntity()
+
+    init() {
+        // Takes the look-and-pinch gestures; the shape is scaled with the picture.
+        screen.components.set(InputTargetComponent())
+        screen.components.set(CollisionComponent(shapes: [.generateBox(width: 1, height: 1, depth: 0.001)]))
+        root.addChild(screen)
+    }
+
+    /// Shows the picture `size` meters wide and high, or nothing without a model.
+    func show(_ model: ModelComponent?, size: SIMD2<Float> = .zero) {
+        screen.model = model
+        screen.isEnabled = model != nil
+        screen.scale = [max(size.x, 0.001), max(size.y, 0.001), 1]
+    }
+
+    func fraction(at point: SIMD3<Float>) -> CGFloat {
+        CGFloat(screen.convert(position: point, from: root).x + 0.5)
+    }
+
+    // The window faces the viewer.
+    var viewerRight: SIMD3<Float> { [1, 0, 0] }
+    var viewerUp: SIMD3<Float> { [0, 1, 0] }
+    var tilt: Float? { nil }
+    func setTilt(_ angle: Float) {}
+}
+
 /// The picture on a flat screen in the window's plane, as large as fits.
 private struct WindowPicture: View {
     let output: TextureOutput
-    @State private var screen = ModelEntity()
+    let screen: WindowScreen
 
     var body: some View {
         // Read here, so that a new picture runs the update.
@@ -108,51 +150,22 @@ private struct WindowPicture: View {
         let geometry = output.geometry
         GeometryReader3D { proxy in
             RealityView { content in
-                content.add(screen)
+                content.add(screen.root)
             } update: { content in
                 guard let material, let geometry, let mesh = try? Meshes.screen() else {
-                    screen.model = nil
+                    screen.show(nil)
                     return
                 }
                 let bounds = content.convert(proxy.frame(in: .local), from: .local, to: .scene)
-                let size = geometry.screenSize(maxWidth: bounds.extents.x, maxHeight: bounds.extents.y)
-                screen.model = ModelComponent(mesh: mesh, materials: [material])
-                screen.scale = [size.x, size.y, 1]
+                screen.show(
+                    ModelComponent(mesh: mesh, materials: [material]),
+                    size: geometry.screenSize(maxWidth: bounds.extents.x, maxHeight: bounds.extents.y)
+                )
             }
         }
         // No depth of its own: left to take what the window offers, the picture would lie
         // at the back of that and everything else of the window well in front of it.
         .frame(depth: 0)
-    }
-}
-
-/// Takes the touches on the picture and passes them on as the keys the bindings name,
-/// as on iOS: a tap, a double tap by thirds, a drag along the picture to scrub, a hold.
-private struct TouchSurface: UIViewRepresentable {
-    let session: PlayerSession
-
-    final class Coordinator {
-        var session: PlayerSession?
-        var input: TouchInput?
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        let coordinator = context.coordinator
-        coordinator.session = session
-        coordinator.input = TouchInput(
-            view: view,
-            send: { [weak coordinator] key in coordinator?.session?.player?.command("keypress", key.rawValue) },
-            scrub: { [weak coordinator] scrub in coordinator?.session?.model.handle(scrub) },
-            holdEnded: { [weak coordinator] in coordinator?.session?.model.endHoldSpeed() }
-        )
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) {
-        context.coordinator.session = session
     }
 }
 

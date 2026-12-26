@@ -55,12 +55,26 @@ enum ThumbnailRenderer {
         + ":force_original_aspect_ratio=increase:colorspace=bt709:color_primaries=bt709"
         + ":color_trc=iec61966-2-1:range=pc:format=yuv420p:apply_dolbyvision=1]"
 
+    /// What of the frame the picture holds.
+    enum Framing {
+        /// As much as fills the picture's 16:9, the rest cut off: a thumbnail.
+        case cover
+        /// All of it, pulled to the picture's shape: for looking at how it is laid out.
+        case whole
+    }
+
     /// Opens a file and returns a frame (nil if it has no picture or cannot be read)
     /// together with what was learned about the file.
     ///
-    /// - Parameter isCancelled: Asked often while working. Once it says yes the render
-    ///   gives up at once, frees its decoder and returns nil: nothing was learned.
-    static func render(_ playback: PlaybackLocation, isCancelled: () -> Bool = { false }) -> (image: CGImage?, info: MediaInfo)? {
+    /// - Parameters:
+    ///   - decodesLargePictures: Whether a picture beyond 4K is decoded at all. Not
+    ///     beside a player, whose own frames of such a file leave no room for more.
+    ///   - isCancelled: Asked often while working. Once it says yes the render gives up
+    ///     at once, frees its decoder and returns nil: nothing was learned.
+    static func render(
+        _ playback: PlaybackLocation, framing: Framing = .cover, decodesLargePictures: Bool = true,
+        isCancelled: () -> Bool = { false }
+    ) -> (image: CGImage?, info: MediaInfo)? {
         var info = MediaInfo()
         // Declared first so that it runs last: the turn is given up only once the handle,
         // and the frames it holds, are gone.
@@ -76,6 +90,10 @@ enum ThumbnailRenderer {
         defer { withExtendedLifetime(streamProtocols) { mpv_terminate_destroy(handle) } }
         for (name, value) in options {
             mpv_set_option_string(handle, name, value)
+        }
+        if framing == .whole {
+            mpv_set_option_string(handle, "panscan", "0")
+            mpv_set_option_string(handle, "keepaspect", "no")
         }
         mpv_request_log_messages(handle, "no")
         guard mpv_initialize(handle) >= 0, let context = makeRenderContext(handle) else {
@@ -109,7 +127,9 @@ enum ThumbnailRenderer {
                     info.height = track.height
                     rotation = track.rotation
                     info.isHDR = track.dolbyVisionProfile != nil
-                    switch decodingPlan(width: track.width, height: track.height, codec: track.codec) {
+                    var plan = decodingPlan(width: track.width, height: track.height, codec: track.codec)
+                    if plan == .hardwareOnly, !decodesLargePictures { plan = .skip }
+                    switch plan {
                     case .software:
                         break
                     case .hardwareOnly:
@@ -156,6 +176,7 @@ enum ThumbnailRenderer {
 
             info.width = int(handle, "video-params/w") ?? info.width
             info.height = int(handle, "video-params/h") ?? info.height
+            info.stereoMode = string(handle, "video-params/stereo-in")
             // As the frame leaves the filters, where Dolby Vision is set aside: the decoder
             // still describes the picture the enhancement would have made.
             let transfer = string(handle, "video-out-params/gamma") ?? string(handle, "video-params/gamma")

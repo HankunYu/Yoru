@@ -355,8 +355,7 @@ private struct BrowserCellLayout<Cover: View, Detail: View>: View {
             }
             #if os(visionOS)
             .padding(8)
-            .contentShape(.hoverEffect, .rect(cornerRadius: 16))
-            .hoverEffect(.highlight)
+            .gazeHighlight(in: RoundedRectangle(cornerRadius: 16, style: .continuous), scale: 1.04)
             #endif
         }
     }

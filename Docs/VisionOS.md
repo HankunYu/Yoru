@@ -524,7 +524,8 @@ the list at the end is what the headset still has to show.
 - A file's presentation (`Presentation`: flat, 180°, 360°; mono, side by side, over
   and under; full or half; eyes swapped) is the user's choice, kept for the file in
   `PresentationStore` and first guessed from the file's name (`_180_SBS`, `HSBS`, `TB`
-  and the like; a number alone means nothing). Where the picture is shown, window or
+  and the like; a number alone means nothing), or for a name that says nothing from the
+  file itself (see "Found on the headset" below). Where the picture is shown, window or
   space, is a separate state and is not stored. A 180° or 360° picture goes to the
   space by itself; a flat one goes there when asked ("Show Around Me"), in the room or
   in the dark.
@@ -654,8 +655,9 @@ user, then reviewed by Codex (its points taken are marked):
 - **One bar of glass, `PlayerBar`**, visionOS only, 880 points wide: the title, the
   seek bar with the times, and a row of close, picture menu, transport, subtitles,
   audio, speed, list, adjustments, more. The iOS bars are not used on visionOS; both
-  sit on `PlayerModel`. Buttons are the system's borderless ones, 44 points and 16
-  apart (targets of 60), with its hover highlight. The accent color is left to the
+  sit on `PlayerModel`. Buttons are 44 points and 16 apart; they were the system's
+  borderless ones with its hover highlight, and now show the app's own (below). The
+  accent color is left to the
   seek bar and to a speed other than 1.
 - **In the window** the bar is an ornament under it, clear of the picture, shown and
   hidden with the controls (a tap on the picture, 3.5 s). Nothing lies over the
@@ -687,6 +689,51 @@ user, then reviewed by Codex (its points taken are marked):
   does not jump to the pinch (Codex would have it jump); the browser's toolbar; the
   side panel's inner sizes; a control that follows the viewer in the space (an
   attachment), which Codex names as the next step if the window proves hard to find.
+
+### Found on the headset: the first run of the app (user, 2026-12-26)
+
+Three things the user met on the first run, each changed the same day. None of the
+changes has been seen on the headset yet.
+
+- **The bar in the window could not be brought back** once it had hidden itself. Pinches
+  on the picture went to a clear UIKit view over it (the iOS `TouchInput`), which the
+  simulator could never press; why they did not arrive was not found out. Now the
+  window's screen is an entity with a collision shape and an input target, and takes
+  the same SwiftUI gestures as the picture in the space: one modifier,
+  `PictureGestures`, over a `PictureSurface` (the space's `SpaceStage`, the window's
+  `WindowScreen`, which cannot be tipped). And the bar's ornament no longer hides: it
+  shrinks to the handle it has in the space, so there is always something to look at
+  that brings it back.
+- **The app's own highlight** in place of the system's glow, asked for by the user. The
+  app is never told where the eyes are; it can only say what changes when the system
+  finds a view looked at (a custom hover effect: opacity, scale). `gazeHighlight`: a
+  lit plate with a bright rim comes in behind the view, which grows a little (4% for a
+  tile, 12% for a bar button). On the bar's buttons (`GazeButtonStyle`) and the
+  browser's tiles; the browser's rows, its toolbar, the side panel and the menus keep
+  the system's.
+- **What a file is, is found out** when neither the user nor its name says: before mpv
+  starts, `PresentationProbe` opens the file with the thumbnail renderer's mpv and
+  takes one frame, whole, pulled into a square.
+  - The layout is what the file declares (mpv's `stereo-in`: Matroska's StereoMode,
+    MP4's `st3d`), or else found by looking: the frame's two halves show the same
+    thing. Measured on 32 × 32 brightness values with each line taken about its own
+    mean, so that sky above and ground below count for nothing: stereo frames of the
+    test files came to 0.62 to 0.99, ordinary frames (24 from six films, and single
+    eyes cut from the stereo files) to 0.38 at most. The line is drawn at 0.55, with a
+    lead of 0.25 over the other pair of halves.
+  - The projection is read from the proportions: an eye that is square is 180°, one
+    twice as wide as high 360°; a single picture twice as wide as high is 360° only
+    when its top and bottom rows are each of one brightness (the poles). Half packing
+    is an eye narrower than 1.2 or wider than 2.8.
+  - mpv does not pass on a file's spherical metadata; reading that would take a patch
+    in the fork. Not done.
+  - A guess is not remembered, only the user's choice is. A name with tags is believed
+    without looking. Limits: a dark frame says nothing (the city lights test file at
+    every point tried), and the wait is cut off after 5 s. When the next file of a
+    folder starts, mpv is already playing: the answer then changes the picture a
+    moment in, and a picture beyond 4K is not decoded a second time beside the player.
+  - Cost: one more opening of the file before playing, for files with no tags and no
+    remembered choice.
 
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 

@@ -125,6 +125,10 @@ struct BrowserList: UIViewRepresentable {
             }
             let gridCell = UICollectionView.CellRegistration<UICollectionViewCell, BrowserItem> { [weak self] cell, _, item in
                 let isPicked = self?.isPicked(item)
+                #if os(visionOS)
+                // The tile shows that it is looked at itself (`gazeHighlight`).
+                cell.hoverStyle = nil
+                #endif
                 cell.configurationUpdateHandler = { cell, state in
                     cell.contentConfiguration = UIHostingConfiguration {
                         BrowserCell(item: item, mode: .grid, isHighlighted: state.isHighlighted, isPicked: isPicked)

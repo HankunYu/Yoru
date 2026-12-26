@@ -6,6 +6,8 @@ struct MediaInfo: Codable, Sendable, Equatable {
     var width: Int?
     var height: Int?
     var isHDR = false
+    /// The stereo layout the file declares, as mpv names it (`sbs2l`, `ab2l`, ...).
+    var stereoMode: String?
 
     /// A short resolution name such as `1080p`, `4K` or `8K`, by the frame's larger class.
     var resolutionLabel: String? {

@@ -2,35 +2,9 @@ import RealityKit
 import SwiftUI
 
 /// The immersive space: the picture on a screen ahead of the viewer, or around them.
-///
-/// Looking at the picture and pinching does what touching it does in the window, through
-/// the same keys: a tap, a double tap by thirds, a drag sideways to scrub, a hold. A drag
-/// up or down, which has nothing to do here otherwise, tips the picture.
 struct PictureSpace: View {
     static let id = "picture"
     let coordinator: PlaybackCoordinator
-
-    private struct Drag {
-        var origin: SIMD3<Float>
-        /// The direction the hand's travel is measured along.
-        var axis: SIMD3<Float>
-        /// Sideways scrubs; up and down tips the picture, from this tilt.
-        var scrubs: Bool
-        var tilt: Float
-    }
-
-    // How far a meter of the hand's travel tips the picture, in radians: a forearm's
-    // sweep takes it from level to well overhead.
-    private static let tiltPerMeter: Float = 3
-
-    // Points of a touch drag that a meter of the hand's travel stands for: a sweep of
-    // the forearm goes about as far as a finger across a tablet.
-    private static let pointsPerMeter: Float = 2000
-
-    @State private var drag: Drag?
-    // Both fall back by themselves when a gesture ends or the system takes it away.
-    @GestureState private var isDragging = false
-    @GestureState private var isHolding = false
 
     var body: some View {
         // Read here, so that a new picture runs the update.
@@ -42,74 +16,9 @@ struct PictureSpace: View {
         } update: { _ in
             coordinator.stage.show(material: material, geometry: geometry, projection: projection)
         }
-        .gesture(doubleTap.exclusively(before: tap))
-        .simultaneousGesture(scrub)
-        .simultaneousGesture(hold)
-        .onChange(of: isDragging) { _, isDragging in
-            guard !isDragging, let drag else { return }
-            if drag.scrubs { coordinator.model?.handle(.ended) }
-            self.drag = nil
-        }
-        .onChange(of: isHolding) { _, isHolding in
-            if isHolding {
-                coordinator.press(.hold)
-            } else {
-                coordinator.model?.endHoldSpeed()
-            }
-        }
+        .modifier(PictureGestures(coordinator: coordinator, surface: coordinator.stage))
         .onAppear { coordinator.spaceDidOpen() }
         .onDisappear { coordinator.spaceDidClose() }
-    }
-
-    private var tap: some Gesture {
-        SpatialTapGesture().targetedToAnyEntity().onEnded { _ in coordinator.press(.tap) }
-    }
-
-    private var doubleTap: some Gesture {
-        SpatialTapGesture(count: 2).targetedToAnyEntity().onEnded { value in
-            let point = value.convert(value.location3D, from: .local, to: coordinator.stage.root)
-            coordinator.press(.doubleTap(atFraction: coordinator.stage.fraction(at: point)))
-        }
-    }
-
-    /// A pinch moved sideways scrubs, one moved up or down tips the picture; both by how
-    /// far the hand itself travels: what it would cover on the picture depends on how
-    /// far away that is.
-    private var scrub: some Gesture {
-        DragGesture(minimumDistance: 20).targetedToAnyEntity()
-            .updating($isDragging) { _, isDragging, _ in isDragging = true }
-            .onChanged { value in
-                guard !isHolding else { return }
-                let hand = value.convert(
-                    value.inputDevicePose3D?.position ?? value.location3D, from: .local, to: coordinator.stage.root
-                )
-                if drag == nil {
-                    // The axis is that of the first movement, for the whole gesture.
-                    let travel = value.translation3D
-                    let scrubs = abs(travel.x) >= abs(travel.y)
-                    let stage = coordinator.stage
-                    drag = Drag(
-                        origin: hand, axis: scrubs ? stage.viewerRight : stage.viewerUp,
-                        scrubs: scrubs, tilt: stage.tilt
-                    )
-                    if scrubs { coordinator.model?.handle(.began) }
-                }
-                guard let drag else { return }
-                let meters = simd_dot(hand - drag.origin, drag.axis)
-                if drag.scrubs {
-                    coordinator.model?.handle(.moved(points: CGFloat(meters * Self.pointsPerMeter)))
-                } else {
-                    coordinator.stage.setTilt(drag.tilt + meters * Self.tiltPerMeter)
-                }
-            }
-    }
-
-    private var hold: some Gesture {
-        LongPressGesture(minimumDuration: 0.35).targetedToAnyEntity()
-            .sequenced(before: DragGesture(minimumDistance: 0).targetedToAnyEntity())
-            .updating($isHolding) { value, isHolding, _ in
-                if case .second = value { isHolding = true }
-            }
     }
 }
 

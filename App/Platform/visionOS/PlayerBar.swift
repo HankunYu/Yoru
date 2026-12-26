@@ -3,8 +3,8 @@ import SwiftUI
 /// The player's controls on visionOS: one bar of glass. It hangs under the window while
 /// the picture is in it, and is all the window shows while the picture is in the space.
 ///
-/// The buttons are the system's borderless ones, 44 points across and 16 apart, which
-/// the system takes as targets of 60; the accent color marks only what is on or chosen.
+/// The buttons are 44 points across and 16 apart, and show that they are looked at the
+/// app's own way (`gazeHighlight`); the accent color marks only what is on or chosen.
 struct PlayerBar: View {
     let model: PlayerModel
     let coordinator: PlaybackCoordinator
@@ -31,8 +31,7 @@ struct PlayerBar: View {
                 tools
             }
             .labelStyle(BarLabelStyle())
-            .buttonStyle(.borderless)
-            .buttonBorderShape(.circle)
+            .buttonStyle(GazeButtonStyle())
         }
         .padding(.horizontal, 28)
         .padding(.top, 12)
@@ -162,8 +161,7 @@ struct PlayerBarHandle: View {
             Button("Show Controls", systemImage: "chevron.up") { model.keepControlsVisible() }
         }
         .labelStyle(BarLabelStyle())
-        .buttonStyle(.borderless)
-        .buttonBorderShape(.circle)
+        .buttonStyle(GazeButtonStyle())
         .padding(8)
         .glassBackgroundEffect(in: .capsule)
     }

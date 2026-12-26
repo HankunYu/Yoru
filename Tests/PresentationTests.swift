@@ -236,3 +236,84 @@ struct HandPoseTests {
         #expect(early == nil && changed == nil)
     }
 }
+
+struct PresentationGuessTests {
+    /// A frame of rows of steps, each `period` values long and shifted by the row.
+    private static func pattern(period: Int) -> (Int, Int) -> UInt8 {
+        { x, y in UInt8((x * 7 + y * 13) / period % 2 == 0 ? 40 : 200) }
+    }
+
+    private static func sample(_ value: (Int, Int) -> UInt8) -> FrameSample {
+        let side = FrameSample.side
+        return FrameSample(luma: (0..<side * side).map { value($0 % side, $0 / side) })
+    }
+
+    // The same picture in both halves.
+    private static let sideBySide = sample { x, y in pattern(period: 5)(x % (FrameSample.side / 2), y) }
+    private static let overUnder = sample { x, y in pattern(period: 5)(x, y % (FrameSample.side / 2)) }
+    // One picture across the frame, nothing repeated.
+    private static let single = sample { x, y in UInt8((x * x * 3 + y * y * 5 + x * y) % 251) }
+
+    @Test func halvesThatShowTheSameAreFound() {
+        #expect(Self.sideBySide.likeness(of: .sideBySide) > 0.9)
+        #expect(Self.overUnder.likeness(of: .overUnder) > 0.9)
+        #expect(Self.single.likeness(of: .sideBySide) < 0.4)
+        #expect(Self.single.likeness(of: .overUnder) < 0.4)
+        // Nothing to compare in a frame of one brightness.
+        #expect(Self.sample { _, _ in 16 }.likeness(of: .sideBySide) == 0)
+    }
+
+    @Test func brightAboveAndDarkBelowIsNotStereo() {
+        // What most pictures share between left and right: rows of one brightness each.
+        let horizon = Self.sample { _, y in UInt8(y * 7) }
+        #expect(horizon.likeness(of: .sideBySide) == 0)
+    }
+
+    @Test(arguments: [
+        (8192, 4096, Projection.dome180, Packing.full),
+        (3840, 1080, Projection.flat, Packing.full),
+        (1920, 1080, Projection.flat, Packing.half),
+        (7680, 1920, Projection.sphere360, Packing.full),
+    ])
+    func sideBySideFramesAreShownByTheirShape(width: Int, height: Int, projection: Projection, packing: Packing) {
+        let guess = Presentation.suggested(frameWidth: width, frameHeight: height, stereoMode: nil, sample: Self.sideBySide)
+        #expect(guess == Presentation(projection: projection, layout: .sideBySide, packing: packing))
+    }
+
+    @Test(arguments: [
+        (5760, 5760, Projection.sphere360, Packing.full),
+        (4096, 8192, Projection.dome180, Packing.full),
+        (1920, 2160, Projection.flat, Packing.full),
+        (1920, 1080, Projection.flat, Packing.half),
+    ])
+    func overUnderFramesAreShownByTheirShape(width: Int, height: Int, projection: Projection, packing: Packing) {
+        let guess = Presentation.suggested(frameWidth: width, frameHeight: height, stereoMode: nil, sample: Self.overUnder)
+        #expect(guess == Presentation(projection: projection, layout: .overUnder, packing: packing))
+    }
+
+    @Test func whatTheFileDeclaresNeedsNoFrame() {
+        let guess = Presentation.suggested(frameWidth: 3840, frameHeight: 1080, stereoMode: "sbs2r", sample: nil)
+        #expect(guess == Presentation(layout: .sideBySide, swapsEyes: true))
+        // And is believed over the look of a frame.
+        let declared = Presentation.suggested(frameWidth: 1920, frameHeight: 2160, stereoMode: "ab2l", sample: Self.single)
+        #expect(declared == Presentation(layout: .overUnder))
+    }
+
+    @Test func anOrdinaryPictureStaysOne() {
+        #expect(Presentation.suggested(frameWidth: 1920, frameHeight: 1080, stereoMode: "mono", sample: Self.single) == Presentation())
+        #expect(Presentation.suggested(frameWidth: 1920, frameHeight: 1080, stereoMode: nil, sample: nil) == Presentation())
+        // Twice as wide as high, but with no poles: a phone's film.
+        #expect(Presentation.suggested(frameWidth: 2160, frameHeight: 1080, stereoMode: nil, sample: Self.single) == Presentation())
+    }
+
+    @Test func aPictureWithPolesIsAllAround() {
+        let side = FrameSample.side
+        let sphere = Self.sample { x, y in y == 0 ? 90 : y == side - 1 ? 30 : UInt8((x * x * 3 + y * y * 5 + x * y) % 251) }
+        #expect(sphere.hasPoles)
+        #expect(!Self.single.hasPoles)
+        let guess = Presentation.suggested(frameWidth: 7680, frameHeight: 3840, stereoMode: nil, sample: sphere)
+        #expect(guess == Presentation(projection: .sphere360))
+        // Not at other proportions.
+        #expect(Presentation.suggested(frameWidth: 1920, frameHeight: 1080, stereoMode: nil, sample: sphere) == Presentation())
+    }
+}

@@ -62,6 +62,9 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var dropCounts: [String: Int] = [:]
     @ObservationIgnored private var dropWatch = DroppedFrameWatch()
     @ObservationIgnored private var playsFast = false
+    // The file whose presentation is so far only the default: neither the user nor its
+    // name said anything, and it has not been looked into yet.
+    @ObservationIgnored private var unprobed: UUID?
 
     private static let stereoFilter = "@yoru-stereo"
     private static let dropCounters = ["frame-drop-count", "decoder-frame-drop-count"]
@@ -97,9 +100,15 @@ final class PlaybackCoordinator {
     /// Shows the frames another way; remembered for the file.
     func setPresentation(_ presentation: Presentation) {
         guard presentation != self.presentation, let current else { return }
+        // The user's word stands, whatever the file turns out to look like.
+        unprobed = nil
+        PresentationStore.save(presentation, forLocation: current.location)
+        show(presentation)
+    }
+
+    private func show(_ presentation: Presentation) {
         let wasImmersive = self.presentation.isImmersive
         self.presentation = presentation
-        PresentationStore.save(presentation, forLocation: current.location)
         output.presentation = presentation
         applyStereoTag()
         // A picture made to surround the viewer says nothing on a flat screen.
@@ -216,6 +225,10 @@ final class PlaybackCoordinator {
         startup = Task { [weak self] in
             await pending?.value
             guard let self, !Task.isCancelled, self.session === session else { return }
+            // Before anything is shown, so that the picture starts out where it belongs;
+            // and before mpv is there, which leaves the decoder the memory.
+            await probe(current, decodesLargePictures: true)
+            guard !Task.isCancelled, self.session === session else { return }
             do {
                 try await output.prepare()
             } catch {
@@ -269,6 +282,7 @@ final class PlaybackCoordinator {
         }
         self.opened = nil
         current = nil
+        unprobed = nil
         onClose = nil
         suspended = nil
         place = .window
@@ -319,6 +333,8 @@ final class PlaybackCoordinator {
         adoptPresentation(of: target)
         applyStereoTag()
         if presentation.isImmersive { place = .space }
+        // mpv is already playing it: the picture changes when the answer is there.
+        Task { await probe(target, decodesLargePictures: false) }
     }
 
     /// A file that drops frames is played with cheaper processing before anything is
@@ -333,9 +349,27 @@ final class PlaybackCoordinator {
 
     private func adoptPresentation(of target: PlaybackTarget) {
         let name = target.title ?? URL(string: target.location)?.lastPathComponent ?? target.location
-        presentation = PresentationStore.presentation(forLocation: target.location)
-            ?? Presentation.suggested(forFileNamed: name.removingPercentEncoding ?? name)
+        let remembered = PresentationStore.presentation(forLocation: target.location)
+        presentation = remembered ?? Presentation.suggested(forFileNamed: name.removingPercentEncoding ?? name)
         output.presentation = presentation
+        // A name that says something is believed; one that says nothing may only not
+        // have been given the tags.
+        unprobed = remembered == nil && presentation == Presentation() ? target.id : nil
+    }
+
+    /// Looks into a file nothing is known of yet, and shows it as it seems to be. Not
+    /// remembered: only the user's choice is.
+    private func probe(_ target: PlaybackTarget, decodesLargePictures: Bool) async {
+        guard unprobed == target.id else { return }
+        let suggestion = await PresentationProbe.suggestion(
+            for: PlaybackLocation(location: target.location, forcesCache: target.forcesCache),
+            decodesLargePictures: decodesLargePictures
+        )
+        guard unprobed == target.id, current?.id == target.id else { return }
+        unprobed = nil
+        guard let suggestion, suggestion != presentation else { return }
+        Log.player.info("Showing the file as it looks: \(String(describing: suggestion), privacy: .public)")
+        show(suggestion)
     }
 
     /// Tells mpv the layout the material applies, so that it draws subtitles and its
