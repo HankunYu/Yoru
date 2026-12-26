@@ -272,7 +272,7 @@ final class PlaybackCoordinator {
         recentering?.cancel()
         switch phase {
         case .began: stage.cancelRecentering()
-        case .ended: stage.recenter(isNewWorld: true)
+        case .ended: stage.recenterOnNewWorld()
         @unknown default: break
         }
     }

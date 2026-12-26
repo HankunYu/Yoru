@@ -879,9 +879,15 @@ Problem 1 above: the crown held brought only the panel ahead, and the app's own 
 set the picture toward the panel. Agreed with the user after Codex's review of the code:
 
 - **The crown is the way to recenter.** `PictureSpace` listens with `onWorldRecenter`
-  (visionOS 26): when the system has recentered, the picture is placed again where the
-  head is and faces (`PlaybackCoordinator.worldRecenter`). A countdown of the app's own
-  that is running is dropped: the crown wins.
+  (visionOS 26); a countdown of the app's own that is running is dropped: the crown
+  wins. When the system is done the picture goes to the new world's origin, facing
+  along it, at the head's height (`SpaceStage.recenterOnNewWorld`): the origin is then
+  under the viewer and faces as they do. Placing by the head's pose at that moment was
+  the first attempt and wrong on the headset (user): the event arrives, but the pose
+  is still told in the old world for a moment, so the picture stood off by as much as
+  the viewer had turned and only a second recentering got it right. A second later
+  the pose is looked at once more and logged; only if the head is then far from the
+  origin (20°, 0.4 m) is the picture placed by it. Not yet confirmed on the headset.
 - **The app's button is "Recenter in 2 Seconds"** (`recenterSoon`). The panel closes, a
   line says to face where the picture should be, and the head is read when the time is
   up: asking is done facing a panel, which is not where the picture is wanted.
