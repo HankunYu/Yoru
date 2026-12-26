@@ -164,6 +164,7 @@ final class PlaybackCoordinator {
     /// in the background with the app.
     func window(_ window: Window, isLive: Bool) {
         guard isLive != liveWindows.contains(window) else { return }
+        Log.app.info("Window \(window.rawValue, privacy: .public) \(isLive ? "shown" : "gone", privacy: .public), playing \(self.isActive), foreground \(self.isInForeground)")
         if isLive {
             liveWindows.insert(window)
         } else {
@@ -200,6 +201,7 @@ final class PlaybackCoordinator {
                     arrangeWindows(after: .seconds(1))
                 } else {
                     // The player's window was closed: that ends the playback.
+                    Log.app.info("Player window closed: ending the playback")
                     playerRequested = nil
                     close()
                 }

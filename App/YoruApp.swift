@@ -45,7 +45,9 @@ struct YoruApp: App {
     var body: some Scene {
         // The browser, first: the window the app starts with. It leaves while something
         // plays and comes back where it was; what it showed is kept in `library`.
-        WindowGroup(id: PlaybackCoordinator.Window.browser.rawValue) {
+        // Each of the two is a window there is one of, not a group: asking for one that
+        // is there, or on its way back with the app, can never make a second.
+        Window("YORU", id: PlaybackCoordinator.Window.browser.rawValue) {
             RootView()
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
@@ -63,7 +65,7 @@ struct YoruApp: App {
 
         // The player: the picture alone, with the system's bar and close button under
         // it as any window has them. Closing it ends the playback.
-        WindowGroup(id: PlaybackCoordinator.Window.player.rawValue) {
+        Window("YORU", id: PlaybackCoordinator.Window.player.rawValue) {
             PlayerWindowView(coordinator: coordinator)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)

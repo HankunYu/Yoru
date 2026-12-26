@@ -33,12 +33,19 @@ private struct SidePanelOutline: ViewModifier {
     private static let minimumRadius: CGFloat = 22
 
     func body(content: Content) -> some View {
+        #if os(visionOS)
+        // One surface, the system's glass, as the bar and its popover have: the panel
+        // floats by the bar, clear of the display's corners.
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        content.clipShape(shape).glassBackgroundEffect(in: shape)
+        #else
         if #available(iOS 26, *) {
             // Concentric with the display's own corners, whatever the panel's distance from them.
             outlined(content, by: ConcentricRectangle(corners: .concentric(minimum: .fixed(Self.minimumRadius)), isUniform: true))
         } else {
             outlined(content, by: RoundedRectangle(cornerRadius: Self.minimumRadius, style: .continuous))
         }
+        #endif
     }
 
     private func outlined(_ content: Content, by shape: some Shape) -> some View {

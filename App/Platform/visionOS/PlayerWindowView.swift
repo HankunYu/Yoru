@@ -22,35 +22,40 @@ struct PlayerWindowView: View {
             }
         }
         .background { PlayerWindowShape(shape: shape) }
-        // Under the window and clear of it: nothing lies over the picture. With nothing
-        // done with it the bar is gone altogether; a pinch on the picture brings it back.
+        // Under the window and clear of it: nothing lies over the picture. The system
+        // moves its own bar and close button to under this one. With nothing done with
+        // it the bar is gone altogether; a pinch on the picture brings it back.
         .ornament(
             visibility: isInWindow && model?.controlsVisible == true ? .visible : .hidden,
             attachmentAnchor: .scene(.bottom), contentAlignment: .top
         ) {
             if let model {
                 PlayerBar(model: model, coordinator: coordinator)
-                    .padding(.top, 24)
+                    .padding(.top, Self.barDrop)
             }
         }
         // The window that is only the controls leaves nothing behind either, not the
         // system's bar under it.
         .persistentSystemOverlays(isInWindow || model?.controlsVisible != false || model?.notice != nil ? .automatic : .hidden)
-        // The panel stands beside the bar here, not in its place: the bar stays with it.
+        // The panel stands over the bar's upper edge, at its right end, where the bar's
+        // popover opens too: near the hand that asked for it. The bar stays with it.
         .onChange(of: model?.showsAdjustments == true, initial: true) { _, isShown in
             model?.holdControls(.panel, isShown)
         }
         .ornament(
             visibility: model?.showsAdjustments == true ? .visible : .hidden,
-            attachmentAnchor: .scene(.trailing), contentAlignment: .leading
+            attachmentAnchor: .scene(.bottom), contentAlignment: .bottom
         ) {
             if let model {
-                // Beside the window it has no picture behind it, so it gets the system's glass.
                 SidePanel(model: model)
                     .environment(coordinator)
-                    .frame(width: 440, height: 560)
-                    .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .padding(.leading, 20)
+                    .frame(width: 440, height: 520)
+                    .frame(width: PlayerBar.width, alignment: .trailing)
+                    // The bar hangs under the window's edge, or lies along it inside. By
+                    // the guide and not an offset, which the ornament would cut off.
+                    .alignmentGuide(.bottom) { size in
+                        size[.bottom] + (isInWindow ? 12 - Self.barDrop : PlayerBar.height + 12)
+                    }
             }
         }
         // With the picture away there is nowhere else for them.
@@ -68,6 +73,9 @@ struct PlayerWindowView: View {
 }
 
 private extension PlayerWindowView {
+    /// How far under the window's edge the bar hangs.
+    static let barDrop: CGFloat = 24
+
     var shape: PlayerWindowShape.Shape {
         if coordinator.place == .space { return .controls }
         return coordinator.output.geometry.map { .picture(aspect: CGFloat($0.eyeAspect)) } ?? .unchanged

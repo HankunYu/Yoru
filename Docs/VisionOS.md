@@ -835,6 +835,27 @@ Run through in the simulator afterwards, by pointer (Device Hub's compact window
   looked at; it works. With the picture in the window the bar lies over the place of
   the grabber and no close button could be found there: to look into.
 
+Done about it the same day (problems 2 to 4; recentering still waits for the user):
+
+- **One window of each kind**: the browser and the player are `Window` scenes, not
+  groups, so asking for one that is there, or on its way back with the app, cannot make
+  a second. In the simulator: home out of the space and back, and the app asked for
+  again while in front, leave one player window.
+- **Panels over the bar's upper edge, at its right end** (the user's choice), where the
+  bar's popover already opened: settings and the list are one ornament at the window's
+  lower edge, set by an alignment guide (an offset is cut off at the ornament's bounds).
+  With the picture in the window the panel lies over its lower right corner.
+- **One surface for the panel**: it had its own material inside the system's glass, with
+  another corner radius, and the glass showed as a second rim. On visionOS the panel is
+  now the system's glass alone.
+- The bar and the system's window bar: the system moves its bar to under a bottom
+  ornament, so the two do not cover each other. The simulator shows the close button
+  beside the system's bar only now and then (once in the space, never on the browser's
+  window either), so where it is with the picture in the window is left to the headset.
+- The coordinator logs each window's coming and going (`Window player shown ...`).
+- A file that ends goes on to the next in the folder, as on iOS, also from a flat one
+  into the space. Left as it is until the user says otherwise.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

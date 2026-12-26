@@ -20,6 +20,8 @@ struct PlayerBar: View {
     var showsStatus = false
 
     static let width: CGFloat = 900
+    /// The row's height: the seek bar's and the space around it.
+    static let height: CGFloat = 68
 
     // Whether the tracks are being chosen from; the bar stays while they are.
     @State private var showsTracks = false
