@@ -168,9 +168,14 @@ private struct WindowShape: UIViewRepresentable {
     let shape: Shape
 
     final class Probe: UIView {
+        // The bar, with a little air around it.
+        private static let controlsSize = CGSize(width: PlayerBar.width + 40, height: 200)
+
         var shape = Shape.free
         private var applied = Shape.free
         private var freeSize: CGSize?
+        // How tall the window last was around a picture.
+        private var pictureHeight: CGFloat?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -180,7 +185,15 @@ private struct WindowShape: UIViewRepresentable {
         func apply() {
             guard shape != applied, shape != .unchanged, let window, let scene = window.windowScene else { return }
             let size = window.bounds.size
-            if applied == .free { freeSize = size }
+            // What the window is to return to: its size now says nothing of that while
+            // it is the controls.
+            var height = size.height
+            switch applied {
+            case .free: freeSize = size
+            case .picture: pictureHeight = size.height
+            case .controls: height = pictureHeight ?? freeSize?.height ?? 720
+            case .unchanged: break
+            }
             applied = shape
             let preferences: UIWindowScene.GeometryPreferences.Vision
             switch shape {
@@ -188,10 +201,10 @@ private struct WindowShape: UIViewRepresentable {
                 preferences = .init(size: freeSize, resizingRestrictions: .freeform)
             case .picture(let aspect):
                 // The height it has, unless that makes it wider than a window should be.
-                let width = min(size.height * aspect, 1800)
+                let width = min(height * aspect, 1800)
                 preferences = .init(size: CGSize(width: width, height: width / aspect), resizingRestrictions: .uniform)
             case .controls:
-                preferences = .init(size: CGSize(width: 820, height: 300), resizingRestrictions: .uniform)
+                preferences = .init(size: Self.controlsSize, resizingRestrictions: .uniform)
             case .unchanged:
                 return
             }

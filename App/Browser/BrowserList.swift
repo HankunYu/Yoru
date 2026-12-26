@@ -67,7 +67,12 @@ struct BrowserList: UIViewRepresentable {
 
         private enum Grid {
             /// The narrowest a tile may get before a column is dropped.
+            #if os(visionOS)
+            // Seen from further away than a tablet is held.
+            static let minimumTileWidth: CGFloat = 250
+            #else
             static let minimumTileWidth: CGFloat = 200
+            #endif
             static let columnSpacing: CGFloat = 12
             static let rowSpacing: CGFloat = 18
             static let margin: CGFloat = 16

@@ -13,6 +13,8 @@ struct SeekBar: View {
     var bufferedEnd: Double = 0
     /// Times marked on the track: where chapters begin.
     var marks: [Double] = []
+    /// How tall the area is that takes the drag.
+    var height: CGFloat = 32
     let onScrub: (Double) -> Void
     let onScrubEnded: () -> Void
 
@@ -82,7 +84,7 @@ struct SeekBar: View {
             )
             .animation(.snappy(duration: 0.18), value: isDragging)
         }
-        .frame(height: 32)
+        .frame(height: height)
         .accessibilityElement()
         .accessibilityLabel("Position")
         .accessibilityValue(PlayerModel.format(time: position))

@@ -1054,6 +1054,9 @@ final class PlayerModel {
         ))
     }
 
+    /// How long the controls stay after the last thing done with them.
+    static let controlsTime = Duration.seconds(3.5)
+
     func toggleControls() {
         // A tap on the picture dismisses the adjustments panel first.
         if showsAdjustments {
@@ -1070,10 +1073,11 @@ final class PlayerModel {
         keepControlsVisible()
     }
 
-    /// Shows the controls and restarts the auto-hide timer.
-    func keepControlsVisible() {
+    /// Shows the controls and restarts the auto-hide timer, which may be given longer
+    /// than usual to run.
+    func keepControlsVisible(for time: Duration = PlayerModel.controlsTime) {
         controlsVisible = true
-        scheduleControlsHide()
+        scheduleControlsHide(after: time)
     }
 
     // MARK: - Seek pacing
@@ -1319,11 +1323,11 @@ final class PlayerModel {
         controlsVisible = false
     }
 
-    private func scheduleControlsHide() {
+    private func scheduleControlsHide(after time: Duration = PlayerModel.controlsTime) {
         hideControlsTask?.cancel()
         guard controlsVisible, !isPaused, !isScrubbing, !hasDedicatedControlArea else { return }
         hideControlsTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3.5))
+            try? await Task.sleep(for: time)
             guard !Task.isCancelled else { return }
             self?.controlsVisible = false
         }

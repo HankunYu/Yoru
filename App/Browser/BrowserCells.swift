@@ -306,6 +306,23 @@ private struct BrowserCellLayout<Cover: View, Detail: View>: View {
     @ViewBuilder let cover: Cover
     @ViewBuilder let detail: Detail
 
+    // A size up on visionOS, where the window is read from further away.
+    private static var gridTitle: Font {
+        #if os(visionOS)
+        return .body.weight(.medium)
+        #else
+        return .subheadline.weight(.medium)
+        #endif
+    }
+
+    private static var gridDetail: Font {
+        #if os(visionOS)
+        return .footnote
+        #else
+        return .caption2
+        #endif
+    }
+
     var body: some View {
         switch mode {
         case .list:
@@ -328,14 +345,19 @@ private struct BrowserCellLayout<Cover: View, Detail: View>: View {
                 cover
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.subheadline.weight(.medium))
+                        .font(Self.gridTitle)
                         .lineLimit(2)
                     detail
-                        .font(.caption2)
+                        .font(Self.gridDetail)
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 2)
             }
+            #if os(visionOS)
+            .padding(8)
+            .contentShape(.hoverEffect, .rect(cornerRadius: 16))
+            .hoverEffect(.highlight)
+            #endif
         }
     }
 }

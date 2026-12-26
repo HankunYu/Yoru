@@ -646,6 +646,48 @@ sideways.
 - Not done: gestures in the window by hand pose (the system does not allow it), a
   two-hand pinch in the space, any feedback when a pose is taken.
 
+### The interface made for the headset (2026-12-26)
+
+Until now the iOS controls lay over the picture as they do on a phone. Agreed with the
+user, then reviewed by Codex (its points taken are marked):
+
+- **One bar of glass, `PlayerBar`**, visionOS only, 880 points wide: the title, the
+  seek bar with the times, and a row of close, picture menu, transport, subtitles,
+  audio, speed, list, adjustments, more. The iOS bars are not used on visionOS; both
+  sit on `PlayerModel`. Buttons are the system's borderless ones, 44 points and 16
+  apart (targets of 60), with its hover highlight. The accent color is left to the
+  seek bar and to a speed other than 1.
+- **In the window** the bar is an ornament under it, clear of the picture, shown and
+  hidden with the controls (a tap on the picture, 3.5 s). Nothing lies over the
+  picture but the passing messages, waiting and a notice; the scrims are gone.
+- **With the picture in the space** the window is the bar itself (920 × 200). It can
+  not be hidden or placed by the app, so while nothing is done with it only a small
+  handle stays: play or pause, the passing message, and a button that brings the bar
+  back, as a tap on the picture does (Codex: do not promise that looking at a spot that
+  is gone brings anything back). The window keeps its size meanwhile. The bar then also
+  says what the picture says in the window: notices, messages, waiting; diagnostics
+  go on an ornament above it. The model no longer treats the space as a control area
+  of its own that never hides.
+- A menu's opening keeps the bar for 20 s: nothing tells when a menu closes, and an
+  ornament that hides would take the menu's anchor with it.
+- **Window size** (Codex): coming back from the controls' size, the picture's window
+  was sized from the height of the controls. The last height around a picture is now
+  kept and used.
+- Choosing Flat for a picture that was around the viewer now brings it back to the
+  window (Codex).
+- **Browser**: the window's glass instead of the night sky, tiles at least 250 points
+  wide with text a size up, a hover highlight on each tile. The list is hidden under a
+  disc's titles, which the opaque background did before.
+- Checked in the simulator by screenshots: browser, window with the bar under it, the
+  bar as the window in the space. Not checked, as nothing can be pressed there: hover,
+  the handle, menus opening from an ornament, dragging the seek bar in one, the size
+  coming back from the space, whether the empty part of the controls' window takes
+  pinches meant for the picture.
+- Left as it was: the seek bar still moves from where it is by the drag's length and
+  does not jump to the pinch (Codex would have it jump); the browser's toolbar; the
+  side panel's inner sizes; a control that follows the viewer in the space (an
+  attachment), which Codex names as the next step if the window proves hard to find.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

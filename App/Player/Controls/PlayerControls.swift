@@ -20,6 +20,8 @@ struct PlayerTopBar<Accessory: View>: View {
 
             accessory
             PlaybackMenu(model: model)
+                .buttonStyle(GlassCircleButtonStyle())
+                .simultaneousGesture(TapGesture().onEnded { model.keepControlsVisible() })
         }
         .padding(.horizontal, ControlMetrics.edgeInset(horizontalSizeClass))
         .padding(.top, ControlMetrics.topInset(horizontalSizeClass))
@@ -72,8 +74,6 @@ struct PlaybackMenu: View {
         } label: {
             Label("More", systemImage: "ellipsis")
         }
-        .buttonStyle(GlassCircleButtonStyle())
-        .simultaneousGesture(TapGesture().onEnded { model.keepControlsVisible() })
     }
 }
 

@@ -6,6 +6,8 @@ struct PlayerBackdrop: View {
     let model: PlayerModel
     /// Extra diagnostic lines owned by the view controller (layer, screen, posture).
     let environmentLines: () -> [String]
+    /// Whether the picture is darkened behind controls lying over it.
+    var darkensBehindControls = true
 
     var body: some View {
         ZStack {
@@ -37,7 +39,7 @@ struct PlayerBackdrop: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
                 if model.showsDiagnostics {
-                    diagnostics
+                    PlayerDiagnostics(model: model, environmentLines: environmentLines)
                 }
                 Spacer(minLength: 0)
             }
@@ -49,7 +51,7 @@ struct PlayerBackdrop: View {
     }
 
     private var showsScrims: Bool {
-        model.controlsVisible && !model.hasDedicatedControlArea && !model.showsAdjustments
+        darkensBehindControls && model.controlsVisible && !model.hasDedicatedControlArea && !model.showsAdjustments
     }
 
     private var scrims: some View {
@@ -61,11 +63,17 @@ struct PlayerBackdrop: View {
                 .frame(height: 160)
         }
     }
+}
 
-    private var diagnostics: some View {
+/// mpv's properties and Yoru's own readings, for looking into a playback problem.
+struct PlayerDiagnostics: View {
+    let model: PlayerModel
+    let environmentLines: () -> [String]
+
+    var body: some View {
         let lines = PlayerModel.shownDiagnostics.map { "\($0): \(model.property($0) ?? "-")" }
             + model.streamDiagnostics + environmentLines()
-        return Text(lines.joined(separator: "\n"))
+        Text(lines.joined(separator: "\n"))
             .font(.system(size: 11, design: .monospaced))
             .foregroundStyle(.white)
             .padding(10)

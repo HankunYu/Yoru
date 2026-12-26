@@ -16,10 +16,7 @@ final class PlaybackCoordinator {
     }
 
     private(set) var session: PlayerSession?
-    private(set) var place = Place.window {
-        // With the picture in the space the window is the controls' own area: they stay.
-        didSet { applyControlArea() }
-    }
+    private(set) var place = Place.window
     /// How the current file's frames are to be shown.
     private(set) var presentation = Presentation()
     /// Whether a flat screen in the space stands in the dark or in the viewer's room.
@@ -100,12 +97,18 @@ final class PlaybackCoordinator {
     /// Shows the frames another way; remembered for the file.
     func setPresentation(_ presentation: Presentation) {
         guard presentation != self.presentation, let current else { return }
+        let wasImmersive = self.presentation.isImmersive
         self.presentation = presentation
         PresentationStore.save(presentation, forLocation: current.location)
         output.presentation = presentation
         applyStereoTag()
         // A picture made to surround the viewer says nothing on a flat screen.
-        if presentation.isImmersive { place = .space }
+        // And one made flat comes back to the window, where a flat picture starts out.
+        if presentation.isImmersive {
+            place = .space
+        } else if wasImmersive {
+            place = .window
+        }
     }
 
     func setPlace(_ place: Place) {
@@ -207,7 +210,6 @@ final class PlaybackCoordinator {
         session.onTargetChange = { [weak self] target in self?.fileChanged(to: target) }
         session.interceptEvent = { [weak self] event in self?.intercept(event) ?? false }
         self.session = session
-        applyControlArea()
         let snapshot = suspended
         suspended = nil
         let pending = teardown
@@ -347,9 +349,5 @@ final class PlaybackCoordinator {
         if let stereoTag {
             player.command("vf", "add", "\(Self.stereoFilter):format=stereo-in=\(stereoTag)")
         }
-    }
-
-    private func applyControlArea() {
-        model?.setDedicatedControlArea(place == .space)
     }
 }

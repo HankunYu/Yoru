@@ -108,6 +108,8 @@ struct BrowserView: View {
             canDelete: canDelete, onSelect: open, onDelete: delete, actions: { actions(for: $0) }
         )
             .ignoresSafeArea()
+            // Out of sight under the disc's titles, whatever their background lets through.
+            .opacity(disc != nil && showsTitles ? 0 : 1)
             .background { BrowserBackground() }
             .overlay {
                 if let disc, showsTitles {
@@ -602,6 +604,10 @@ struct BrowserView: View {
 /// The night sky behind the browser: the flat background with a faint glow from the top.
 private struct BrowserBackground: View {
     var body: some View {
+        #if os(visionOS)
+        // The window's glass, which the room shows through.
+        Color.clear
+        #else
         ZStack {
             Theme.background
             LinearGradient(
@@ -618,5 +624,6 @@ private struct BrowserBackground: View {
             )
         }
         .ignoresSafeArea()
+        #endif
     }
 }

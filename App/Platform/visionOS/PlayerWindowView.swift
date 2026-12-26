@@ -1,24 +1,99 @@
 import RealityKit
 import SwiftUI
 
-/// The app's window while something plays: the picture with the controls over it, or,
-/// with the picture in the immersive space, the controls alone.
+/// The app's window while something plays: the picture, with the controls on a bar under
+/// it that comes and goes with a tap; or, with the picture in the immersive space, the
+/// bar alone.
 struct PlayerWindowView: View {
     let coordinator: PlaybackCoordinator
 
     var body: some View {
+        let model = coordinator.model
+        let isInWindow = coordinator.place == .window
         ZStack {
-            if coordinator.place == .window {
+            if isInWindow {
                 WindowPicture(output: coordinator.output)
                 if let session = coordinator.session {
                     TouchSurface(session: session)
                 }
-            }
-            if let model = coordinator.model {
-                PlayerOverlay(model: model, coordinator: coordinator)
+                if let model {
+                    PictureMessages(model: model)
+                }
+            } else if let model {
+                SpaceControls(model: model, coordinator: coordinator)
             }
         }
-        .glassBackgroundEffect(displayMode: coordinator.place == .space ? .always : .never)
+        // Under the window and clear of it: nothing lies over the picture.
+        .ornament(
+            visibility: isInWindow && model?.controlsVisible == true ? .visible : .hidden,
+            attachmentAnchor: .scene(.bottom), contentAlignment: .top
+        ) {
+            if let model {
+                PlayerBar(model: model, coordinator: coordinator)
+                    .padding(.top, 24)
+            }
+        }
+        .ornament(
+            visibility: model?.showsAdjustments == true ? .visible : .hidden,
+            attachmentAnchor: .scene(.trailing), contentAlignment: .leading
+        ) {
+            if let model {
+                // Beside the window it has no picture behind it, so it gets the system's glass.
+                SidePanel(model: model)
+                    .frame(width: 380, height: 560)
+                    .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .padding(.leading, 20)
+            }
+        }
+        // With the picture away there is nowhere else for them.
+        .ornament(
+            visibility: !isInWindow && model?.showsDiagnostics == true ? .visible : .hidden,
+            attachmentAnchor: .scene(.top), contentAlignment: .bottom
+        ) {
+            if let model {
+                PlayerDiagnostics(model: model, environmentLines: { [] })
+                    .frame(width: PlayerBar.width)
+                    .padding(.bottom, 20)
+            }
+        }
+    }
+}
+
+/// What is said over the picture in the window: waiting, the passing messages, a notice.
+private struct PictureMessages: View {
+    let model: PlayerModel
+
+    var body: some View {
+        ZStack {
+            PlayerBackdrop(model: model, environmentLines: { [] }, darkensBehindControls: false)
+                .allowsHitTesting(false)
+            PlayerNoticeCard(model: model)
+        }
+        // In front of the picture, which lies in the window's plane.
+        .offset(z: 12)
+    }
+}
+
+/// The window with the picture in the space: the bar, or while nothing is done with it
+/// only a handle to bring it back. The window keeps its size, so nothing jumps.
+private struct SpaceControls: View {
+    let model: PlayerModel
+    let coordinator: PlaybackCoordinator
+
+    var body: some View {
+        // A notice has to be read, and may offer a way out.
+        let isExpanded = model.controlsVisible || model.notice != nil
+        ZStack(alignment: .bottom) {
+            if isExpanded {
+                PlayerBar(model: model, coordinator: coordinator, showsStatus: true)
+                    .transition(.opacity)
+            } else {
+                PlayerBarHandle(model: model)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(.easeInOut(duration: 0.25), value: isExpanded)
     }
 }
 
@@ -81,47 +156,6 @@ private struct TouchSurface: UIViewRepresentable {
     }
 }
 
-/// The controls: over the picture, coming and going with a tap, or standing on their own
-/// while the picture is in the space.
-private struct PlayerOverlay: View {
-    let model: PlayerModel
-    let coordinator: PlaybackCoordinator
-
-    var body: some View {
-        let showsControls = model.controlsVisible || model.hasDedicatedControlArea
-        ZStack {
-            PlayerBackdrop(model: model, environmentLines: { [] })
-                .allowsHitTesting(false)
-            Group {
-                VStack(spacing: 0) {
-                    PlayerTopBar(model: model) {
-                        PresentationMenu(coordinator: coordinator)
-                    }
-                    Spacer(minLength: 0)
-                    PlayerBottomBar(model: model)
-                }
-                PlayerTransport(model: model)
-            }
-            .opacity(showsControls ? 1 : 0)
-            .allowsHitTesting(showsControls)
-            .animation(.easeInOut(duration: 0.25), value: showsControls)
-            PlayerNoticeCard(model: model)
-        }
-        // In front of the picture, which lies in the window's plane.
-        .offset(z: 12)
-        .ornament(
-            visibility: model.showsAdjustments ? .visible : .hidden,
-            attachmentAnchor: .scene(.trailing), contentAlignment: .leading
-        ) {
-            // Beside the window it has no picture behind it, so it gets the system's glass.
-            SidePanel(model: model)
-                .frame(width: 380, height: 560)
-                .glassBackgroundEffect(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .padding(.leading, 20)
-        }
-    }
-}
-
 /// How the frames are packed and where the picture is shown.
 struct PresentationMenu: View {
     let coordinator: PlaybackCoordinator
@@ -179,7 +213,6 @@ struct PresentationMenu: View {
             Label("Picture", systemImage: "view.3d")
         }
         .menuOrder(.fixed)
-        .buttonStyle(GlassCircleButtonStyle())
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<Presentation, Value>) -> Binding<Value> {
