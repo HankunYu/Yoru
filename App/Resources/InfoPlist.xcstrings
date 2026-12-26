@@ -36,6 +36,41 @@
           }
         }
       }
+    },
+    "NSHandsTrackingUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YORU pauses and plays when you hold up a fist or an open hand."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "举起握拳或张开的手时，YORU 会暂停或继续播放。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舉起握拳或張開的手時，YORU 會暫停或繼續播放。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "握った手や開いた手を上げると、YORU は再生を一時停止または再開します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주먹을 쥐거나 편 손을 들면 YORU가 재생을 일시 정지하거나 다시 시작합니다."
+          }
+        }
+      }
     }
   }
 }

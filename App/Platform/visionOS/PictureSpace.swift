@@ -2,9 +2,27 @@ import RealityKit
 import SwiftUI
 
 /// The immersive space: the picture on a screen ahead of the viewer, or around them.
+///
+/// Looking at the picture and pinching does what touching it does in the window, through
+/// the same keys: a tap, a double tap by thirds, a drag sideways to scrub, a hold.
 struct PictureSpace: View {
     static let id = "picture"
     let coordinator: PlaybackCoordinator
+
+    private struct Drag {
+        var origin: SIMD3<Float>
+        var right: SIMD3<Float>
+        var scrubs: Bool
+    }
+
+    // Points of a touch drag that a meter of the hand's travel stands for: a sweep of
+    // the forearm goes about as far as a finger across a tablet.
+    private static let pointsPerMeter: Float = 2000
+
+    @State private var drag: Drag?
+    // Both fall back by themselves when a gesture ends or the system takes it away.
+    @GestureState private var isDragging = false
+    @GestureState private var isHolding = false
 
     var body: some View {
         // Read here, so that a new picture runs the update.
@@ -16,8 +34,65 @@ struct PictureSpace: View {
         } update: { _ in
             coordinator.stage.show(material: material, geometry: geometry, projection: projection)
         }
+        .gesture(doubleTap.exclusively(before: tap))
+        .simultaneousGesture(scrub)
+        .simultaneousGesture(hold)
+        .onChange(of: isDragging) { _, isDragging in
+            guard !isDragging, let drag else { return }
+            if drag.scrubs { coordinator.model?.handle(.ended) }
+            self.drag = nil
+        }
+        .onChange(of: isHolding) { _, isHolding in
+            if isHolding {
+                coordinator.press(.hold)
+            } else {
+                coordinator.model?.endHoldSpeed()
+            }
+        }
         .onAppear { coordinator.spaceDidOpen() }
         .onDisappear { coordinator.spaceDidClose() }
+    }
+
+    private var tap: some Gesture {
+        SpatialTapGesture().targetedToAnyEntity().onEnded { _ in coordinator.press(.tap) }
+    }
+
+    private var doubleTap: some Gesture {
+        SpatialTapGesture(count: 2).targetedToAnyEntity().onEnded { value in
+            let point = value.convert(value.location3D, from: .local, to: coordinator.stage.root)
+            coordinator.press(.doubleTap(atFraction: coordinator.stage.fraction(at: point)))
+        }
+    }
+
+    /// A pinch moved sideways scrubs, by how far the hand itself travels: what it would
+    /// cover on the picture depends on how far away that is.
+    private var scrub: some Gesture {
+        DragGesture(minimumDistance: 20).targetedToAnyEntity()
+            .updating($isDragging) { _, isDragging, _ in isDragging = true }
+            .onChanged { value in
+                guard !isHolding else { return }
+                let hand = value.convert(
+                    value.inputDevicePose3D?.position ?? value.location3D, from: .local, to: coordinator.stage.root
+                )
+                if drag == nil {
+                    // The axis is that of the first movement, for the whole gesture.
+                    let travel = value.translation3D
+                    let scrubs = abs(travel.x) >= abs(travel.y)
+                    drag = Drag(origin: hand, right: coordinator.stage.viewerRight, scrubs: scrubs)
+                    if scrubs { coordinator.model?.handle(.began) }
+                }
+                guard let drag, drag.scrubs else { return }
+                let meters = simd_dot(hand - drag.origin, drag.right)
+                coordinator.model?.handle(.moved(points: CGFloat(meters * Self.pointsPerMeter)))
+            }
+    }
+
+    private var hold: some Gesture {
+        LongPressGesture(minimumDuration: 0.35).targetedToAnyEntity()
+            .sequenced(before: DragGesture(minimumDistance: 0).targetedToAnyEntity())
+            .updating($isHolding) { value, isHolding, _ in
+                if case .second = value { isHolding = true }
+            }
     }
 }
 

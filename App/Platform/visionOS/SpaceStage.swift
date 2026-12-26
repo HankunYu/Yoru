@@ -1,6 +1,6 @@
-import ARKit
-import QuartzCore
+import CoreGraphics
 import RealityKit
+import simd
 
 /// What the immersive space holds: the picture on a screen ahead of the viewer, or on a
 /// dome or sphere around them. Anything else that is to stand around the screen later
@@ -19,11 +19,26 @@ final class SpaceStage {
     private let pivot = Entity()
     private var surface: ModelEntity?
     private var projection: Projection?
-    private let session = ARKitSession()
-    private var tracking: WorldTrackingProvider?
+    private let tracking: HeadsetTracking
     private var placement: Task<Void, Never>?
 
-    init() {
+    // What a look-and-pinch lands on with the picture all around: walls on every side
+    // of the viewer. Each is a box seen from outside, which a ray is sure to hit, as
+    // it is not from within one hollow shape.
+    private static let surroundings: [ShapeResource] = {
+        let reach: Float = 8, side: Float = 16, thickness: Float = 0.2
+        return [
+            ShapeResource.generateBox(width: side, height: side, depth: thickness).offsetBy(translation: [0, 0, -reach]),
+            ShapeResource.generateBox(width: side, height: side, depth: thickness).offsetBy(translation: [0, 0, reach]),
+            ShapeResource.generateBox(width: thickness, height: side, depth: side).offsetBy(translation: [-reach, 0, 0]),
+            ShapeResource.generateBox(width: thickness, height: side, depth: side).offsetBy(translation: [reach, 0, 0]),
+            ShapeResource.generateBox(width: side, height: thickness, depth: side).offsetBy(translation: [0, -reach, 0]),
+            ShapeResource.generateBox(width: side, height: thickness, depth: side).offsetBy(translation: [0, reach, 0]),
+        ]
+    }()
+
+    init(tracking: HeadsetTracking) {
+        self.tracking = tracking
         root.addChild(pivot)
         pivot.isEnabled = false
     }
@@ -43,6 +58,13 @@ final class SpaceStage {
                 case .sphere360: try Meshes.dome(radius: Self.domeRadius, longitudeSpan: 360)
                 }
                 let entity = ModelEntity(mesh: mesh, materials: [material])
+                // Takes the look-and-pinch gestures of the space.
+                entity.components.set(InputTargetComponent())
+                entity.components.set(CollisionComponent(
+                    shapes: projection == .flat
+                        ? [.generateBox(width: 1, height: 1, depth: 0.01)]
+                        : Self.surroundings
+                ))
                 pivot.addChild(entity)
                 surface = entity
                 self.projection = projection
@@ -77,26 +99,36 @@ final class SpaceStage {
         placement = Task { [weak self] in await self?.place() }
     }
 
+    /// How far across the picture a point of the space lies, 0 at its leading edge and
+    /// 1 at its trailing one; for a picture around the viewer, by the direction.
+    func fraction(at point: SIMD3<Float>) -> CGFloat {
+        guard let surface, let projection else { return 0.5 }
+        switch projection {
+        case .flat:
+            return CGFloat(surface.convert(position: point, from: nil).x + 0.5)
+        case .dome180, .sphere360:
+            let local = pivot.convert(position: point, from: nil)
+            let span: Float = projection == .dome180 ? .pi : 2 * .pi
+            return CGFloat(atan2(local.x, -local.z) / span + 0.5)
+        }
+    }
+
+    /// The direction that is to the viewer's right now.
+    var viewerRight: SIMD3<Float> {
+        guard let head = tracking.head else { return pivot.orientation.act([1, 0, 0]) }
+        return SIMD3(head.columns.0.x, head.columns.0.y, head.columns.0.z)
+    }
+
     /// Centers the pivot on the head and turns it to where the head faces, about the
     /// vertical axis only: the picture's top stays straight up however the head is held.
     /// It does not follow the head afterwards.
     private func place() async {
-        // The system stops the session when the app leaves the foreground, and a provider
-        // that was stopped does not run again: a new one is started.
-        if tracking?.state != .running, WorldTrackingProvider.isSupported {
-            let provider = WorldTrackingProvider()
-            try? await session.run([provider])
-            tracking = provider
-        }
+        await tracking.run()
         var head: simd_float4x4?
-        // The pose is not there in the first moments after the provider starts, and one
-        // that is not tracked says nothing (the simulator hands out the origin).
+        // The pose is not there in the first moments after tracking starts.
         for _ in 0..<40 where head == nil {
-            if let anchor = tracking?.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()), anchor.isTracked {
-                head = anchor.originFromAnchorTransform
-            } else {
-                try? await Task.sleep(for: .milliseconds(50))
-            }
+            head = tracking.head
+            if head == nil { try? await Task.sleep(for: .milliseconds(50)) }
         }
         guard !Task.isCancelled else { return }
         if let head {

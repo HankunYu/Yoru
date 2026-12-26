@@ -1,3 +1,4 @@
+import ARKit
 import QuartzCore
 import SwiftUI
 
@@ -25,11 +26,19 @@ final class PlaybackCoordinator {
     var darkensSurroundings = UserDefaults.standard.bool(forKey: "darkensSurroundings") {
         didSet { UserDefaults.standard.set(darkensSurroundings, forKey: "darkensSurroundings") }
     }
+    /// Whether a fist or an open hand held up in the space pauses and plays.
+    var usesHandPoses = UserDefaults.standard.object(forKey: "usesHandPoses") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(usesHandPoses, forKey: "usesHandPoses")
+            followHands()
+        }
+    }
     /// Whether the system shows the immersive space right now.
     private(set) var isSpaceOpen = false
 
     let output = TextureOutput()
-    @ObservationIgnored let stage = SpaceStage()
+    @ObservationIgnored let stage: SpaceStage
+    @ObservationIgnored private let tracking = HeadsetTracking()
 
     var model: PlayerModel? { session?.model }
     var isActive: Bool { opened != nil }
@@ -51,6 +60,7 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var teardown: Task<Void, Never>?
     @ObservationIgnored private var startup: Task<Void, Never>?
     @ObservationIgnored private var spaceLoss: Task<Void, Never>?
+    @ObservationIgnored private var handWatch: Task<Void, Never>?
     @ObservationIgnored private var stereoTag: String?
     @ObservationIgnored private var dropCounts: [String: Int] = [:]
     @ObservationIgnored private var dropWatch = DroppedFrameWatch()
@@ -60,6 +70,7 @@ final class PlaybackCoordinator {
     private static let dropCounters = ["frame-drop-count", "decoder-frame-drop-count"]
 
     init() {
+        stage = SpaceStage(tracking: tracking)
         output.onTargetChange = { [weak self] in self?.session?.player?.outputTexturesChanged() }
     }
 
@@ -106,6 +117,7 @@ final class PlaybackCoordinator {
     func spaceDidOpen() {
         isSpaceOpen = true
         spaceLoss?.cancel()
+        followHands()
     }
 
     /// The space is gone: closed by the app, or by the system (the crown, or the app
@@ -113,6 +125,7 @@ final class PlaybackCoordinator {
     func spaceDidClose() {
         isSpaceOpen = false
         stage.clear()
+        followHands()
         // Closed under a playback that goes on, the picture returns to the window. Not
         // when the app is on its way out of the foreground, which is only known a moment
         // later: then the space is opened again on the way back.
@@ -153,6 +166,36 @@ final class PlaybackCoordinator {
                 return snapshot
             }
             stop(session)
+        }
+    }
+
+    // MARK: - Gestures in the space
+
+    /// Presses the key of a gesture; what it does is up to the bindings.
+    func press(_ key: TouchInput.Key) {
+        session?.player?.command("keypress", key.rawValue)
+    }
+
+    /// Watches the hands for poses while the space is open and the setting is on. The
+    /// system offers hands only to an app with an immersive space.
+    private func followHands() {
+        handWatch?.cancel()
+        handWatch = nil
+        tracking.followsHands = usesHandPoses && isSpaceOpen
+        guard isSpaceOpen else { return }
+        handWatch = Task { [weak self, tracking] in
+            await tracking.run()
+            guard !Task.isCancelled, let updates = tracking.handUpdates else { return }
+            var watches: [HandAnchor.Chirality: HandPoseWatch] = [:]
+            for await update in updates {
+                guard !Task.isCancelled, let self else { return }
+                let pose = tracking.head.flatMap { HandShape(update.anchor)?.pose(head: $0) }
+                switch watches[update.anchor.chirality, default: HandPoseWatch()].record(pose, at: CACurrentMediaTime()) {
+                case .fist: press(.fist)
+                case .openPalm: press(.openPalm)
+                case nil: break
+                }
+            }
         }
     }
 

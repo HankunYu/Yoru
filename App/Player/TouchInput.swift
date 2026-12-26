@@ -1,6 +1,7 @@
 import UIKit
 
 /// Translates touches on the video into mpv `GESTURE_*` key presses.
+/// `Key` also names the keys of gestures recognized elsewhere (the visionOS space).
 ///
 /// What each gesture does is decided by mpv's input bindings (`TouchBindings`, overridable
 /// in the user's input.conf), not here. Vertical drags and pinches are
@@ -22,6 +23,18 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
         case pinchIn = "GESTURE_PINCH_IN"
         case pinchOut = "GESTURE_PINCH_OUT"
         case hold = "GESTURE_HOLD"
+        case fist = "GESTURE_FIST"
+        case openPalm = "GESTURE_OPEN_PALM"
+
+        /// The key of a double tap at `fraction` of the way across the picture
+        /// (0 leading, 1 trailing): that of the third it falls in.
+        static func doubleTap(atFraction fraction: CGFloat) -> Key {
+            switch fraction {
+            case ..<(1.0 / 3): .doubleTapLeft
+            case (2.0 / 3)...: .doubleTapRight
+            default: .doubleTapCenter
+            }
+        }
     }
 
     /// A horizontal drag, reported as the total travel in points since it began.
@@ -109,11 +122,7 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
     /// key of the third it falls in. Also used for double taps recognized outside this
     /// object's own view.
     func doubleTap(atFraction fraction: CGFloat) {
-        switch fraction {
-        case ..<(1.0 / 3): send(.doubleTapLeft)
-        case (2.0 / 3)...: send(.doubleTapRight)
-        default: send(.doubleTapCenter)
-        }
+        send(.doubleTap(atFraction: fraction))
     }
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {

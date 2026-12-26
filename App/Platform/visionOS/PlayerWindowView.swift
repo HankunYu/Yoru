@@ -168,6 +168,10 @@ struct PresentationMenu: View {
                             set: { coordinator.darkensSurroundings = $0 }
                         ))
                     }
+                    Toggle("Hand Gestures", systemImage: "hand.raised", isOn: Binding(
+                        get: { coordinator.usesHandPoses },
+                        set: { coordinator.usesHandPoses = $0 }
+                    ))
                     Button("Recenter", systemImage: "scope") { coordinator.stage.recenter() }
                 }
             }

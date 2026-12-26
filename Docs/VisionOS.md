@@ -600,6 +600,68 @@ the list at the end is what the headset still has to show.
 - A visionOS app icon (the layered kind) is missing; the iOS icon is used.
 - No App Store Connect setup for the visionOS platform has been done.
 
+### Gestures in the space (2026-12-26)
+
+Asked for by the user and decided with them: both kinds, and seeking by a pinch moved
+sideways.
+
+- **Look and pinch on the picture.** With the picture in the space it takes the same
+  gestures as in the window, through the same keys: a pinch is `GESTURE_TAP`, two are a
+  double tap by the third of the picture looked at (for 180° and 360°, the third of
+  its span by direction), a pinch held is `GESTURE_HOLD`, a pinch moved sideways scrubs.
+  `PictureSpace` recognizes them with SwiftUI's gestures on the stage's entity. A flat
+  screen is hit on its own surface; with the picture all around, on six walls 8 m out
+  on every side, each a box seen from outside (a ray from within one hollow shape is
+  not sure to hit it).
+- **Scrubbing goes by the hand's own travel**, read from the gesture's device pose and
+  measured along the viewer's right: what a drag covers on the picture depends on how
+  far away that is. A meter of the hand counts as 2000 points of a touch drag. The
+  axis is locked by the first movement; a vertical drag does nothing yet.
+- **Hand poses.** A fist held up pauses (`GESTURE_FIST`), an open hand held up plays
+  (`GESTURE_OPEN_PALM`); the two keys are new in the fork's patch 0006, and bound in
+  `TouchBindings`, so input.conf can give them other commands. `HandShape` reads the
+  pose from the wrist, knuckles and tips of four fingers: each tip's distance from the
+  wrist in lengths of wrist to knuckle, over 1.6 for all is open, under 1.15 for all
+  is a fist. Only a hand held up counts: pointing the way the top of the head points
+  (so it holds lying down) and in front of the face. `HandPoseWatch` wants the pose
+  held 0.4 s and counts it once until the hand leaves it. Either hand.
+- Hands are only given to an app with an immersive space open, and after the user
+  allows it (`NSHandsTrackingUsageDescription`, put into the visionOS Info.plist by
+  the build script). "Hand Gestures" in the picture menu turns the poses off; then
+  hand tracking is not run. `HeadsetTracking` owns the one ARKit session, for the head
+  pose the stage places the picture by and for the hands.
+- Checked: the pose rules and the watch by unit tests; the app builds and still plays
+  the 180° file in the simulator with the new library, which knows the new keys.
+  **Nothing of this has been tried on the headset**: whether a pinch lands on the
+  walls, how the SwiftUI gestures get along (tap against double tap, hold against
+  drag), the feel of 2000 points a meter, and above all how often the poses fire by
+  mistake or fail to fire. The thresholds are first guesses.
+- Not done: gestures in the window by hand pose (the system does not allow it), a
+  two-hand pinch in the space, any feedback when a pose is taken.
+
+### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
+
+The user asked whether 180°/360° playback could change resolution by where the eyes
+look, to ease memory. Codex's report (not kept in the repository) found, from Apple's
+documentation and the sources:
+
+- No public way gives an app the gaze on visionOS 26, enterprise APIs included. The
+  head pose is free to use in an immersive space.
+- The system's foveated rendering already applies to the final picture RealityKit
+  draws; it does nothing to the textures mpv fills. Moving to Compositor Services to
+  switch it on would save nothing of those.
+- A plain HEVC file is decoded whole whatever is looked at, so only the target
+  textures can follow the head: about 1.5 GB for three 8192×8192 float targets. An
+  atlas of a half-size whole picture plus a full-detail region following the head
+  would halve that for 360°; for 180° (8192×4096) it saves little. It needs changes
+  to the fork's target interface and a way to pair each frame with the region it was
+  drawn for, and detail lags the head by a frame or more.
+- Its advice, cheaper things first: measure the peak when the next file starts in a
+  running player (old and new targets may overlap, up to a whole set); compare plain
+  smaller targets (7168², 6144²) by eye; only then try the atlas, for 360° only.
+
+Nothing decided.
+
 ### Wanted after the basics (user, 2026-12-25)
 
 Beyond the viewing features the app should have anyway, the user wants two things on
@@ -607,7 +669,7 @@ the Vision Pro. Both are to be discussed once the basic features are done, and a
 part of M1 to M3:
 
 - Control by hand gestures: pause, play, seek and so on (the examples given: a fist
-  pauses, an open palm plays).
+  pauses, an open palm plays). Built on 2026-12-26, see above.
 - A virtual cinema.
 
 Until then the basics only have to leave room for them: input reaches the player
