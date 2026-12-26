@@ -4,16 +4,24 @@ import SwiftUI
 /// The immersive space: the picture on a screen ahead of the viewer, or around them.
 ///
 /// Looking at the picture and pinching does what touching it does in the window, through
-/// the same keys: a tap, a double tap by thirds, a drag sideways to scrub, a hold.
+/// the same keys: a tap, a double tap by thirds, a drag sideways to scrub, a hold. A drag
+/// up or down, which has nothing to do here otherwise, tips the picture.
 struct PictureSpace: View {
     static let id = "picture"
     let coordinator: PlaybackCoordinator
 
     private struct Drag {
         var origin: SIMD3<Float>
-        var right: SIMD3<Float>
+        /// The direction the hand's travel is measured along.
+        var axis: SIMD3<Float>
+        /// Sideways scrubs; up and down tips the picture, from this tilt.
         var scrubs: Bool
+        var tilt: Float
     }
+
+    // How far a meter of the hand's travel tips the picture, in radians: a forearm's
+    // sweep takes it from level to well overhead.
+    private static let tiltPerMeter: Float = 3
 
     // Points of a touch drag that a meter of the hand's travel stands for: a sweep of
     // the forearm goes about as far as a finger across a tablet.
@@ -64,8 +72,9 @@ struct PictureSpace: View {
         }
     }
 
-    /// A pinch moved sideways scrubs, by how far the hand itself travels: what it would
-    /// cover on the picture depends on how far away that is.
+    /// A pinch moved sideways scrubs, one moved up or down tips the picture; both by how
+    /// far the hand itself travels: what it would cover on the picture depends on how
+    /// far away that is.
     private var scrub: some Gesture {
         DragGesture(minimumDistance: 20).targetedToAnyEntity()
             .updating($isDragging) { _, isDragging, _ in isDragging = true }
@@ -78,12 +87,20 @@ struct PictureSpace: View {
                     // The axis is that of the first movement, for the whole gesture.
                     let travel = value.translation3D
                     let scrubs = abs(travel.x) >= abs(travel.y)
-                    drag = Drag(origin: hand, right: coordinator.stage.viewerRight, scrubs: scrubs)
+                    let stage = coordinator.stage
+                    drag = Drag(
+                        origin: hand, axis: scrubs ? stage.viewerRight : stage.viewerUp,
+                        scrubs: scrubs, tilt: stage.tilt
+                    )
                     if scrubs { coordinator.model?.handle(.began) }
                 }
-                guard let drag, drag.scrubs else { return }
-                let meters = simd_dot(hand - drag.origin, drag.right)
-                coordinator.model?.handle(.moved(points: CGFloat(meters * Self.pointsPerMeter)))
+                guard let drag else { return }
+                let meters = simd_dot(hand - drag.origin, drag.axis)
+                if drag.scrubs {
+                    coordinator.model?.handle(.moved(points: CGFloat(meters * Self.pointsPerMeter)))
+                } else {
+                    coordinator.stage.setTilt(drag.tilt + meters * Self.tiltPerMeter)
+                }
             }
     }
 

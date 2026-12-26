@@ -21,6 +21,17 @@ final class SpaceStage {
     private var projection: Projection?
     private let tracking: HeadsetTracking
     private var placement: Task<Void, Never>?
+    // Where the pivot faces, about the vertical axis.
+    private var heading = simd_quatf(angle: 0, axis: [0, 1, 0])
+
+    /// How far the picture is tipped up (or, negative, down) from level, in radians.
+    /// The viewer sets it, lying back for one; it stays through recentering and from
+    /// file to file.
+    private(set) var tilt: Float = 0
+
+    private static let tiltLimit: Float = .pi / 2
+    // Close to level is level: it is the one position that has to be found again.
+    private static let levelSnap: Float = 3 * .pi / 180
 
     // What a look-and-pinch lands on with the picture all around: walls on every side
     // of the viewer. Each is a box seen from outside, which a ray is sure to hit, as
@@ -113,14 +124,32 @@ final class SpaceStage {
         }
     }
 
+    /// Tips the picture about the viewer, keeping its heading.
+    func setTilt(_ angle: Float) {
+        let angle = min(max(angle, -Self.tiltLimit), Self.tiltLimit)
+        tilt = abs(angle) < Self.levelSnap ? 0 : angle
+        orient()
+    }
+
+    private func orient() {
+        pivot.orientation = heading * simd_quatf(angle: tilt, axis: [1, 0, 0])
+    }
+
+    /// The direction that is up for the viewer now: the top of the head.
+    var viewerUp: SIMD3<Float> {
+        guard let head = tracking.head else { return [0, 1, 0] }
+        return SIMD3(head.columns.1.x, head.columns.1.y, head.columns.1.z)
+    }
+
     /// The direction that is to the viewer's right now.
     var viewerRight: SIMD3<Float> {
-        guard let head = tracking.head else { return pivot.orientation.act([1, 0, 0]) }
+        guard let head = tracking.head else { return heading.act([1, 0, 0]) }
         return SIMD3(head.columns.0.x, head.columns.0.y, head.columns.0.z)
     }
 
     /// Centers the pivot on the head and turns it to where the head faces, about the
-    /// vertical axis only: the picture's top stays straight up however the head is held.
+    /// vertical axis only: the picture's top stays straight up however the head is held,
+    /// but for the tilt the viewer chose.
     /// It does not follow the head afterwards.
     private func place() async {
         await tracking.run()
@@ -138,12 +167,13 @@ final class SpaceStage {
             var heading = SIMD2(forward.x, forward.z)
             if simd_length(heading) < 0.2 { heading = forward.y > 0 ? -SIMD2(up.x, up.z) : SIMD2(up.x, up.z) }
             pivot.position = SIMD3(head.columns.3.x, head.columns.3.y, head.columns.3.z)
-            pivot.orientation = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
+            self.heading = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
         } else {
             // No pose, as in the simulator: about where a standing viewer's head is.
             pivot.position = [0, 1.5, 0]
-            pivot.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+            heading = simd_quatf(angle: 0, axis: [0, 1, 0])
         }
+        orient()
         pivot.isEnabled = true
     }
 }

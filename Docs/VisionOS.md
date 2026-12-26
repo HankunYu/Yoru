@@ -616,7 +616,14 @@ sideways.
 - **Scrubbing goes by the hand's own travel**, read from the gesture's device pose and
   measured along the viewer's right: what a drag covers on the picture depends on how
   far away that is. A meter of the hand counts as 2000 points of a touch drag. The
-  axis is locked by the first movement; a vertical drag does nothing yet.
+  axis is locked by the first movement.
+- **A pinch moved up or down tips the picture** about the viewer (decided with the
+  user, who asked how a 180° picture is to be turned; lying back, its middle is
+  otherwise on the horizon). The same hand travel, along the top of the head, 3 rad a
+  meter, at most 90° either way, and within 3° of level it is level. It applies to
+  every projection, stays through recentering, which still only turns the heading, and
+  from file to file while the app runs; it is not saved. Offered and turned down:
+  recentering onto where the viewer looks, pitch included.
 - **Hand poses.** A fist held up pauses (`GESTURE_FIST`), an open hand held up plays
   (`GESTURE_OPEN_PALM`); the two keys are new in the fork's patch 0006, and bound in
   `TouchBindings`, so input.conf can give them other commands. `HandShape` reads the
