@@ -52,6 +52,12 @@ final class PlaybackCoordinator {
             followHands()
         }
     }
+    /// Whether the picture is in the space, or was when the last playback ended. The
+    /// player's window is then the controls alone, which the viewer keeps where the
+    /// hands are: not a place for the browser to come back to.
+    var isPictureInSpace: Bool { isActive ? place == .space : endedInSpace }
+    @ObservationIgnored private var endedInSpace = false
+
     /// Whether the immersive space is there right now, with its view.
     private(set) var isSpaceOpen = false
 
@@ -628,6 +634,7 @@ final class PlaybackCoordinator {
         unprobed = nil
         onClose = nil
         suspended = nil
+        endedInSpace = place == .space
         place = .window
     }
 

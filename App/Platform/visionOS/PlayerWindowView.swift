@@ -11,7 +11,11 @@ struct PlayerWindowView: View {
         let model = coordinator.model
         let isInWindow = coordinator.place == .window
         ZStack {
-            if isInWindow {
+            // Only while something plays. A playback that ends is in the window at once
+            // by its place, while its last frames and mpv are let go of a moment later:
+            // a picture made to surround the viewer was seen flat in the window for
+            // that moment, still running (the user).
+            if isInWindow, coordinator.isActive {
                 WindowPicture(output: coordinator.output, screen: screen)
                     .modifier(PictureGestures(coordinator: coordinator, surface: screen))
                 if let model {
@@ -82,6 +86,8 @@ private extension PlayerWindowView {
 
     var shape: PlayerWindowShape.Shape {
         if coordinator.place == .space { return .controls }
+        // Not resized for a playback that is over.
+        guard coordinator.isActive else { return .unchanged }
         return coordinator.output.geometry.map { .picture(aspect: CGFloat($0.eyeAspect)) } ?? .unchanged
     }
 }

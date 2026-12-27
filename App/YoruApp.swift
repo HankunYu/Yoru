@@ -96,7 +96,19 @@ struct YoruApp: App {
     /// it (the headset, five times in one evening: `SurfBoard` reports with the main
     /// thread busy for 60 s, each right after a 180° file was closed with the system's
     /// button and another picked; the player's window never came).
+    ///
+    /// Not with the picture in the space. The player's window is then the controls
+    /// alone, and belongs low and within reach, not at eye height where the browser
+    /// was: the system has a place for such a panel. And the browser does not come
+    /// back to where the controls were left, which is wherever the hands had them
+    /// (the user: moved down, they took the browser down with them); it comes in
+    /// front of the viewer, the system's own place. Where it stood before cannot be
+    /// kept: an app is not told where its windows are.
     private func placement(inPlaceOf other: PlaybackCoordinator.Window, among windows: [WindowProxy]) -> WindowPlacement {
+        if coordinator.isPictureInSpace {
+            Log.scene("A window is placed apart from \(other.rawValue): the picture is in the space")
+            return other == .browser ? WindowPlacement(.utilityPanel) : WindowPlacement()
+        }
         guard coordinator.isShown(other), let window = windows.last(where: { $0.id == other.rawValue }) else {
             Log.scene("A window takes the system's own place: \(other.rawValue) is not shown")
             return WindowPlacement()

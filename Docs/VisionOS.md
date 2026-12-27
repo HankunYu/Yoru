@@ -1295,6 +1295,26 @@ headset; the configuration file editor stays.
 Checked in the simulator by pictures of every page in zh-Hans. Not checked: pinching
 anything, the confirmation, other languages, the headset.
 
+### Leaving the space, and where the two windows stand then (user, 2026-12-27)
+
+- **A surrounding picture seen flat in the window for a moment on the way out.** A
+  playback that ends is in the window at once by its place, while mpv and its last
+  frames are let go of a moment later; the player's window drew the picture for as
+  long as that took, a 180° frame whole and flat, still running. The window now
+  draws the picture only while something plays, and is not resized for a playback
+  that is over.
+- **The controls stood too high in the space, and moved down they took the browser
+  with them.** The player's window took the browser's place, at eye height, and the
+  browser came back to the player's, wherever the hands had left the controls. With
+  the picture in the space the two no longer take each other's place: the player's
+  window, which is the controls alone, is placed as the system's utility panel (low,
+  near, turned up to the viewer), and the browser comes back in front of the viewer,
+  the system's own place. For a flat picture in the window nothing changes. Where the
+  browser stood before cannot be kept: an app is not told where its windows are.
+  Seen in the simulator: the controls come low enough to be under its view, the
+  panel over them turned up. Whether that height and nearness suit is for the
+  headset; the app cannot set them.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
