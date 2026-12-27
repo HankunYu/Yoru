@@ -24,12 +24,9 @@ struct SpacePage: View {
             SpaceHeading(title: "Viewing")
             if !presentation.isImmersive {
                 SpaceToggle(
-                    title: "Watch in the Space", detail: "The picture stays flat", symbol: "visionpro",
+                    title: "Watch in the Space", detail: String(localized: "The picture stays flat"), symbol: "visionpro",
                     isOn: Binding(get: { isInSpace }, set: { coordinator.setPlace($0 ? .space : .window) })
                 )
-                .padding(.horizontal, 16)
-                .frame(minHeight: 72)
-                .background(.white.opacity(0.09), in: SpaceMetrics.plate)
             }
             if isInSpace {
                 if !presentation.isImmersive {
@@ -37,15 +34,11 @@ struct SpacePage: View {
                         title: "Dark Surroundings", symbol: "moon",
                         isOn: Binding(get: { coordinator.darkensSurroundings }, set: { coordinator.darkensSurroundings = $0 })
                     )
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: SpaceMetrics.row)
                 }
                 SpaceToggle(
                     title: "Hand Gestures", symbol: "hand.raised",
                     isOn: Binding(get: { coordinator.usesHandPoses }, set: { coordinator.usesHandPoses = $0 })
                 )
-                .padding(.horizontal, 16)
-                .frame(minHeight: SpaceMetrics.row)
             }
 
             SpaceHeading(title: "Video Format") {
@@ -61,7 +54,7 @@ struct SpacePage: View {
                             .background(.white.opacity(0.1), in: .capsule)
                             .foregroundStyle(.primary)
                     }
-                    .buttonStyle(GazeRowStyle(cornerRadius: 22))
+                    .buttonStyle(GazePlateStyle(cornerRadius: 22))
                 }
             }
             .padding(.top, 8)
@@ -183,7 +176,7 @@ private struct ProjectionChoices: View {
                 }
                 HStack(spacing: 8) {
                     ForEach(fields(with: fieldOfView), id: \.self) { field in
-                        SpaceOption(title: "\(field.formatted())°", isChosen: field == fieldOfView) {
+                        GazeOption(title: "\(field.formatted())°", isChosen: field == fieldOfView) {
                             update { $0.projection = .fisheye(fieldOfView: field) }
                         }
                     }
@@ -197,8 +190,6 @@ private struct ProjectionChoices: View {
                         set: { isTurned in update { $0.projection = .cubemap(isTurned ? .turned : .standard, inset: inset) } }
                     )
                 )
-                .padding(.horizontal, 4)
-                .frame(minHeight: SpaceMetrics.row)
             case .cubemap:
                 // The whole name of what its tile says in short.
                 SpaceHeading(name: SpacePage.name(of: .equiAngularCubemap))
@@ -268,13 +259,13 @@ private struct LayoutChoices: View {
                 let isAcross = presentation.layout == .sideBySide
                 SpaceHeading(title: isAcross ? "Each Eye’s Width" : "Each Eye’s Height")
                 HStack(spacing: 16) {
-                    SpaceOption(
+                    GazeOption(
                         title: isAcross ? String(localized: "Full Width") : String(localized: "Full Height"),
                         isChosen: presentation.packing == .full
                     ) {
                         update { $0.packing = .full }
                     }
-                    SpaceOption(
+                    GazeOption(
                         title: isAcross ? String(localized: "Half Width") : String(localized: "Half Height"),
                         isChosen: presentation.packing == .half
                     ) {
@@ -282,11 +273,9 @@ private struct LayoutChoices: View {
                     }
                 }
                 SpaceToggle(
-                    title: "Swap Eyes", state: SpacePage.eyeOrder(of: presentation),
+                    title: "Swap Eyes", detail: SpacePage.eyeOrder(of: presentation),
                     isOn: Binding(get: { presentation.swapsEyes }, set: { swaps in update { $0.swapsEyes = swaps } })
                 )
-                .padding(.horizontal, 4)
-                .frame(minHeight: SpaceMetrics.row)
             }
         }
     }
@@ -341,14 +330,11 @@ extension SpaceHeading where Trailing == EmptyView {
     }
 }
 
-/// A switch with its name, and its state in words before it: told by where the knob
-/// is and by what is written, not by its color.
+/// A switch with its name, a line under it where there is more to say, and a symbol.
 private struct SpaceToggle: View {
     let title: LocalizedStringKey
-    var detail: LocalizedStringKey?
+    var detail: String?
     var symbol: String?
-    /// What is written for the state; "On" or "Off" where nothing else is given.
-    var state: String?
     @Binding var isOn: Bool
 
     var body: some View {
@@ -367,13 +353,9 @@ private struct SpaceToggle: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Spacer(minLength: 12)
-                Text(state ?? (isOn ? String(localized: "On") : String(localized: "Off")))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
         }
-        .tint(Theme.accent)
+        .toggleStyle(GazeToggleStyle())
     }
 }
 
@@ -409,7 +391,7 @@ private struct FormatSummary: View {
             .frame(maxWidth: .infinity, minHeight: 82)
             .background(.white.opacity(0.09), in: SpaceMetrics.plate)
         }
-        .buttonStyle(GazeRowStyle(cornerRadius: SpaceMetrics.radius))
+        .buttonStyle(GazePlateStyle(cornerRadius: SpaceMetrics.radius))
     }
 }
 
@@ -431,29 +413,11 @@ private struct SpaceBackRow: View {
                         .frame(minHeight: 44)
                         .background(.white.opacity(0.12), in: .capsule)
                 }
-                .buttonStyle(GazeRowStyle(cornerRadius: 22))
+                .buttonStyle(GazePlateStyle(cornerRadius: 22))
                 Spacer()
             }
         }
         .frame(minHeight: 52)
-    }
-}
-
-/// The marks of the one chosen among several: a brighter plate, a rim, a tick in a
-/// corner and heavier writing, all four, so that none of it is told by color and
-/// being looked at does not look the same.
-private struct ChosenPlate: ViewModifier {
-    let isChosen: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .fontWeight(isChosen ? .bold : .medium)
-            .background(.white.opacity(isChosen ? 0.22 : 0.08), in: SpaceMetrics.plate)
-            .overlay {
-                SpaceMetrics.plate
-                    .strokeBorder(.white.opacity(isChosen ? 0.85 : 0), lineWidth: 1.5)
-            }
-            .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
@@ -488,33 +452,7 @@ private struct SpaceTile: View {
             }
             .modifier(ChosenPlate(isChosen: isChosen))
         }
-        .buttonStyle(GazeRowStyle(cornerRadius: SpaceMetrics.radius))
-    }
-}
-
-/// One of a few values to choose, by its name alone.
-private struct SpaceOption: View {
-    let title: String
-    let isChosen: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if isChosen {
-                    Image(systemName: "checkmark")
-                        .font(.footnote.weight(.bold))
-                }
-                Text(title)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: SpaceMetrics.row)
-            .modifier(ChosenPlate(isChosen: isChosen))
-        }
-        .buttonStyle(GazeRowStyle(cornerRadius: SpaceMetrics.radius))
+        .buttonStyle(GazePlateStyle(cornerRadius: SpaceMetrics.radius, isChosen: isChosen))
     }
 }
 

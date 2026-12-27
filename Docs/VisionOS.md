@@ -1199,6 +1199,66 @@ and by the tests of the reading and the store. Not seen on the headset; the page
 further in were opened by a temporary switch, not by a pinch, and nothing in them was
 pinched there. The flat picture in the space was not looked at.
 
+### One highlight, and the app's own controls (user, with Codex, 2026-12-27)
+
+The user: the highlight is to be one, and the app's own everywhere. It had grown four
+sets of numbers (a round button grew by 12%, a row by 2% with the system's glow laid
+over it, a page target by 4%, a chip by 3%), and switches, sliders, menus and
+segmented controls were still the system's, lit the system's way.
+
+- **One look in two sizes** (`GazeHighlight`, after Codex's numbers and its preview).
+  A row, a tile, a chip or a page target keeps its place and its writing still: a
+  plate comes in at once (white 9%, 85 ms) and a thin rim after it (white 32%, one
+  point, 90 ms later), so that eyes passing over light the plate alone. A small round
+  button has too little of either and grows by 8% as well. The one chosen among
+  several has its own plate and rim that stay: looked at, it gets a little more light
+  and no second rim. The system's glow is used nowhere. Two styles carry it:
+  `GazeButtonStyle` (round) and `GazePlateStyle` (anything else, by its shape).
+  Not agreed without a look on the headset (Claude): with nothing growing, chosen and
+  looked-at differ by the rim's weight and the tick; if that does not tell them apart
+  for the user, the looked-at plate gets brighter.
+- **The app's own controls** (`GazeControls.swift`), for the headset only; iOS keeps
+  the system's:
+  - a toggle is still a `Toggle`, with `GazeToggleStyle`: one row to pinch with its
+    label, "On" or "Off" in words, and a drawn switch. Set once for the whole
+    settings panel;
+  - a menu or a segmented control is `GazeChoice`: the values side by side, the
+    chosen one marked as on the Space page (aspect, rotation). Where the values are
+    the file's own and may be many (second subtitle, color table) they are rows with
+    a tick, in the page;
+  - a slider is `GazeSlider`: a pinch anywhere on it moves the value from where it
+    is by the hand's travel, as the seek bar does, since a pinch is not aimed at a
+    spot. Looked at, the knob grows.
+  Each says what it is to accessibility (a toggle, a slider, the chosen one).
+- **What stays the system's**: alerts and their text fields, the keyboard, a context
+  menu (deleting a shader group), the window's own bar. The app cannot draw those.
+  The app's settings page and the browser's bars are still the system's; they come
+  with the settings page redone for the headset.
+
+**The seek bar** (the user: looked at and held it was wrong; the spec is Codex's).
+It was stretched along its height when looked at, after being cut to a capsule, so its
+ends became ellipses; held it was 10 points and stretched on top of that, 25, and fell
+back when the eyes left.
+
+- The track is one band 10 points high of which a capsule about its middle is seen: 4
+  at rest, 8 looked at, 10 held, one at a time and the hold before the eyes. The
+  system cuts it (`clipShape` in the hover effect); nothing is stretched.
+- Held, moved or not, a white handle of 16 points stands at the playhead (it says the
+  playhead is held, so it does not show for being looked at), the base is brighter,
+  and the time at the left stands out. No plate and no rim about the bar: it only
+  gets thicker and brighter. No bubble with the time; the number at the left is
+  already where the pinch is taking the film.
+- The hold is a gesture state, so it ends however the gesture does; the scrub still
+  begins only after a point of travel and ends once. While held the bar stays
+  (`ControlsHold.seek`): before, a hold that had not moved let it leave.
+- 60 points of room to look at, in a row that stays 44 high.
+
+Checked in the simulator by pictures of the Subtitles, Picture and Playback pages
+with the new controls, and by the tests. Nothing that answers to the eyes can be seen
+there: the highlight, the bar's three thicknesses and the handle wait for the headset.
+What Codex asks to be looked at there: the ends stay round, held is one thickness
+wherever the eyes go, letting go while looking returns to 8 and otherwise to 4.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

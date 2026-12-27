@@ -25,6 +25,7 @@ struct PlayerBar: View {
 
     // Whether the tracks are being chosen from; the bar stays while they are.
     @State private var showsTracks = false
+    @State private var isSeekHeld = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -55,7 +56,10 @@ struct PlayerBar: View {
             .glassBackgroundEffect(in: .capsule)
         }
         .onChange(of: showsTracks) { _, isShown in model.holdControls(.menu, isShown) }
-        .onDisappear { model.holdControls(.menu, false) }
+        .onDisappear {
+            model.holdControls(.menu, false)
+            model.holdControls(.seek, false)
+        }
     }
 
     /// A line over the bar, there only while there is something to say.
@@ -94,16 +98,26 @@ struct PlayerBar: View {
             // keeps its length when the position gains a digit.
             time(model.duration)
                 .hidden()
-                .overlay(alignment: .trailing) { time(model.position) }
+                // Held, the number is where the pinch is taking the film: it stands out.
+                .overlay(alignment: .trailing) {
+                    time(model.position)
+                        .foregroundStyle(isSeekHeld ? .primary : .secondary)
+                }
             SeekBar(
                 position: model.position,
                 duration: model.duration,
                 bufferedEnd: model.bufferedEnd,
                 marks: model.chapters.map(\.time),
-                height: 44,
+                // Room of 60 points to be looked at, in a row that stays 44 high.
+                height: 60,
                 onScrub: model.scrub(to:),
-                onScrubEnded: model.endScrub
+                onScrubEnded: model.endScrub,
+                onHoldChanged: { isHeld in
+                    isSeekHeld = isHeld
+                    model.holdControls(.seek, isHeld)
+                }
             )
+            .padding(.vertical, -8)
             time(model.duration)
         }
         .padding(.horizontal, 6)

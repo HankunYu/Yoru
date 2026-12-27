@@ -1094,6 +1094,8 @@ final class PlayerModel {
         case menu
         /// A panel beside the picture is open, where it does not take the controls' place.
         case panel
+        /// The seek bar is held, moved or not.
+        case seek
     }
 
     func holdControls(_ hold: ControlsHold, _ isHeld: Bool) {

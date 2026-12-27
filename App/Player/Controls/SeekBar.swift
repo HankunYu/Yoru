@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A thin seek bar that thickens while dragged. Reports drag positions continuously and
+/// A thin seek bar that thickens while held. Reports drag positions continuously and
 /// the end of the drag separately, so the owner can seek coarsely first and exactly last.
 ///
 /// A drag moves the position from where it is by the distance the finger travels, a full
@@ -18,7 +18,14 @@ struct SeekBar: View {
     let onScrub: (Double) -> Void
     let onScrubEnded: () -> Void
 
-    @State private var isDragging = false
+    /// Called when the bar is taken hold of and when it is let go, moved or not.
+    var onHoldChanged: ((Bool) -> Void)?
+
+    /// Whether the bar is held: from the first touch until the gesture is over.
+    @GestureState private var isHeld = false
+    #if os(visionOS)
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    #endif
     /// Where the drag in progress began: the position then and the bar's width then, so
     /// neither the scrubbing itself nor a layout change moves the reference.
     @State private var origin: (position: Double, width: CGFloat)?
@@ -31,81 +38,130 @@ struct SeekBar: View {
         duration > 0 ? min(max(bufferedEnd / duration, 0), 1) : 0
     }
 
+    #if os(visionOS)
+    // How thick the track is seen: at rest, looked at, and held. One at a time, the
+    // hold before the eyes: held, it is the same wherever the eyes go.
+    private static let thickness: (rest: CGFloat, looked: CGFloat, held: CGFloat) = (4, 8, 10)
+    private static let handle: CGFloat = 16
+
+    /// The track as a band of the full thickness, of which a capsule about its middle
+    /// line is seen: thinner at rest, thicker while looked at, whole while held. The
+    /// system cuts it, since the app is not told of the eyes; nothing is stretched, so
+    /// the ends stay round and the chapter marks as wide as they are.
+    private func track(width: CGFloat) -> some View {
+        let isHeld = isHeld
+        let reducesMotion = reducesMotion
+        return ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(.white.opacity(isHeld ? 0.38 : 0.22))
+            // Brighter while looked at; held, the base is brighter by itself.
+            Rectangle()
+                .fill(.white.opacity(0.13))
+                .hoverEffect { effect, isActive, _ in
+                    effect.animation(.easeOut(duration: 0.08)) { $0.opacity(isActive && !isHeld ? 1 : 0) }
+                }
+            if bufferedFraction > fraction {
+                Rectangle()
+                    .fill(.white.opacity(0.35))
+                    .frame(width: width * bufferedFraction)
+            }
+            ForEach(marks.filter { $0 > 0 && $0 < duration }, id: \.self) { mark in
+                Rectangle()
+                    .fill(.black.opacity(0.55))
+                    .frame(width: 2)
+                    .offset(x: width * mark / duration - 1)
+            }
+            .zIndex(1)
+            Rectangle()
+                .fill(Theme.accent)
+                .frame(width: max(width * fraction, 0))
+        }
+        .frame(height: Self.thickness.held)
+        .hoverEffect { effect, isActive, proxy in
+            let seen = isHeld ? Self.thickness.held : isActive ? Self.thickness.looked : Self.thickness.rest
+            return effect.animation(reducesMotion ? nil : .easeOut(duration: isActive ? 0.12 : 0.1).delay(isActive ? 0 : 0.025)) {
+                $0.clipShape(Capsule().size(width: proxy.size.width, height: seen, anchor: .center))
+            }
+        }
+        // The handle says the playhead is held: only then, and not where the eyes are.
+        .overlay(alignment: .leading) {
+            Circle()
+                .fill(.white)
+                .overlay { Circle().strokeBorder(.black.opacity(0.45), lineWidth: 1) }
+                .frame(width: Self.handle, height: Self.handle)
+                .offset(x: width * fraction - Self.handle / 2)
+                .opacity(isHeld ? 1 : 0)
+                .animation(.easeOut(duration: 0.08), value: isHeld)
+                .allowsHitTesting(false)
+        }
+    }
+    #else
+    private func track(width: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(.white.opacity(0.22))
+            // Drawn from the start; the played part covers all but what lies ahead.
+            if bufferedFraction > fraction {
+                Rectangle()
+                    .fill(.white.opacity(0.35))
+                    .frame(width: width * bufferedFraction)
+            }
+            // Chapter starts as gaps in the track; the very beginning needs none.
+            ForEach(marks.filter { $0 > 0 && $0 < duration }, id: \.self) { mark in
+                Rectangle()
+                    .fill(.black.opacity(0.55))
+                    .frame(width: 2)
+                    .offset(x: width * mark / duration - 1)
+            }
+            .zIndex(1)
+            Rectangle()
+                .fill(Theme.accent)
+                .frame(width: max(width * fraction, 0))
+        }
+        .frame(height: isHeld ? 10 : 4)
+        // Everything is cut to the track's shape: a fill narrower than the track is
+        // tall, or a mark near an end, would otherwise poke out of the rounded caps.
+        .clipShape(.capsule)
+    }
+    #endif
+
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(.white.opacity(0.22))
-                // Drawn from the start; the played part covers all but what lies ahead.
-                if bufferedFraction > fraction {
-                    Rectangle()
-                        .fill(.white.opacity(0.35))
-                        .frame(width: width * bufferedFraction)
-                }
-                // Chapter starts as gaps in the track; the very beginning needs none.
-                ForEach(marks.filter { $0 > 0 && $0 < duration }, id: \.self) { mark in
-                    Rectangle()
-                        .fill(.black.opacity(0.55))
-                        .frame(width: 2)
-                        .offset(x: width * mark / duration - 1)
-                }
-                .zIndex(1)
-                Rectangle()
-                    .fill(Theme.accent)
-                    .frame(width: max(width * fraction, 0))
-            }
-            .frame(height: isDragging ? 10 : 4)
-            // Everything is cut to the track's shape: a fill narrower than the track is
-            // tall, or a mark near an end, would otherwise poke out of the rounded caps.
-            .clipShape(.capsule)
-            #if os(visionOS)
-            // Looked at, the track stands out as it does while dragged: thicker, and
-            // brighter. The system draws it; the app is not told of the eyes.
-            .hoverEffect { effect, isActive, _ in
-                effect.animation(.easeOut(duration: 0.14)) {
-                    $0.scaleEffect(x: 1, y: isActive ? 2.5 : 1)
-                }
-            }
-            .background {
-                Capsule()
-                    .fill(.white.opacity(0.35))
-                    .frame(height: 10)
-                    .hoverEffect { effect, isActive, _ in
-                        effect.animation(.easeOut(duration: 0.14)) { $0.opacity(isActive ? 1 : 0) }
-                    }
-            }
-            #endif
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            #if os(visionOS)
-            // Anywhere in the area that takes the pinch counts as looking at the track.
-            .contentShape(.hoverEffect, Rectangle())
-            .hoverEffect { effect, _, _ in effect }
-            .hoverEffectGroup()
-            #endif
-            .gesture(
-                // Global coordinates: the bar may shift under the finger while it is dragged.
-                DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                    .onChanged { value in
-                        guard duration > 0, width > 0 else { return }
-                        isDragging = true
-                        // A touch that has not moved is not a scrub yet.
-                        guard origin != nil || abs(value.translation.width) >= 1 else { return }
-                        let origin = origin ?? (position, width)
-                        self.origin = origin
-                        let offset = value.translation.width / origin.width * duration
-                        onScrub(min(max(origin.position + offset, 0), duration))
-                    }
-                    .onEnded { _ in
-                        isDragging = false
-                        if origin != nil {
-                            origin = nil
-                            onScrubEnded()
+            track(width: width)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                #if os(visionOS)
+                // Anywhere in the area that takes the pinch counts as looking at the track.
+                .contentShape(.hoverEffect, Rectangle())
+                .hoverEffect { effect, _, _ in effect }
+                .hoverEffectGroup()
+                #endif
+                .gesture(
+                    // Global coordinates: the bar may shift under the finger while it is dragged.
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                        // Held from the first touch, and let go by itself however the
+                        // gesture ends, a cancelled one included.
+                        .updating($isHeld) { _, isHeld, _ in isHeld = duration > 0 && width > 0 }
+                        .onChanged { value in
+                            guard duration > 0, width > 0 else { return }
+                            // A touch that has not moved is not a scrub yet.
+                            guard origin != nil || abs(value.translation.width) >= 1 else { return }
+                            let origin = origin ?? (position, width)
+                            self.origin = origin
+                            let offset = value.translation.width / origin.width * duration
+                            onScrub(min(max(origin.position + offset, 0), duration))
                         }
-                    }
-            )
-            .animation(.snappy(duration: 0.18), value: isDragging)
+                )
+                .onChange(of: isHeld) { _, isHeld in
+                    onHoldChanged?(isHeld)
+                    guard !isHeld, origin != nil else { return }
+                    origin = nil
+                    onScrubEnded()
+                }
+                #if !os(visionOS)
+                .animation(.snappy(duration: 0.18), value: isHeld)
+                #endif
         }
         .frame(height: height)
         .accessibilityElement()

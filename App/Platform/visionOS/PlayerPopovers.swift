@@ -56,7 +56,7 @@ struct BarMenuRow: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 48)
         }
-        .buttonStyle(GazeRowStyle(cornerRadius: 14))
+        .buttonStyle(GazePlateStyle(cornerRadius: 14))
     }
 }
 

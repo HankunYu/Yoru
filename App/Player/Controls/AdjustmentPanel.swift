@@ -161,7 +161,7 @@ struct AdjustmentPanel: View {
                     // Chosen is a plate that stays, apart from the one for being looked at.
                     .background(.white.opacity(tab == page ? 0.2 : 0), in: .rect(cornerRadius: 18))
                 }
-                .buttonStyle(PanelTargetStyle(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
+                .buttonStyle(GazePlateStyle(cornerRadius: 18, isChosen: tab == page))
                 .accessibilityAddTraits(tab == page ? .isSelected : [])
             }
             // The round face is the button, and what lights up; the room around it is
@@ -172,7 +172,7 @@ struct AdjustmentPanel: View {
                     .frame(width: 44, height: 44)
                     .background(.white.opacity(0.12), in: .circle)
             }
-            .buttonStyle(PanelTargetStyle(shape: Circle()))
+            .buttonStyle(GazeButtonStyle())
             .accessibilityLabel("Close")
             .frame(width: 60, height: 76)
         }
@@ -200,6 +200,10 @@ struct AdjustmentPanel: View {
             .padding(.horizontal, PanelMetrics.margin)
             .padding(.top, PanelMetrics.topInset)
             .padding(.bottom, 20)
+            #if os(visionOS)
+            // Every switch of the panel is the app's own, lit the app's way.
+            .toggleStyle(GazeToggleStyle())
+            #endif
         }
         .sidePanelScrollFade()
     }
@@ -234,20 +238,6 @@ private enum PanelMetrics {
     static let segmentsWidth: CGFloat = 220
     #endif
 }
-
-#if os(visionOS)
-/// A target of the panel that is not a row: lit the app's way while looked at.
-private struct PanelTargetStyle<Plate: InsettableShape>: ButtonStyle {
-    let shape: Plate
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .modifier(GazeHighlight(shape: shape, scale: 1.04, pace: 0.7))
-            .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.55 : 1)
-    }
-}
-#endif
 
 // MARK: - Tabs
 
@@ -298,7 +288,7 @@ private struct SubtitleAdjustments: View {
                     }
                     #if os(visionOS)
                     // Lit as a circle about the dot, not as the square it has room in.
-                    .buttonStyle(PanelTargetStyle(shape: Circle().inset(by: 6)))
+                    .buttonStyle(GazePlateStyle(shape: Circle().inset(by: 6)))
                     #else
                     .buttonStyle(.plain)
                     #endif
@@ -340,6 +330,22 @@ private struct SubtitleAdjustments: View {
             .buttonStyle(PanelButtonStyle())
         Toggle("Show Subtitles", isOn: model.binding(.subtitlesVisible))
             .tint(Theme.accent)
+        #if os(visionOS)
+        // A menu is the system's, with the system's highlight: the tracks stand in the
+        // page itself.
+        VStack(spacing: 4) {
+            MenuHeading(title: "Second Subtitle")
+            BarMenuRow(title: String(localized: "Off"), isChosen: model.secondarySubtitleID == nil) {
+                model.selectSecondarySubtitle(nil)
+            }
+            ForEach(model.subtitleTracks) { track in
+                BarMenuRow(title: track.displayName, isChosen: model.secondarySubtitleID == track.id) {
+                    model.selectSecondarySubtitle(track)
+                }
+            }
+        }
+        .padding(.horizontal, -14)
+        #else
         Row(title: "Second Subtitle") {
             Menu {
                 Toggle("Off", isOn: Binding(
@@ -359,6 +365,7 @@ private struct SubtitleAdjustments: View {
             }
             .menuOrder(.fixed)
         }
+        #endif
     }
 
     private var secondaryName: String {
@@ -460,6 +467,24 @@ private struct PictureAdjustments: View {
 
     /// How the frame is fitted and turned.
     @ViewBuilder private var shape: some View {
+        #if os(visionOS)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Aspect")
+                .font(.subheadline.weight(.medium))
+            GazeChoice(
+                options: [
+                    (AspectMode.fit, String(localized: "Fit")), (.fill, String(localized: "Fill")),
+                    (.stretch, String(localized: "Stretch")), (.wide, "16:9"), (.standard, "4:3"),
+                ],
+                selection: Binding(get: { model.aspectMode }, set: model.setAspectMode)
+            )
+        }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Rotation")
+                .font(.subheadline.weight(.medium))
+            GazeChoice(options: [0.0, 90, 180, 270].map { ($0, "\(Int($0))°") }, selection: model.binding(.rotation))
+        }
+        #else
         Row(title: "Aspect") {
             Picker("Aspect", selection: Binding(get: { model.aspectMode }, set: model.setAspectMode)) {
                 Text("Fit").tag(AspectMode.fit)
@@ -480,6 +505,7 @@ private struct PictureAdjustments: View {
             .pickerStyle(.segmented)
             .frame(maxWidth: PanelMetrics.segmentsWidth)
         }
+        #endif
     }
 
     @ViewBuilder private var rest: some View {
@@ -560,9 +586,19 @@ private struct ShaderAdjustments: View {
                                 .rotationEffect(.degrees(showsSingleShaders ? 90 : 0))
                         }
                         .font(.subheadline.weight(.medium))
+                        #if os(visionOS)
+                        .padding(.horizontal, GazeToggleStyle.bleed)
+                        .frame(minHeight: 60)
+                        #else
                         .contentShape(Rectangle())
+                        #endif
                     }
+                    #if os(visionOS)
+                    .buttonStyle(GazePlateStyle(cornerRadius: 18))
+                    .padding(.horizontal, -GazeToggleStyle.bleed)
+                    #else
                     .buttonStyle(.plain)
+                    #endif
                     if showsSingleShaders {
                         singleShaders
                     }
@@ -576,6 +612,22 @@ private struct ShaderAdjustments: View {
                 }
                 .buttonStyle(PanelButtonStyle())
             }
+            #if os(visionOS)
+            if !library.tables.isEmpty {
+                VStack(spacing: 4) {
+                    MenuHeading(title: "Color Table")
+                    BarMenuRow(title: String(localized: "None"), isChosen: model.colorTable == nil) {
+                        model.setColorTable(nil)
+                    }
+                    ForEach(library.tables, id: \.self) { table in
+                        BarMenuRow(title: ShaderLibrary.title(of: table), isChosen: model.colorTable == table) {
+                            model.setColorTable(table)
+                        }
+                    }
+                }
+                .padding(.horizontal, -14)
+            }
+            #else
             if !library.tables.isEmpty {
                 Row(title: "Color Table") {
                     Picker("Color Table", selection: Binding(get: { model.colorTable }, set: model.setColorTable)) {
@@ -588,6 +640,7 @@ private struct ShaderAdjustments: View {
                     .tint(.white)
                 }
             }
+            #endif
         }
         .padding(.top, 6)
         .animation(.snappy(duration: 0.2), value: showsSingleShaders)
@@ -767,9 +820,12 @@ private struct SliderRow: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.7))
             }
+            #if os(visionOS)
+            GazeSlider(value: $value, in: range, step: step)
+            #else
             Slider(value: $value, in: range, step: step)
                 .tint(Theme.accent)
-                .frame(minHeight: PanelMetrics.rowHeight > 0 ? 44 : nil)
+            #endif
         }
     }
 }
@@ -811,7 +867,7 @@ private struct PanelButtonStyle: ButtonStyle {
             .modifier(PanelChip())
             #if os(visionOS)
             // The app's own light in the chip's outline: the system's would not know it.
-            .modifier(GazeHighlight(shape: PanelChip.shape, scale: 1.03, pace: 0.7, isOn: isEnabled))
+            .modifier(GazeHighlight(shape: PanelChip.shape, isOn: isEnabled))
             .contentShape(PanelChip.shape)
             #endif
             .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.6 : 1)

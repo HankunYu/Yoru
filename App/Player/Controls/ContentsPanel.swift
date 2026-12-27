@@ -76,7 +76,7 @@ struct ContentsPanel: View {
                             #if os(visionOS)
                             // The app's own light, in the row's outline: the system's
                             // lay over the row as a box of its own (the user).
-                            .buttonStyle(GazeRowStyle(cornerRadius: ContentsRow.cornerRadius))
+                            .buttonStyle(GazePlateStyle(cornerRadius: ContentsRow.cornerRadius))
                             #else
                             .buttonStyle(.plain)
                             #endif

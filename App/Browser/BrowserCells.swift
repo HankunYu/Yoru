@@ -355,9 +355,7 @@ private struct BrowserCellLayout<Cover: View, Detail: View>: View {
             }
             #if os(visionOS)
             .padding(8)
-            .modifier(GazeHighlight(
-                shape: RoundedRectangle(cornerRadius: 16, style: .continuous), scale: 1.04, followsGaze: true
-            ))
+            .modifier(GazeHighlight(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)))
             #endif
         }
     }

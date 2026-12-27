@@ -16,7 +16,7 @@ struct DiscView: View {
                     }
                     #if os(visionOS)
                     // Lit in the row's own outline.
-                    .buttonStyle(GazeRowStyle(cornerRadius: DiscTitleRow.cornerRadius))
+                    .buttonStyle(GazePlateStyle(cornerRadius: DiscTitleRow.cornerRadius))
                     #else
                     .buttonStyle(.plain)
                     #endif
