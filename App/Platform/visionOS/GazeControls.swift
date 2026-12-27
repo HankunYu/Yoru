@@ -53,6 +53,26 @@ struct GazeToggleStyle: ToggleStyle {
     }
 }
 
+/// A row that is a button: its label over the row's whole width, lit as a row. The
+/// plate reaches beyond the writing as a toggle's does, so the rows stay in line.
+struct GazeRowButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        configuration.label
+            .padding(.horizontal, GazeToggleStyle.bleed)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .modifier(GazeHighlight(shape: shape, isOn: isEnabled))
+            .contentShape(shape)
+            .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .padding(.horizontal, -GazeToggleStyle.bleed)
+    }
+}
+
 /// The marks of the one chosen among several: a brighter plate, a rim, and heavier
 /// writing, with a tick wherever the thing itself puts one. Never by color, and not
 /// the look of being looked at.

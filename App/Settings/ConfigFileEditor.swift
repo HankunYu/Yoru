@@ -82,7 +82,7 @@ struct PlainTextEditor: View {
             .textInputAutocapitalization(.never)
             .scrollContentBackground(.hidden)
             .padding(.horizontal, 12)
-            .background(Theme.background)
+            .background(SettingsSurface.page)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

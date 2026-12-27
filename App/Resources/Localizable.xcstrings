@@ -9364,6 +9364,202 @@
           }
         }
       }
+    },
+    "Space & Gestures": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空间与手势"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間與手勢"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間とジェスチャー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공간 및 제스처"
+          }
+        }
+      }
+    },
+    "In the Space": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在空间中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在空間中"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間内"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공간에서"
+          }
+        }
+      }
+    },
+    "Hold up a fist to pause and an open hand to play.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "举起拳头暂停,张开手掌播放。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舉起拳頭暫停,張開手掌播放。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "握りこぶしを上げると一時停止、手のひらを開くと再生します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주먹을 들면 일시 정지하고 손바닥을 펴면 재생합니다."
+          }
+        }
+      }
+    },
+    "Darken the room around a flat picture.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "观看平面画面时把周围环境变暗。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觀看平面畫面時把周圍環境變暗。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平面の映像を見るとき、周囲を暗くします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "평면 영상을 볼 때 주변을 어둡게 합니다."
+          }
+        }
+      }
+    },
+    "Restore Automatic Formats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复自动识别格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復自動識別格式"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォーマットを自動に戻す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "형식을 자동으로 복원"
+          }
+        }
+      }
+    },
+    "A format set by hand on a video's Space page is remembered for that video. Restoring reads every video from its file again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在视频的空间页手动设置的格式会为该视频记住。恢复后,每个视频都重新从文件识别。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在影片的空間頁手動設定的格式會為該影片記住。恢復後,每部影片都重新從檔案識別。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオの空間ページで手動設定したフォーマットは、そのビデオ用に記憶されます。戻すと、すべてのビデオをファイルから読み直します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비디오의 공간 페이지에서 직접 설정한 형식은 해당 비디오에 기억됩니다. 복원하면 모든 비디오를 파일에서 다시 읽습니다."
+          }
+        }
+      }
+    },
+    "Forget the format chosen for every video?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要清除为所有视频选择的格式吗?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要清除為所有影片選擇的格式嗎?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのビデオで選択したフォーマットを消去しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 비디오에 대해 선택한 형식을 지우시겠습니까?"
+          }
+        }
+      }
     }
   }
 }

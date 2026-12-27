@@ -10,8 +10,8 @@ struct PlaybackSettings: View {
     @State private var isConfirmingClear = false
 
     var body: some View {
-        SettingsForm(title: "Playback") {
-            Section {
+        SettingsPage(title: "Playback") {
+            SettingsSection {
                 Toggle(isOn: $player.resumesPlayback) {
                     SettingLabel(
                         "Resume Playback",
@@ -42,15 +42,37 @@ struct PlaybackSettings: View {
                     }
                 }
             }
-            Section {
-                Picker(selection: $interface.endAction) {
-                    Text("Play Next").tag(EndAction.next)
-                    Text("Stay on Last Frame").tag(EndAction.stay)
-                    Text("Close Player").tag(EndAction.close)
-                } label: {
-                    SettingLabel("When a Video Ends", detail: nil, symbol: "stop.circle")
-                }
+            SettingsSection {
+                SettingChoice(
+                    "When a Video Ends", symbol: "stop.circle",
+                    options: [
+                        (EndAction.next, String(localized: "Play Next")),
+                        (.stay, String(localized: "Stay on Last Frame")),
+                        (.close, String(localized: "Close Player")),
+                    ],
+                    selection: $interface.endAction
+                )
             }
+            #if os(visionOS)
+            // On iOS this is with the touch gestures, which the headset has few of.
+            SettingsSection {
+                FastSeekBarToggle(isOn: $interface.seekbarKeyframes)
+            }
+            #endif
+        }
+    }
+}
+
+private struct FastSeekBarToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            SettingLabel(
+                "Fast Seek Bar",
+                detail: "Jump between keyframes while dragging; land exactly on release.",
+                symbol: "forward.frame"
+            )
         }
     }
 }
@@ -59,8 +81,8 @@ struct VideoSettings: View {
     @Binding var player: PlayerOptions
 
     var body: some View {
-        SettingsForm(title: "Video") {
-            Section {
+        SettingsPage(title: "Video") {
+            SettingsSection {
                 Toggle(isOn: $player.usesHardwareDecoding) {
                     SettingLabel(
                         "Hardware Decoding",
@@ -83,7 +105,7 @@ struct VideoSettings: View {
                     )
                 }
             }
-            Section {
+            SettingsSection {
                 Toggle(isOn: $player.outputsHDR) {
                     SettingLabel(
                         "HDR Output",
@@ -100,11 +122,9 @@ struct AudioSettings: View {
     @Binding var player: PlayerOptions
 
     var body: some View {
-        SettingsForm(title: "Audio") {
-            Section {
+        SettingsPage(title: "Audio") {
+            SettingsSection(footer: "Which track to pick when a video has several.") {
                 LanguagePicker("Audio Language", symbol: "waveform", selection: $player.audioLanguage)
-            } footer: {
-                Text("Which track to pick when a video has several.")
             }
         }
     }
@@ -115,8 +135,8 @@ struct SubtitleSettings: View {
     @State private var fontFamilies = FontLibrary.families()
 
     var body: some View {
-        SettingsForm(title: "Subtitles") {
-            Section {
+        SettingsPage(title: "Subtitles") {
+            SettingsSection {
                 LanguagePicker("Subtitle Language", symbol: "captions.bubble", selection: $player.subtitleLanguage)
                 Toggle(isOn: $player.loadsExternalSubtitles) {
                     SettingLabel(
@@ -126,7 +146,7 @@ struct SubtitleSettings: View {
                     )
                 }
             }
-            Section {
+            SettingsSection(footer: "100 puts subtitles at the bottom; lower values move them up. Fonts come from the fonts folder inside the mpv folder. Subtitles with their own styling may ignore the font and position.") {
                 SettingSlider(
                     title: "Subtitle Size",
                     symbol: "textformat.size",
@@ -146,16 +166,11 @@ struct SubtitleSettings: View {
                     range: 60...100,
                     step: 1
                 )
-                Picker(selection: $player.subtitleFont) {
-                    Text("Default").tag(String?.none)
-                    ForEach(fontOptions, id: \.self) { family in
-                        Text(family).tag(String?.some(family))
-                    }
-                } label: {
-                    SettingLabel("Font", detail: nil, symbol: "textformat")
-                }
-            } footer: {
-                Text("100 puts subtitles at the bottom; lower values move them up. Fonts come from the fonts folder inside the mpv folder. Subtitles with their own styling may ignore the font and position.")
+                SettingChoice(
+                    "Font", symbol: "textformat",
+                    options: [(String?.none, String(localized: "Default"))] + fontOptions.map { (String?.some($0), $0) },
+                    selection: $player.subtitleFont
+                )
             }
         }
     }
@@ -177,28 +192,33 @@ struct GestureSettings: View {
     private static let seekSteps = [5, 10, 15, 30]
     private static let holdSpeeds = [1.5, 2, 2.5, 3, 4]
 
+    #if os(visionOS)
+    private static let title: LocalizedStringKey = "Space & Gestures"
+    #else
+    private static let title: LocalizedStringKey = "Gestures"
+    #endif
+
     var body: some View {
-        SettingsForm(title: "Gestures") {
-            Section {
-                Picker(selection: $interface.doubleTapSeek) {
-                    Text("Play / Pause").tag(0)
-                    ForEach(doubleTapOptions, id: \.self) { seconds in
-                        Text("Seek \(seconds) s").tag(seconds)
-                    }
-                } label: {
-                    SettingLabel("Double Tap Sides", detail: nil, symbol: "hand.tap")
-                }
-                Picker(selection: $interface.holdSpeed) {
-                    ForEach(holdSpeedOptions, id: \.self) { speed in
-                        Text(verbatim: String(format: "%g×", speed)).tag(speed)
-                    }
-                } label: {
-                    SettingLabel("Hold to Speed Up", detail: nil, symbol: "forward")
-                }
-            } footer: {
-                Text("A double tap in the middle always plays or pauses.")
+        SettingsPage(title: Self.title) {
+            #if os(visionOS)
+            SpaceSettingsSection()
+            #endif
+            SettingsSection(footer: "A double tap in the middle always plays or pauses.") {
+                SettingChoice(
+                    "Double Tap Sides", symbol: "hand.tap",
+                    options: [(0, String(localized: "Play / Pause"))]
+                        + doubleTapOptions.map { ($0, String(localized: "Seek \($0) s")) },
+                    selection: $interface.doubleTapSeek
+                )
+                SettingChoice(
+                    "Hold to Speed Up", symbol: "forward",
+                    options: holdSpeedOptions.map { ($0, String(format: "%g×", $0)) },
+                    selection: $interface.holdSpeed
+                )
             }
-            Section {
+            #if !os(visionOS)
+            // The headset has no brightness of its own to set, and its volume is the crown's.
+            SettingsSection {
                 Toggle(isOn: $interface.brightnessGesture) {
                     SettingLabel(
                         "Brightness",
@@ -213,21 +233,20 @@ struct GestureSettings: View {
                         symbol: "speaker.wave.2"
                     )
                 }
-                Picker(selection: $interface.swapsGestureSides) {
-                    Text("Brightness Left, Volume Right").tag(false)
-                    Text("Volume Left, Brightness Right").tag(true)
-                } label: {
-                    SettingLabel("Sides", detail: nil, symbol: "rectangle.split.2x1")
-                }
+                SettingChoice(
+                    "Sides", symbol: "rectangle.split.2x1",
+                    options: [
+                        (false, String(localized: "Brightness Left, Volume Right")),
+                        (true, String(localized: "Volume Left, Brightness Right")),
+                    ],
+                    selection: $interface.swapsGestureSides
+                )
             }
-            Section {
-                Toggle(isOn: $interface.seekbarKeyframes) {
-                    SettingLabel(
-                        "Fast Seek Bar",
-                        detail: "Jump between keyframes while dragging; land exactly on release.",
-                        symbol: "forward.frame"
-                    )
-                }
+            #endif
+            SettingsSection(footer: "Bindings written in input.conf take precedence over the gestures on this page.") {
+                #if !os(visionOS)
+                FastSeekBarToggle(isOn: $interface.seekbarKeyframes)
+                #endif
                 SettingSlider(
                     title: "Swipe Sensitivity",
                     symbol: "hand.draw",
@@ -236,8 +255,6 @@ struct GestureSettings: View {
                     range: 0.03...0.4,
                     step: 0.01
                 )
-            } footer: {
-                Text("Bindings written in input.conf take precedence over the gestures on this page.")
             }
         }
     }
@@ -260,20 +277,15 @@ struct StorageSettings: View {
     private static let bufferSizes = [64, 300, 500]
 
     var body: some View {
-        SettingsForm(title: "Cache & Storage") {
-            Section {
-                Picker(selection: $player.readAheadMegabytes) {
-                    Text("Default").tag(Int?.none)
-                    ForEach(bufferOptions, id: \.self) { megabytes in
-                        Text(verbatim: "\(megabytes) MB").tag(Int?.some(megabytes))
-                    }
-                } label: {
-                    SettingLabel("Read-Ahead Buffer", detail: nil, symbol: "arrow.down.to.line")
-                }
-            } footer: {
-                Text("How much of a video is loaded ahead of playback. A larger buffer rides out slow moments on network files and uses more memory.")
+        SettingsPage(title: "Cache & Storage") {
+            SettingsSection(footer: "How much of a video is loaded ahead of playback. A larger buffer rides out slow moments on network files and uses more memory.") {
+                SettingChoice(
+                    "Read-Ahead Buffer", symbol: "arrow.down.to.line",
+                    options: [(Int?.none, String(localized: "Default"))] + bufferOptions.map { (Int?.some($0), "\($0) MB") },
+                    selection: $player.readAheadMegabytes
+                )
             }
-            Section {
+            SettingsSection(footer: "Thumbnails are made again the next time a video is shown.") {
                 Toggle(isOn: $interface.remoteThumbnails) {
                     SettingLabel(
                         "Thumbnails for Server Files",
@@ -294,8 +306,6 @@ struct StorageSettings: View {
                     }
                 }
                 .disabled(thumbnailBytes == 0)
-            } footer: {
-                Text("Thumbnails are made again the next time a video is shown.")
             }
         }
     }

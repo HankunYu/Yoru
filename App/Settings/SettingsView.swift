@@ -4,11 +4,34 @@ import SwiftUI
 /// options read and write single lines of `mpv.conf` and `script-opts/yoru.conf`, and the
 /// same files can also be edited as text.
 struct SettingsView: View {
+    #if !os(visionOS)
     @Environment(\.dismiss) private var dismiss
+    #endif
     @State private var player = PlayerOptions.load()
     @State private var interface = YoruOptions.load()
 
     var body: some View {
+        root
+            .onChange(of: player) { previous, current in current.save(changedFrom: previous) }
+            .onChange(of: interface) { _, current in
+                current.save()
+                MediaPreviewStore.shared.rendersRemoteFiles = current.remoteThumbnails
+            }
+            // The files may have been edited as text in the meantime.
+            .onAppear(perform: reload)
+            .preferredColorScheme(.dark)
+            .tint(Theme.accent)
+    }
+
+    #if os(visionOS)
+    // The headset has the room for the pages beside their list.
+    private var root: some View {
+        SettingsColumns(interface: $interface, reload: reload) { category in
+            page(for: category)
+        }
+    }
+    #else
+    private var root: some View {
         NavigationStack {
             SettingsForm(title: "Settings") {
                 Section {
@@ -23,24 +46,20 @@ struct SettingsView: View {
                     Text("Options are saved to the configuration files below and apply to the next video you open.")
                 }
                 configurationSection
-                aboutSection
+                Section {
+                    AboutRows(interface: $interface)
+                } header: {
+                    Text("About")
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .onChange(of: player) { previous, current in current.save(changedFrom: previous) }
-            .onChange(of: interface) { _, current in
-                current.save()
-                MediaPreviewStore.shared.rendersRemoteFiles = current.remoteThumbnails
-            }
-            // The files may have been edited as text in the meantime.
-            .onAppear(perform: reload)
         }
-        .preferredColorScheme(.dark)
-        .tint(Theme.accent)
     }
+    #endif
 
     private func reload() {
         // Compare first: assigning an equal value must not trigger a save.
@@ -63,6 +82,7 @@ struct SettingsView: View {
         }
     }
 
+    #if !os(visionOS)
     private var configurationSection: some View {
         Section {
             ForEach(ConfigFile.allCases) { file in
@@ -78,33 +98,11 @@ struct SettingsView: View {
             Text("Edit the files directly for anything not listed above. They are the same files mpv uses on a desktop, and live in the mpv folder inside YORU in the Files app, next to fonts and scripts.")
         }
     }
-
-    private var aboutSection: some View {
-        Section {
-            LabeledContent("Version", value: Self.version)
-            LabeledContent("Player Core", value: "mpv")
-            Toggle(isOn: $interface.diagnostics) {
-                SettingLabel(
-                    "Diagnostics",
-                    detail: "Adds an overlay to the player's menu showing the display and rendering state, for troubleshooting.",
-                    symbol: "stethoscope"
-                )
-            }
-        } header: {
-            Text("About")
-        }
-    }
-
-    private static var version: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "-"
-        let build = info?["CFBundleVersion"] as? String ?? "-"
-        return "\(version) (\(build))"
-    }
+    #endif
 }
 
 /// The pages Settings is divided into.
-private enum SettingsCategory: CaseIterable, Identifiable {
+enum SettingsCategory: CaseIterable, Identifiable {
     case playback
     case video
     case audio
@@ -121,7 +119,12 @@ private enum SettingsCategory: CaseIterable, Identifiable {
         case .video: "Video"
         case .audio: "Audio"
         case .subtitles: "Subtitles"
-        case .gestures: "Gestures"
+        case .gestures:
+            #if os(visionOS)
+            "Space & Gestures"
+            #else
+            "Gestures"
+            #endif
         case .shaders: "Shaders"
         case .storage: "Cache & Storage"
         }

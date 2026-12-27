@@ -590,6 +590,16 @@ enum PresentationStore {
         write(entries(in: defaults).filter { $0.location != location }, in: defaults)
     }
 
+    /// How many files have something chosen for them.
+    static func count(in defaults: UserDefaults = .standard) -> Int {
+        entries(in: defaults).count
+    }
+
+    /// Lets go of what was chosen for every file.
+    static func forgetAll(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key)
+    }
+
     private static func write(_ entries: [Entry], in defaults: UserDefaults) {
         if let data = try? JSONEncoder().encode(entries) {
             defaults.set(data, forKey: key)

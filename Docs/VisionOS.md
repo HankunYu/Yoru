@@ -1235,8 +1235,7 @@ segmented controls were still the system's, lit the system's way.
   Each says what it is to accessibility (a toggle, a slider, the chosen one).
 - **What stays the system's**: alerts and their text fields, the keyboard, a context
   menu (deleting a shader group), the window's own bar. The app cannot draw those.
-  The app's settings page and the browser's bars are still the system's; they come
-  with the settings page redone for the headset.
+  The browser's bars are still the system's.
 
 **The seek bar** (the user: looked at and held it was wrong; the spec is Codex's).
 It was stretched along its height when looked at, after being cut to a capsule, so its
@@ -1261,6 +1260,40 @@ with the new controls, and by the tests. Nothing that answers to the eyes can be
 there: the highlight, the bar's three thicknesses and the handle wait for the headset.
 What Codex asks to be looked at there: the ends stay round, held is one thickness
 wherever the eyes go, letting go while looking returns to 8 and otherwise to 4.
+
+### The app's settings for the headset (user, 2026-12-27)
+
+The user: the settings page was iOS's carried over, and has to be made for the
+headset; the configuration file editor stays.
+
+- **Two columns** (`SettingsColumns`): the pages' list at the left, the page chosen
+  beside it. Going from one page to another is one pinch and nothing is pushed. The
+  list has the categories, the three configuration files and About, which on iOS are
+  sections of the root form. iOS keeps its form and its navigation.
+- **The pages are shared, the controls are by platform.** A page is written once from
+  `SettingsPage`, `SettingsSection`, `SettingChoice`, `SettingSlider` and plain
+  toggles and buttons. On iOS these are a form, sections, pickers and the system's
+  slider, as before. On the headset they are a column of groups with the app's own
+  controls: a toggle is a row with a drawn switch, a choice is its values side by
+  side under the label, a button is a row lit as a row.
+- **Space & Gestures** takes the place of Gestures on the headset:
+  - what the headset alone has: Hand Gestures and Dark Surroundings (the same two
+    switches the player's Space page has), and Restore Automatic Formats, which
+    forgets the format chosen for every video, with their number and a confirmation;
+  - what it shares with iOS and does read (Codex's correction of Claude, who had said
+    the page did nothing here): the double tap's step, the hold's speed, the swipe's
+    sensitivity;
+  - left out: the brightness and volume drags and their sides, which the headset has
+    no use for. Their options stay in the file and are simply not offered.
+  - Fast Seek Bar is on the Playback page here, there being no touch-gesture page
+    for it to be on.
+- **What stays the system's**: the shaders' pages (lists that are reordered, deleted
+  from and pushed into, a file importer) and the text editor of a configuration file
+  or a shader. They stand on the window's glass like the other pages, but their rows
+  and bars are lit the system's way. Open: whether the shaders' pages are redrawn.
+
+Checked in the simulator by pictures of every page in zh-Hans. Not checked: pinching
+anything, the confirmation, other languages, the headset.
 
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
