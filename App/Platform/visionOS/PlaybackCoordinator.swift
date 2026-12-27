@@ -51,7 +51,7 @@ final class PlaybackCoordinator {
             followHands()
         }
     }
-    /// Whether the system shows the immersive space right now.
+    /// Whether the immersive space is there right now, with its view.
     private(set) var isSpaceOpen = false
 
     let output = TextureOutput()
@@ -89,8 +89,19 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var scenes: SceneActions?
     // The windows the system shows now.
     @ObservationIgnored private var liveWindows: Set<Window> = []
-    // When the player's window was last asked for: it takes a moment to be there.
-    @ObservationIgnored private var playerRequested: ContinuousClock.Instant?
+    // Counts the playbacks, so that what is known of one is not taken for the next.
+    @ObservationIgnored private var playback = 0
+    // The playback the player's window was last seen showing.
+    @ObservationIgnored private var playerShownFor: Int?
+    // The player's window as it was last asked for: it takes a moment to be there.
+    @ObservationIgnored private var playerRequest: (playback: Int, at: ContinuousClock.Instant, attempt: Int)?
+    // When the app last came back to the foreground.
+    @ObservationIgnored private var returned: ContinuousClock.Instant?
+    // Whether the system has the space up, by what it was asked and answered.
+    @ObservationIgnored private var isSpaceUp = false
+    // The view of the space that is there.
+    @ObservationIgnored private var mountedSpace: UUID?
+    @ObservationIgnored private var spaceReport: Task<Void, Never>?
     @ObservationIgnored private var windowCheck: Task<Void, Never>?
     @ObservationIgnored private var spaceChange: Task<Void, Never>?
     @ObservationIgnored private var recentering: Task<Void, Never>?
@@ -109,12 +120,14 @@ final class PlaybackCoordinator {
     /// playback ends, by the user or on its own.
     func play(_ target: PlaybackTarget, onClose: @escaping () -> Void) {
         shutDown()
+        playback += 1
         opened = target
         current = target
         self.onClose = onClose
         suspended = nil
         adoptPresentation(of: target)
         place = presentation.isImmersive ? .space : .window
+        Log.scene("Playing, playback \(playback); \(sceneState)")
         start()
         arrangeWindows()
     }
@@ -122,6 +135,7 @@ final class PlaybackCoordinator {
     /// Ends the playback.
     func close() {
         guard isActive else { return }
+        Log.scene("Closing playback \(playback)")
         let onClose = onClose
         shutDown()
         onClose?()
@@ -165,15 +179,17 @@ final class PlaybackCoordinator {
     /// in the background with the app.
     func window(_ window: Window, isLive: Bool) {
         guard isLive != liveWindows.contains(window) else { return }
-        Log.app.info("Window \(window.rawValue, privacy: .public) \(isLive ? "shown" : "gone", privacy: .public), playing \(self.isActive), foreground \(self.isInForeground)")
+        Log.scene("Window \(window.rawValue) \(isLive ? "shown" : "gone"); \(sceneState)")
         if isLive {
             liveWindows.insert(window)
+            if window == .player, isActive { playerShownFor = playback }
         } else {
             liveWindows.remove(window)
             // Closed under a playback, the player's window was the app's last, and an
             // app without one leaves the foreground: the browser comes at once. Should
             // the app only be on its way out, the browser leaves again on the way back.
             if window == .player, isActive, !liveWindows.contains(.browser) {
+                Log.scene("Opening the browser in place of the player's window")
                 scenes?.openWindow(id: Window.browser.rawValue)
             }
         }
@@ -183,39 +199,74 @@ final class PlaybackCoordinator {
     /// Shows the window that belongs to what the app is doing, and not the other. With
     /// a delay where what happened is only known a moment later: a window leaves the
     /// screen the same way whether it was closed or the headset taken off.
+    ///
+    /// What is known is kept by playback (`playback` counts them), so that nothing
+    /// left over from one decides for the next: the player's window is asked for when
+    /// this playback has not been shown in one, and its going away ends the playback
+    /// only when this playback had been shown in it. A time alone used to stand for
+    /// "asked for": set on the way back to the foreground without asking, it kept the
+    /// next file from getting its window and then ended it as closed (the user: one
+    /// 180° file closed, the next never seen).
     private func arrangeWindows(after delay: Duration = .zero) {
         windowCheck?.cancel()
         windowCheck = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard let self, !Task.isCancelled, isInForeground, let scenes else { return }
-            if isActive {
-                if liveWindows.contains(.player) {
-                    playerRequested = nil
-                    if liveWindows.contains(.browser) {
-                        scenes.dismissWindow(id: Window.browser.rawValue)
-                    }
-                } else if let playerRequested, .now - playerRequested < .seconds(5) {
-                    arrangeWindows(after: .seconds(1))
-                } else if playerRequested == nil, delay == .zero {
-                    playerRequested = .now
-                    scenes.openWindow(id: Window.player.rawValue)
-                    arrangeWindows(after: .seconds(1))
-                } else {
-                    // The player's window was closed: that ends the playback.
-                    Log.app.info("Player window closed: ending the playback")
-                    playerRequested = nil
-                    close()
-                }
-            } else {
-                playerRequested = nil
+            guard isActive else {
+                playerRequest = nil
                 if !liveWindows.contains(.browser) {
+                    Log.scene("Opening the browser: nothing plays")
                     scenes.openWindow(id: Window.browser.rawValue)
                 }
                 if liveWindows.contains(.player) {
+                    Log.scene("Closing the player's window: nothing plays")
                     scenes.dismissWindow(id: Window.player.rawValue)
                 }
+                return
+            }
+            if liveWindows.contains(.player) {
+                playerShownFor = playback
+                playerRequest = nil
+                if liveWindows.contains(.browser) {
+                    Log.scene("Closing the browser: playback \(playback) has its window")
+                    scenes.dismissWindow(id: Window.browser.rawValue)
+                }
+            } else if playerShownFor == playback {
+                // Shown and gone. On the way back to the foreground the windows report
+                // themselves one by one: only after that is it the user's doing.
+                if let returned, .now - returned < Self.returnGrace {
+                    arrangeWindows(after: .seconds(1))
+                } else {
+                    Log.scene("The player's window was closed: ending playback \(playback)")
+                    close()
+                }
+            } else if let request = playerRequest, request.playback == playback, .now - request.at < Self.windowWait {
+                // Asked for, and on its way.
+                arrangeWindows(after: .milliseconds(500))
+            } else if playerRequest?.playback == playback, playerRequest?.attempt == Self.windowAttempts {
+                Log.app.error("The player's window did not come for playback \(self.playback)")
+                Log.scene("The player's window did not come: ending playback \(playback)")
+                close()
+            } else {
+                let attempt = playerRequest?.playback == playback ? (playerRequest?.attempt ?? 0) + 1 : 1
+                playerRequest = (playback, .now, attempt)
+                Log.scene("Asking for the player's window, playback \(playback), attempt \(attempt)")
+                scenes.openWindow(id: Window.player.rawValue)
+                arrangeWindows(after: .milliseconds(500))
             }
         }
+    }
+
+    // How long the player's window is waited for before it is asked for again, how
+    // often it is asked for, and how long the windows have to report themselves back.
+    private static let windowWait = Duration.seconds(3)
+    private static let windowAttempts = 2
+    private static let returnGrace = Duration.seconds(3)
+
+    private var sceneState: String {
+        "playback \(isActive ? String(playback) : "none"), windows \(liveWindows.map(\.rawValue).sorted()), "
+            + "shown for \(playerShownFor.map(String.init) ?? "none"), foreground \(isInForeground), "
+            + "place \(place), space \(isSpaceUp ? "up" : "down") \(mountedSpace == nil ? "unmounted" : "mounted")"
     }
 
     /// Opens the immersive space while the picture belongs there, and closes it when it
@@ -223,23 +274,41 @@ final class PlaybackCoordinator {
     /// closing it is not undone here, but when the app is active again.
     ///
     /// One change at a time, and again until the space is what is wanted: what is
-    /// wanted may change while the system is still opening or closing. Asked to open
-    /// while the last close was under way, the space was left closed for good, and a
-    /// picture for it played unseen (the user: one 180° file closed, the next opened).
+    /// wanted may change while the system is still opening or closing.
+    ///
+    /// Two things are kept apart. `isSpaceUp` is what the system was last asked for and
+    /// answered; `mountedSpace` is the view that is really there, which comes and goes
+    /// a moment apart from the answers, and not always in their order.
     private func arrangeSpace() {
-        guard spaceChange == nil, let scenes else { return }
+        guard spaceChange == nil else { return }
         spaceChange = Task { [weak self] in
-            while let self {
-                if place == .space, isInForeground, !isSpaceOpen {
-                    if case .opened = await scenes.openImmersiveSpace(id: PictureSpace.id) {
-                        isSpaceOpen = true
-                    } else {
+            // The actions are taken anew each time: those of a window that has gone
+            // may no longer do anything.
+            while let self, let scenes {
+                if place == .space, isInForeground, !isSpaceUp {
+                    let asked = playback
+                    Log.scene("Opening the space for playback \(asked)")
+                    let result = await scenes.openImmersiveSpace(id: PictureSpace.id)
+                    if case .opened = result {
+                        Log.scene("The space opened; \(sceneState)")
+                        isSpaceUp = true
+                        continue
+                    }
+                    // Refused. It may be up all the same, the last one's leaving having
+                    // been told late: the view says so within a moment.
+                    Log.scene("The space did not open (\(result)); \(sceneState)")
+                    try? await Task.sleep(for: .seconds(1))
+                    if mountedSpace != nil {
+                        isSpaceUp = true
+                    } else if asked == playback, isActive, place == .space, isInForeground {
                         Log.app.error("The immersive space did not open")
                         spaceWasLost()
                     }
-                } else if place != .space, isSpaceOpen {
+                } else if place != .space, isSpaceUp {
+                    Log.scene("Closing the space")
                     await scenes.dismissImmersiveSpace()
-                    isSpaceOpen = false
+                    Log.scene("The space closed")
+                    isSpaceUp = false
                 } else {
                     break
                 }
@@ -248,11 +317,24 @@ final class PlaybackCoordinator {
         }
     }
 
-    func spaceDidOpen() {
+    /// The space's view is there. `id` names that view: an earlier one may still be on
+    /// its way out.
+    func spaceDidOpen(_ id: UUID) {
+        mountedSpace = id
+        isSpaceUp = true
         isSpaceOpen = true
         spaceLoss?.cancel()
+        Log.scene("The space's view appeared; \(sceneState)")
         stage.enter()
         followHands()
+        // What the picture stands on a moment later: the place to look when a file
+        // plays and is not seen.
+        spaceReport?.cancel()
+        spaceReport = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled else { return }
+            Log.scene("Three seconds into the space: \(stage.report), material \(output.material != nil), \(sceneState)")
+        }
     }
 
     // MARK: - Recentering
@@ -289,26 +371,36 @@ final class PlaybackCoordinator {
         }
     }
 
-    /// The space is gone: closed by the app, or by the system (the crown, or the app
-    /// leaving the foreground).
-    func spaceDidClose() {
+    /// The space's view is gone: closed by the app, or by the system (the crown, or
+    /// the app leaving the foreground). Only the view that is there counts: one that
+    /// leaves after the next has come takes nothing with it.
+    func spaceDidClose(_ id: UUID) {
+        guard id == mountedSpace else {
+            Log.scene("An earlier view of the space disappeared; \(sceneState)")
+            return
+        }
+        mountedSpace = nil
         isSpaceOpen = false
+        Log.scene("The space's view disappeared; \(sceneState)")
         recentering?.cancel()
+        spaceReport?.cancel()
         stage.leave()
         followHands()
-        // The app's own doing (the picture no longer belongs there, or a change is
-        // still under way): nothing was lost, and what is wanted by now is seen to.
-        if place != .space || spaceChange != nil {
-            arrangeSpace()
+        // The app's own doing (a change is under way): the answer to it says the rest.
+        guard spaceChange == nil else { return }
+        isSpaceUp = false
+        if place != .space {
             return
         }
         // Closed under a playback that goes on. Not when the app is on its way out of
         // the foreground, which is only known a moment later: then the space is opened
-        // again on the way back.
+        // again on the way back. And only for the playback it was closed under.
+        let lost = playback
         spaceLoss?.cancel()
         spaceLoss = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard let self, !Task.isCancelled, isInForeground, !isSpaceOpen, place == .space else { return }
+            guard let self, !Task.isCancelled, isInForeground, lost == playback, isActive,
+                  mountedSpace == nil, place == .space else { return }
             spaceWasLost()
         }
     }
@@ -319,7 +411,7 @@ final class PlaybackCoordinator {
     /// choice); the place in the file is kept as at any end.
     private func spaceWasLost() {
         if presentation.isImmersive {
-            Log.app.info("Left the space under a surrounding picture: ending the playback")
+            Log.scene("Left the space under a surrounding picture: ending playback \(playback)")
             close()
         } else {
             place = .window
@@ -332,10 +424,11 @@ final class PlaybackCoordinator {
     func setInForeground(_ isInForeground: Bool) {
         guard isInForeground != self.isInForeground else { return }
         self.isInForeground = isInForeground
+        Log.scene("The app is \(isInForeground ? "active" : "not active"); \(sceneState)")
         if !isInForeground { spaceLoss?.cancel() }
         if isInForeground {
             // The windows report themselves back one by one.
-            if isActive { playerRequested = .now }
+            returned = .now
             arrangeWindows(after: .seconds(1))
             arrangeSpace()
         }

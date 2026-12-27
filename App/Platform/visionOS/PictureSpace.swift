@@ -5,6 +5,8 @@ import SwiftUI
 struct PictureSpace: View {
     static let id = "picture"
     let coordinator: PlaybackCoordinator
+    // Names this view of the space: the last one may leave after this one has come.
+    @State private var id = UUID()
 
     var body: some View {
         // Read here, so that a new picture runs the update.
@@ -18,8 +20,8 @@ struct PictureSpace: View {
         }
         .modifier(PictureGestures(coordinator: coordinator, surface: coordinator.stage))
         .onWorldRecenter { phase in coordinator.worldRecenter(phase) }
-        .onAppear { coordinator.spaceDidOpen() }
-        .onDisappear { coordinator.spaceDidClose() }
+        .onAppear { coordinator.spaceDidOpen(id) }
+        .onDisappear { coordinator.spaceDidClose(id) }
     }
 }
 

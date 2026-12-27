@@ -129,44 +129,33 @@ final class SpaceStage: PictureSurface {
     }
 
     /// The system recentered the world: its origin is now under the viewer, facing the
-    /// way they do, and that is where the picture goes. Not by the head's pose: for a
-    /// moment after the system is done the pose is still told in the old world, and a
-    /// picture placed by it stood off by as much as the viewer had turned (found on
-    /// the headset: only a second recentering got it right).
+    /// way they do. Whatever stood along the old origin the system has brought along
+    /// by that alone, and rightly (the user); a picture the app had put elsewhere is
+    /// brought to the origin here. Its height stays: it was the viewer's.
+    ///
+    /// Not by the head's pose: for a moment after the system is done the pose is still
+    /// told in the old world, and a picture placed by it stood off by as much as the
+    /// viewer had turned (found on the headset: only a second recentering got it
+    /// right). Nor is the pose looked at again later: that moved the picture a second
+    /// time (the user).
     func recenterOnNewWorld() {
         placement?.cancel()
-        let height = tracking.head?.columns.3.y ?? pivot.position.y
-        pivot.position = [0, height, 0]
+        pivot.position = [0, pivot.position.y, 0]
         heading = simd_quatf(angle: 0, axis: [0, 1, 0])
         orient()
         pivot.isEnabled = true
         isPlaced = true
-        Log.player.info("Recentered on the new world, head height \(height)")
-        // Looked at again once the pose has caught up: should the origin not be where
-        // it is taken to be, the head says so.
-        placement = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard let self, !Task.isCancelled, let head = tracking.head else { return }
-            let forward = -SIMD3(head.columns.2.x, head.columns.2.y, head.columns.2.z)
-            let bearing = SIMD2(forward.x, forward.z)
-            guard simd_length(bearing) >= 0.2 else { return }
-            let off = abs(atan2(-bearing.x, -bearing.y))
-            let away = simd_length(SIMD2(head.columns.3.x, head.columns.3.z))
-            Log.player.info("A second after recentering the head is \(off * 180 / .pi)° and \(away) m off the origin")
-            if off > Self.originTolerance.angle || away > Self.originTolerance.distance {
-                stand(at: head, keepsHeadingAtPole: false)
-            }
-        }
     }
-
-    // How far the head may be from the new world's origin a second after recentering
-    // before the origin is not believed: more than a head moves by itself in that time.
-    private static let originTolerance = (angle: Float(20 * Double.pi / 180), distance: Float(0.4))
 
     /// Stops a placement that has not happened yet.
     func cancelRecentering() {
         guard isPlaced else { return }
         placement?.cancel()
+    }
+
+    /// What the picture stands on, for the log.
+    var report: String {
+        "root in a scene \(root.scene != nil), pivot enabled \(pivot.isEnabled), placed \(isPlaced), surface \(surface != nil)"
     }
 
     /// Sets the picture level again, keeping where it faces.

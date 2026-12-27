@@ -880,14 +880,15 @@ set the picture toward the panel. Agreed with the user after Codex's review of t
 
 - **The crown is the way to recenter.** `PictureSpace` listens with `onWorldRecenter`
   (visionOS 26); a countdown of the app's own that is running is dropped: the crown
-  wins. When the system is done the picture goes to the new world's origin, facing
-  along it, at the head's height (`SpaceStage.recenterOnNewWorld`): the origin is then
-  under the viewer and faces as they do. Placing by the head's pose at that moment was
-  the first attempt and wrong on the headset (user): the event arrives, but the pose
-  is still told in the old world for a moment, so the picture stood off by as much as
-  the viewer had turned and only a second recentering got it right. A second later
-  the pose is looked at once more and logged; only if the head is then far from the
-  origin (20°, 0.4 m) is the picture placed by it. Not yet confirmed on the headset.
+  wins. The system brings along whatever stood along the old origin, and rightly
+  (user); when it is done the app only puts the picture on the new origin, facing
+  along it, at the height it had (`SpaceStage.recenterOnNewWorld`), which matters for
+  a picture the app's own button had put elsewhere. Two things were tried and dropped.
+  Placing by the head's pose at that moment: the pose is still told in the old world,
+  the picture stood off by as much as the viewer had turned and only a second
+  recentering got it right. Looking at the pose again a second later: that moved the
+  picture a second time. Open (user): the controls' window seems not to end up in the
+  right place after the system recenters; a window's place is the system's.
 - **The app's button is "Recenter in 2 Seconds"** (`recenterSoon`). The panel closes, a
   line says to face where the picture should be, and the head is read when the time is
   up: asking is done facing a panel, which is not where the picture is wanted.
@@ -921,6 +922,35 @@ until the space is what is wanted, and a close of the app's own doing is not tak
 the user leaving. In the simulator a 180° file, a flat one and a 180° one opened within
 half a second and within a second end with the picture in the space. The user's own
 steps (close, then pick in the browser) are not confirmed on the headset yet.
+
+### Scenes kept by playback (user, 2026-12-27)
+
+The fix above did not help on the headset: a 180° file closed with the system's button,
+the next one picked, and no picture ever came, with sound now and then. Read with Codex
+(not reproduced, no log from the headset yet), the likeliest path is in the windows.
+The player's window is the app's only one when it is closed, so the app goes inactive
+and comes back; coming back, the coordinator noted the player's window as asked for
+without asking. The next file then waited for a window nobody had asked for and after
+five seconds was ended as "window closed". mpv's log from the headset fits (a playback
+ended by the app four seconds in) but holds one playback only.
+
+What changed in `PlaybackCoordinator`:
+
+- Playbacks are counted. The window is asked for when this playback has not been shown
+  in one (twice at most, three seconds apart, then the playback ends with an error in
+  the log); its going away ends the playback only when this playback had been shown in
+  it. Coming back to the foreground has its own grace of three seconds.
+- A timer left by one playback (the space lost, the space not opened) does not end
+  the next.
+- The space: `isSpaceUp` is what the system was asked and answered, `mountedSpace` the
+  view that is there (each `PictureSpace` has an id). A view that disappears after the
+  next has appeared takes nothing with it. A refused open waits a second for the view
+  before the picture is given up.
+- `Log.scene` writes each step, printed too in debug builds, where
+  `devicectl --console` shows it; three seconds into the space it says what the picture
+  stands on.
+
+In the simulator 180° → flat → 180° → 180° by URL goes through with the expected lines.
 
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
