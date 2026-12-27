@@ -115,16 +115,20 @@ struct GazeChoice<Value: Hashable>: View {
     }
 }
 
-/// A slider. A pinch anywhere on it moves the value from where it is by the hand's
-/// travel: the pinch is not aimed at a spot, so the value does not jump to it. Looked
-/// at, the knob grows and the track brightens.
+/// A slider with the look the system's has here: a sunken track with marks along it
+/// and a white pill for the value. A pinch anywhere on it moves the value from where
+/// it is by the hand's travel: the pinch is not aimed at a spot, so the value does not
+/// jump to it. Looked at, the track lightens and the pill grows.
 struct GazeSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double
 
     @State private var origin: Double?
-    private static let knob: CGFloat = 24
+    private static let track: CGFloat = 30
+    private static let pill = CGSize(width: 32, height: 20)
+    private static let inset: CGFloat = 5
+    private static let marks = 15
 
     init(value: Binding<Double>, in range: ClosedRange<Double>, step: Double) {
         _value = value
@@ -134,29 +138,38 @@ struct GazeSlider: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let travel = max(geometry.size.width - Self.knob, 1)
+            let travel = max(geometry.size.width - Self.pill.width - Self.inset * 2, 1)
             let span = range.upperBound - range.lowerBound
             let fraction = span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(.white.opacity(0.22))
-                    .frame(height: 6)
-                    .hoverEffect { effect, isActive, _ in
-                        effect.animation(.easeOut(duration: 0.1)) { $0.opacity(isActive ? 1.6 : 1) }
-                    }
+                    .fill(.black.opacity(0.22))
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1) }
                 Capsule()
-                    .fill(Theme.accent)
-                    .frame(width: Self.knob / 2 + travel * fraction, height: 6)
-                Circle()
+                    .fill(.white.opacity(0.08))
+                    .hoverEffect { effect, isActive, _ in
+                        effect.animation(.easeOut(duration: 0.085)) { $0.opacity(isActive ? 1 : 0) }
+                    }
+                HStack(spacing: 0) {
+                    ForEach(0..<Self.marks, id: \.self) { index in
+                        Circle()
+                            .fill(.white.opacity(0.25))
+                            .frame(width: 5, height: 5)
+                        if index < Self.marks - 1 { Spacer(minLength: 0) }
+                    }
+                }
+                .padding(.horizontal, Self.inset + Self.pill.width / 2 - 2.5)
+                Capsule()
                     .fill(.white)
                     .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                    .frame(width: Self.knob, height: Self.knob)
-                    .scaleEffect(origin == nil ? 1 : 1.2)
+                    .frame(width: Self.pill.width, height: Self.pill.height)
+                    .scaleEffect(origin == nil ? 1 : 1.12)
                     .hoverEffect { effect, isActive, _ in
-                        effect.animation(.spring(duration: 0.16, bounce: 0.1)) { $0.scaleEffect(isActive ? 1.2 : 1) }
+                        effect.animation(.spring(duration: 0.16, bounce: 0.1)) { $0.scaleEffect(isActive ? 1.12 : 1) }
                     }
-                    .offset(x: travel * fraction)
+                    .offset(x: Self.inset + travel * fraction)
             }
+            .frame(height: Self.track)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .contentShape(.hoverEffect, Rectangle())

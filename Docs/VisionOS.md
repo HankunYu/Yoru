@@ -1228,7 +1228,10 @@ segmented controls were still the system's, lit the system's way.
     a tick, in the page;
   - a slider is `GazeSlider`: a pinch anywhere on it moves the value from where it
     is by the hand's travel, as the seek bar does, since a pinch is not aimed at a
-    spot. Looked at, the knob grows.
+    spot. It has the look of the system's slider here (a sunken track of 30 points
+    with marks, a white pill): the first one drawn was a thin line with a round knob,
+    and the user found it worse than what it replaced. Looked at, the track lightens
+    and the pill grows.
   Each says what it is to accessibility (a toggle, a slider, the chosen one).
 - **What stays the system's**: alerts and their text fields, the keyboard, a context
   menu (deleting a shader group), the window's own bar. The app cannot draw those.
