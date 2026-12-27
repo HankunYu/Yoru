@@ -16,11 +16,8 @@ struct PlayerWindowView: View {
             // a picture made to surround the viewer was seen flat in the window for
             // that moment, still running (the user).
             if isInWindow, coordinator.isActive {
-                WindowPicture(output: coordinator.output, screen: screen)
+                WindowPicture(output: coordinator.output, screen: screen, model: model)
                     .modifier(PictureGestures(coordinator: coordinator, surface: screen))
-                if let model {
-                    PictureMessages(model: model)
-                }
             } else if let model {
                 SpaceControls(model: model, coordinator: coordinator)
             }
@@ -94,6 +91,12 @@ private extension PlayerWindowView {
 }
 
 /// What is said over the picture in the window: waiting, the passing messages, a notice.
+///
+/// Shown as an attachment of the picture's scene, a little in front of the screen. As
+/// a view laid over the `RealityView` it was seen for the moment it took to appear and
+/// then lay behind the picture, however far it was moved forward (the user: the mark
+/// of a held speed and of a scrub came and went; the simulator, with a message held
+/// for half a minute: gone within a second while the model still had it).
 private struct PictureMessages: View {
     let model: PlayerModel
 
@@ -103,8 +106,6 @@ private struct PictureMessages: View {
                 .allowsHitTesting(false)
             PlayerNoticeCard(model: model)
         }
-        // In front of the picture, which lies in the window's plane.
-        .offset(z: 12)
     }
 }
 
@@ -176,15 +177,24 @@ final class WindowScreen: PictureSurface {
 private struct WindowPicture: View {
     let output: TextureOutput
     let screen: WindowScreen
+    let model: PlayerModel?
+
+    private static let messages = "messages"
+    // How far in front of the screen the messages stand, in meters.
+    private static let messagesLift: Float = 0.008
 
     var body: some View {
         // Read here, so that a new picture runs the update.
         let material = output.material
         let geometry = output.geometry
         GeometryReader3D { proxy in
-            RealityView { content in
+            RealityView { content, attachments in
                 content.add(screen.root)
-            } update: { content in
+                if let messages = attachments.entity(for: Self.messages) {
+                    messages.position.z = Self.messagesLift
+                    screen.root.addChild(messages)
+                }
+            } update: { content, _ in
                 guard let material, let geometry, let mesh = try? Meshes.screen() else {
                     screen.show(nil)
                     return
@@ -194,6 +204,15 @@ private struct WindowPicture: View {
                     ModelComponent(mesh: mesh, materials: [material]),
                     size: geometry.screenSize(maxWidth: bounds.extents.x, maxHeight: bounds.extents.y)
                 )
+            } attachments: {
+                Attachment(id: Self.messages) {
+                    if let model {
+                        // As large as the window: an attachment is only as large as
+                        // what it holds.
+                        PictureMessages(model: model)
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                    }
+                }
             }
         }
         // No depth of its own: left to take what the window offers, the picture would lie

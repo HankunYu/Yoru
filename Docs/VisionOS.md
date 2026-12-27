@@ -1363,6 +1363,19 @@ anything, the confirmation, other languages, the headset.
   for the reading, with no second decoder; it needs the fork's output to hand out a
   frame before it is shown (Codex).
 
+### What is said over a flat picture (user, 2026-12-27)
+
+- **Seen:** the mark of a held speed and of a scrub came up over a flat picture in
+  the window and was gone at once; over a picture in the space it stayed.
+- **Cause:** in the window the messages (the passing mark, the sign of waiting, a
+  notice) were a view laid over the `RealityView` and moved forward. In the
+  simulator a message held for half a minute was seen for under a second while the
+  model had it all along: once it had appeared it lay behind the picture, moved
+  forward by 12 pt or by 60 pt alike.
+- **Now:** they are an attachment of the picture's scene, 8 mm in front of the
+  screen, as large as the window. Seen in the simulator: the message stays.
+- **Not checked:** the notice's buttons as an attachment, and the look on the headset.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
