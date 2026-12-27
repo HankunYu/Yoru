@@ -1033,6 +1033,29 @@ layouts drawn, the user chose the first:
 None of these is confirmed on the headset. In the simulator the bar shows the new
 button and the log says the sound was anchored to the space.
 
+### Where the app's own highlight goes (user, with Codex, 2026-12-27)
+
+The rule (user): the app's highlight where the system's does not match a target's own
+outline; the system's controls that are fine stay the system's. Codex went through
+every target by the code, not on the headset. Changed:
+
+- The panel's chips (`PanelButtonStyle`: the delay's steps, Reset, saving a look, the
+  A/B points and the rest) are lit in the chip's own outline, one shape for the face
+  and the light (`PanelChip.shape`); a disabled chip does not answer
+  (`GazeHighlight.isOn`, which the bar's buttons use now too).
+- The subtitle colors are lit as a circle of 48 pt about the dot, in their 60 pt room.
+- A disc's titles (`DiscView`) take `GazeRowStyle` in the row's outline, as the
+  playlist's rows do.
+- The round close buttons: the settings' own is lit on its 44 pt face (the style used
+  to sit on the bare symbol), and `GlassCircleButtonStyle` (the playlist's and the
+  file information's) as its circle.
+
+Left to the system: sliders, toggles, menus and segmented choices, the retry buttons
+on a notice, and the browser's list rows, toolbar, forms and sheets; the grid's cards
+already draw their own. To look at on the headset, changed only if wrong: the second
+subtitle's menu (two faces over each other?) and the row that unfolds the single
+shaders. None of this is seen on the headset yet.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

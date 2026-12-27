@@ -17,12 +17,14 @@ struct GazeHighlight<Plate: InsettableShape>: ViewModifier {
     var plateStart: CGFloat = 1
     /// How fast it all comes and goes; a small view answers faster.
     var pace: Double = 1
+    /// Whether it shows at all: what cannot be used does not answer to being looked at.
+    var isOn = true
 
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     func body(content: Content) -> some View {
         let reducesMotion = reducesMotion
-        let (scale, plateStart, pace) = (scale, plateStart, pace)
+        let (scale, plateStart, pace, isOn) = (scale, plateStart, pace, isOn)
         content
             .background {
                 ZStack {
@@ -30,7 +32,7 @@ struct GazeHighlight<Plate: InsettableShape>: ViewModifier {
                         .fill(.white.opacity(0.12))
                         .hoverEffect { effect, isActive, _ in
                             effect.animation(Self.plate(isActive, pace)) {
-                                $0.opacity(isActive ? 1 : 0)
+                                $0.opacity(isActive && isOn ? 1 : 0)
                                     .scaleEffect(isActive || reducesMotion ? 1 : plateStart)
                             }
                         }
@@ -38,16 +40,16 @@ struct GazeHighlight<Plate: InsettableShape>: ViewModifier {
                         .strokeBorder(.white.opacity(0.55), lineWidth: 1.5)
                         .hoverEffect { effect, isActive, _ in
                             effect.animation(Self.rim(isActive, pace)) {
-                                $0.opacity(isActive ? 1 : 0)
+                                $0.opacity(isActive && isOn ? 1 : 0)
                             }
                         }
                 }
             }
             .contentShape(.hoverEffect, shape)
-            .hoverEffect(.highlight, isEnabled: followsGaze)
+            .hoverEffect(.highlight, isEnabled: followsGaze && isOn)
             .hoverEffect { effect, isActive, _ in
                 effect.animation(Self.growth(isActive, pace)) {
-                    $0.scaleEffect(isActive && !reducesMotion ? scale : 1)
+                    $0.scaleEffect(isActive && isOn && !reducesMotion ? scale : 1)
                 }
             }
             // The plate, the rim and the growing go together, wherever in the view the
@@ -77,7 +79,7 @@ struct GazeButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             // Too small for a glow to wander over: the plate opens up behind it instead.
-            .modifier(GazeHighlight(shape: Circle(), scale: isEnabled ? 1.12 : 1, plateStart: 0.88, pace: 0.7))
+            .modifier(GazeHighlight(shape: Circle(), scale: 1.12, plateStart: 0.88, pace: 0.7, isOn: isEnabled))
             .contentShape(Circle())
             .opacity(isEnabled ? (configuration.isPressed ? 0.55 : 1) : 0.35)
             .scaleEffect(configuration.isPressed ? 0.92 : 1)

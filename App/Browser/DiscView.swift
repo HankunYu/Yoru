@@ -14,7 +14,12 @@ struct DiscView: View {
                     Button { onPlay(title) } label: {
                         DiscTitleRow(title: title, label: disc.label(of: title), cover: disc.coverClip(of: title))
                     }
+                    #if os(visionOS)
+                    // Lit in the row's own outline.
+                    .buttonStyle(GazeRowStyle(cornerRadius: DiscTitleRow.cornerRadius))
+                    #else
                     .buttonStyle(.plain)
+                    #endif
                 }
             }
             .padding(.horizontal, 16)
@@ -29,6 +34,8 @@ private struct DiscTitleRow: View {
     let title: BlurayDisc.Title
     let label: String
     let cover: URL?
+
+    static let cornerRadius: CGFloat = 16
 
     @State private var preview: MediaPreview?
 
@@ -60,7 +67,7 @@ private struct DiscTitleRow: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .surface(in: .rect(cornerRadius: 16))
+        .surface(in: .rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .task {
             guard let cover else { return }
             let item = BrowserItem(url: cover, kind: .file, name: cover.lastPathComponent, size: nil, modified: nil)

@@ -162,14 +162,18 @@ struct AdjustmentPanel: View {
                 .buttonStyle(PanelTargetStyle(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
                 .accessibilityAddTraits(tab == page ? .isSelected : [])
             }
-            Button("Close", systemImage: "xmark") { model.hideAdjustments() }
-                .labelStyle(.iconOnly)
-                .font(.system(size: 17, weight: .semibold))
-                .frame(width: 44, height: 44)
-                .background(.white.opacity(0.12), in: .circle)
-                .frame(width: 60, height: 76)
-                .buttonStyle(PanelTargetStyle(shape: Circle()))
-                .padding(.leading, 8)
+            // The round face is the button, and what lights up; the room around it is
+            // only room.
+            Button { model.hideAdjustments() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(.white.opacity(0.12), in: .circle)
+            }
+            .buttonStyle(PanelTargetStyle(shape: Circle()))
+            .accessibilityLabel("Close")
+            .frame(width: 60, height: 76)
+            .padding(.leading, 8)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
@@ -291,7 +295,12 @@ private struct SubtitleAdjustments: View {
                             .frame(width: PanelMetrics.dotTarget, height: PanelMetrics.dotTarget)
                             .contentShape(.rect)
                     }
+                    #if os(visionOS)
+                    // Lit as a circle about the dot, not as the square it has room in.
+                    .buttonStyle(PanelTargetStyle(shape: Circle().inset(by: 6)))
+                    #else
                     .buttonStyle(.plain)
+                    #endif
                 }
             }
         }
@@ -763,12 +772,15 @@ private struct Row<Content: View>: View {
 }
 
 private struct PanelChip: ViewModifier {
+    /// The chip's outline: of its face, and of the light on it where it is looked at.
+    static let shape = RoundedRectangle(cornerRadius: PanelMetrics.chipRadius, style: .continuous)
+
     func body(content: Content) -> some View {
         content
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 14)
             .frame(minHeight: PanelMetrics.chipHeight)
-            .background(.white.opacity(0.12), in: .rect(cornerRadius: PanelMetrics.chipRadius))
+            .background(.white.opacity(0.12), in: Self.shape)
     }
 }
 
@@ -778,6 +790,11 @@ private struct PanelButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .modifier(PanelChip())
+            #if os(visionOS)
+            // The app's own light in the chip's outline: the system's would not know it.
+            .modifier(GazeHighlight(shape: PanelChip.shape, scale: 1.03, pace: 0.7, isOn: isEnabled))
+            .contentShape(PanelChip.shape)
+            #endif
             .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.6 : 1)
     }
 }
