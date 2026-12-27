@@ -1177,6 +1177,12 @@ in the choosing pages. The bar gets no button for it.
   was picked. The kind the file is taken for now comes back with the file's settings,
   and its field of view stays among the choices, named beside them.
 
+- **The Picture page by what plays** (the user): "Aspect" and "Rotation" show only for
+  a flat picture. One around the viewer has its shape from its projection, so they are
+  not offered, and what a flat file before it was set to is taken back when such a
+  picture comes (`leaveFrameAsItIs`): neither is reset between files otherwise. Not
+  looked at in the simulator, where the page cannot be reached without a pinch.
+
 Checked in the simulator by pictures of each face (fisheye file: first face, both
 pages further in, adjusted with the restore button, restored; flat file in the window)
 and by the tests of the reading and the store. Not seen on the headset; the pages

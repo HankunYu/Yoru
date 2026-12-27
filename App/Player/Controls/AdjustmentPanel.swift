@@ -443,7 +443,22 @@ private struct PictureAdjustments: View {
         (.brightness, "Brightness"), (.contrast, "Contrast"), (.saturation, "Saturation"), (.gamma, "Gamma"),
     ]
 
+    #if os(visionOS)
+    @Environment(PlaybackCoordinator.self) private var coordinator
+    // A picture around the viewer has its shape from its projection: stretching or
+    // turning its frame only breaks it.
+    private var hasShapeToSet: Bool { !coordinator.presentation.isImmersive }
+    #else
+    private let hasShapeToSet = true
+    #endif
+
     var body: some View {
+        if hasShapeToSet { shape }
+        rest
+    }
+
+    /// How the frame is fitted and turned.
+    @ViewBuilder private var shape: some View {
         Row(title: "Aspect") {
             Picker("Aspect", selection: Binding(get: { model.aspectMode }, set: model.setAspectMode)) {
                 Text("Fit").tag(AspectMode.fit)
@@ -464,6 +479,9 @@ private struct PictureAdjustments: View {
             .pickerStyle(.segmented)
             .frame(maxWidth: PanelMetrics.segmentsWidth)
         }
+    }
+
+    @ViewBuilder private var rest: some View {
         ForEach(Self.equalizer, id: \.0) { number, title in
             SliderRow(
                 title: title,

@@ -192,6 +192,7 @@ final class PlaybackCoordinator {
         self.presentation = presentation
         output.presentation = presentation
         applyStereoTag()
+        leaveFrameAsItIs()
         // A picture made to surround the viewer says nothing on a flat screen.
         // And one made flat comes back to the window, where a flat picture starts out.
         if presentation.isImmersive {
@@ -674,6 +675,7 @@ final class PlaybackCoordinator {
         }
         adoptPresentation(of: target)
         applyStereoTag()
+        leaveFrameAsItIs()
         if presentation.isImmersive { place = .space }
         // mpv is already playing it: the picture changes when the answer is there.
         Task { await probe(target, decodesLargePictures: false) }
@@ -731,6 +733,15 @@ final class PlaybackCoordinator {
         let suggestion = reading.presentation.taking(chosenParts, from: presentation)
         guard suggestion != presentation else { return }
         show(suggestion)
+    }
+
+    /// A picture around the viewer has its shape from its projection, and the settings
+    /// that fit or turn a frame are not offered for it: what an earlier, flat file was
+    /// set to must not reach it either.
+    private func leaveFrameAsItIs() {
+        guard presentation.isImmersive, let model else { return }
+        if model.aspectMode != .fit { model.setAspectMode(.fit) }
+        if model.number(.rotation) != 0 { model.set(.rotation, to: 0) }
     }
 
     /// Tells mpv the layout the material applies, so that it draws subtitles and its
