@@ -7,8 +7,8 @@ import SwiftUI
 ///
 /// On it is only what playing takes: back and forward, play, the place in the file,
 /// and three ways on: the tracks, the list, the settings. Everything else is in the
-/// panel beside the picture. There is no way out on it: the window's own close button,
-/// under it as under any window, ends the playback.
+/// panel beside the picture. At its start is the way out, back to the browser; it does
+/// what the window's own close button under the bar does (the user wanted both).
 ///
 /// The buttons are 44 points across and 18 apart, and show that they are looked at the
 /// app's own way (`GazeHighlight`); the accent color marks only the place in the file.
@@ -32,6 +32,9 @@ struct PlayerBar: View {
                 status
             }
             HStack(spacing: 18) {
+                Button("Close", systemImage: "chevron.left") { coordinator.close() }
+                    // Apart from what plays: it ends it.
+                    .padding(.trailing, 10)
                 Button("Back 10 Seconds", systemImage: "gobackward.10") { model.skip(-10) }
                 PlayPauseButton(model: model)
                 Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }

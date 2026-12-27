@@ -56,17 +56,7 @@ struct BarMenuRow: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 48)
         }
-        .buttonStyle(BarMenuRowStyle())
-    }
-}
-
-private struct BarMenuRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        configuration.label
-            .modifier(GazeHighlight(shape: shape, scale: 1.02, followsGaze: true, pace: 0.7))
-            .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.55 : 1)
+        .buttonStyle(GazeRowStyle(cornerRadius: 14))
     }
 }
 

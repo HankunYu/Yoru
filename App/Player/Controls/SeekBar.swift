@@ -59,8 +59,31 @@ struct SeekBar: View {
             // Everything is cut to the track's shape: a fill narrower than the track is
             // tall, or a mark near an end, would otherwise poke out of the rounded caps.
             .clipShape(.capsule)
+            #if os(visionOS)
+            // Looked at, the track stands out as it does while dragged: thicker, and
+            // brighter. The system draws it; the app is not told of the eyes.
+            .hoverEffect { effect, isActive, _ in
+                effect.animation(.easeOut(duration: 0.14)) {
+                    $0.scaleEffect(x: 1, y: isActive ? 2.5 : 1)
+                }
+            }
+            .background {
+                Capsule()
+                    .fill(.white.opacity(0.35))
+                    .frame(height: 10)
+                    .hoverEffect { effect, isActive, _ in
+                        effect.animation(.easeOut(duration: 0.14)) { $0.opacity(isActive ? 1 : 0) }
+                    }
+            }
+            #endif
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
+            #if os(visionOS)
+            // Anywhere in the area that takes the pinch counts as looking at the track.
+            .contentShape(.hoverEffect, Rectangle())
+            .hoverEffect { effect, _, _ in effect }
+            .hoverEffectGroup()
+            #endif
             .gesture(
                 // Global coordinates: the bar may shift under the finger while it is dragged.
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)

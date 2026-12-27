@@ -1006,6 +1006,33 @@ layouts drawn, the user chose the first:
 - Left as they are: the rows of the Space page (48 pt, shared with the bar's popover),
   toggles and menus (the system's own sizes).
 
+### Odds and ends from the headset (user, 2026-12-27)
+
+- **Where the sound comes from.** Left to itself the system has an app's sound come
+  from one of its windows; with the picture in the space that is the controls, and
+  moving them moved the sound. While the space's view is there the audio session is
+  told a head-tracked experience anchored to the space's scene
+  (`PlaybackCoordinator.anchorSound`), otherwise what the system picks. Where in the
+  space the sound then stands is not documented and is to be heard on the headset;
+  should it be wrong, the other anchor is the user's "front", which follows a
+  recentering.
+- **A way out on the bar.** A button at the bar's start ends the playback and
+  returns to the browser, as the window's own close button does; the user wanted
+  both, which takes back "no way out on the bar" from the design above.
+- **The browser where it was left.** The browser's window is made anew after a
+  playback and showed its folder from the top. `BrowserScrollMemory` keeps each
+  folder's scroll position while the app runs; a list goes back to it once, when its
+  first items are there. On iOS too, where lists are rarely made anew.
+- **The seek bar looked at.** The track grows as thick as while it is dragged and a
+  lighter track comes in behind it (hover effects in `SeekBar`, the whole 44 pt area
+  counting as the track).
+- **The playlist's rows.** They were plain buttons, lit by the system in a box that
+  was not the row's outline. They take the app's own highlight in the row's shape
+  (`GazeRowStyle`, which the bar's menu rows use too).
+
+None of these is confirmed on the headset. In the simulator the bar shows the new
+button and the log says the sound was anchored to the space.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

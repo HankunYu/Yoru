@@ -84,3 +84,17 @@ struct GazeButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
+
+/// A row to pick: lit the app's way over its whole shape, which is the shape its own
+/// background has, so that the light and the row are one outline.
+struct GazeRowStyle: ButtonStyle {
+    let cornerRadius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        configuration.label
+            .modifier(GazeHighlight(shape: shape, scale: 1.02, followsGaze: true, pace: 0.7))
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.55 : 1)
+    }
+}

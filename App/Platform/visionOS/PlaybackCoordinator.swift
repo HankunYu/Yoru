@@ -1,4 +1,5 @@
 import ARKit
+import AVFAudio
 import QuartzCore
 import SwiftUI
 
@@ -362,6 +363,7 @@ final class PlaybackCoordinator {
         isSpaceOpen = true
         spaceLoss?.cancel()
         Log.scene("The space's view appeared; \(sceneState)")
+        anchorSound()
         stage.enter()
         followHands()
         // What the picture stands on a moment later: the place to look when a file
@@ -371,6 +373,29 @@ final class PlaybackCoordinator {
             try? await Task.sleep(for: .seconds(3))
             guard let self, !Task.isCancelled else { return }
             Log.scene("Three seconds into the space: \(stage.report), material \(output.material != nil), \(sceneState)")
+        }
+    }
+
+    /// Says where the sound comes from. Left to itself the system has it come from a
+    /// window of the app, which with the picture in the space is the controls: moved,
+    /// they took the sound along (the user). There it belongs to the space's scene.
+    private func anchorSound() {
+        let space = mountedSpace == nil ? nil : UIApplication.shared.connectedScenes
+            .first { $0.session.role == .immersiveSpaceApplication }?.session.persistentIdentifier
+        do {
+            if let space {
+                try AVAudioSession.sharedInstance().setIntendedSpatialExperience(
+                    .headTracked(soundStageSize: .large, anchoringStrategy: .scene(identifier: space))
+                )
+            } else {
+                try AVAudioSession.sharedInstance().setIntendedSpatialExperience(
+                    .headTracked(soundStageSize: .automatic, anchoringStrategy: .automatic)
+                )
+            }
+            Log.scene("The sound is anchored to \(space == nil ? "what the system picks" : "the space")")
+        } catch {
+            Log.app.error("Anchoring the sound failed: \(error, privacy: .public)")
+            Log.scene("Anchoring the sound failed: \(error)")
         }
     }
 
@@ -419,6 +444,7 @@ final class PlaybackCoordinator {
         mountedSpace = nil
         isSpaceOpen = false
         Log.scene("The space's view disappeared; \(sceneState)")
+        anchorSound()
         recentering?.cancel()
         spaceReport?.cancel()
         stage.leave()

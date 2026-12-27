@@ -15,7 +15,17 @@ struct BrowserAction {
     let perform: () -> Void
 }
 
+/// How far each folder was scrolled, for as long as the app runs: a list made anew
+/// (on visionOS the browser's window is closed while something plays) opens where it
+/// was left.
+@MainActor
+enum BrowserScrollMemory {
+    static var offsets: [URL: CGFloat] = [:]
+}
+
 struct BrowserList: UIViewRepresentable {
+    /// The folder shown, which the scroll position is remembered by.
+    let place: URL
     let items: [BrowserItem]
     let mode: BrowserViewMode
     /// Non-nil while items are being picked for a batch action: the picked ones. A tap then
@@ -29,7 +39,7 @@ struct BrowserList: UIViewRepresentable {
     let actions: (BrowserItem) -> [BrowserAction]
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(mode: mode, canDelete: canDelete, onSelect: onSelect, onDelete: onDelete, actions: actions)
+        Coordinator(place: place, mode: mode, canDelete: canDelete, onSelect: onSelect, onDelete: onDelete, actions: actions)
     }
 
     func makeUIView(context: Context) -> UICollectionView {
@@ -64,6 +74,10 @@ struct BrowserList: UIViewRepresentable {
         private weak var collectionView: UICollectionView?
         private var dataSource: UICollectionViewDiffableDataSource<Int, BrowserItem>?
         private var hasAppliedItems = false
+        private let place: URL
+        // Whether the remembered scroll position is still to be gone back to: once,
+        // when the first items are there.
+        private var restoresScroll = true
 
         private enum Grid {
             /// The narrowest a tile may get before a column is dropped.
@@ -79,12 +93,14 @@ struct BrowserList: UIViewRepresentable {
         }
 
         init(
+            place: URL,
             mode: BrowserViewMode,
             canDelete: @escaping (BrowserItem) -> Bool,
             onSelect: @escaping (BrowserItem) -> Void,
             onDelete: @escaping (BrowserItem) -> Void,
             actions: @escaping (BrowserItem) -> [BrowserAction]
         ) {
+            self.place = place
             self.mode = mode
             self.canDelete = canDelete
             self.onSelect = onSelect
@@ -151,7 +167,9 @@ struct BrowserList: UIViewRepresentable {
 
             guard mode != self.mode, let collectionView else {
                 // The first population should not animate in.
-                dataSource?.apply(snapshot, animatingDifferences: hasAppliedItems)
+                dataSource?.apply(snapshot, animatingDifferences: hasAppliedItems) { [weak self] in
+                    if !items.isEmpty { self?.restoreScroll() }
+                }
                 hasAppliedItems = true
                 return
             }
@@ -161,6 +179,26 @@ struct BrowserList: UIViewRepresentable {
                 collectionView.collectionViewLayout.invalidateLayout()
                 self.dataSource?.applySnapshotUsingReloadData(snapshot)
             }
+        }
+
+        // MARK: Scroll position
+
+        private func restoreScroll() {
+            guard restoresScroll, let collectionView else { return }
+            restoresScroll = false
+            guard let offset = BrowserScrollMemory.offsets[place], offset > 0 else { return }
+            collectionView.layoutIfNeeded()
+            let top = -collectionView.adjustedContentInset.top
+            let furthest = max(
+                top, collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
+            )
+            collectionView.setContentOffset(CGPoint(x: 0, y: min(top + offset, furthest)), animated: false)
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            // Not before the list is where it was: its start would be taken for the place.
+            guard !restoresScroll else { return }
+            BrowserScrollMemory.offsets[place] = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         }
 
         // MARK: Layout

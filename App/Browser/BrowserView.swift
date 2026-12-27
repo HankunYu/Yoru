@@ -104,7 +104,7 @@ struct BrowserView: View {
 
     var body: some View {
         BrowserList(
-            items: shownItems, mode: viewMode, selection: selection,
+            place: directory, items: shownItems, mode: viewMode, selection: selection,
             canDelete: canDelete, onSelect: open, onDelete: delete, actions: { actions(for: $0) }
         )
             .ignoresSafeArea()

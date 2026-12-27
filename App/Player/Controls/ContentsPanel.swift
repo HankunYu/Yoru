@@ -73,7 +73,13 @@ struct ContentsPanel: View {
                             } label: {
                                 ContentsRow(title: row.title, detail: row.detail, isCurrent: row.id == current)
                             }
+                            #if os(visionOS)
+                            // The app's own light, in the row's outline: the system's
+                            // lay over the row as a box of its own (the user).
+                            .buttonStyle(GazeRowStyle(cornerRadius: ContentsRow.cornerRadius))
+                            #else
                             .buttonStyle(.plain)
+                            #endif
                             .id(row.id)
                         }
                     }
@@ -96,6 +102,8 @@ private struct ContentsRow: View {
     let detail: String?
     let isCurrent: Bool
 
+    static let cornerRadius: CGFloat = 12
+
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "play.fill")
@@ -116,7 +124,7 @@ private struct ContentsRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 11)
-        .background(.white.opacity(isCurrent ? 0.12 : 0), in: .rect(cornerRadius: 12))
+        .background(.white.opacity(isCurrent ? 0.12 : 0), in: .rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .contentShape(Rectangle())
     }
 }
