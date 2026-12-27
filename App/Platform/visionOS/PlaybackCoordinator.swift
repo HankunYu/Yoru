@@ -93,6 +93,8 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var playback = 0
     // The playback the player's window was last seen showing.
     @ObservationIgnored private var playerShownFor: Int?
+    // The playback stilled under a window that went away, and whether it was playing.
+    @ObservationIgnored private var heldPlayback: (playback: Int, wasPlaying: Bool)?
     // The player's window as it was last asked for: it takes a moment to be there.
     @ObservationIgnored private var playerRequest: (playback: Int, at: ContinuousClock.Instant, attempt: Int)?
     // When the app last came back to the foreground.
@@ -120,6 +122,7 @@ final class PlaybackCoordinator {
     /// playback ends, by the user or on its own.
     func play(_ target: PlaybackTarget, onClose: @escaping () -> Void) {
         shutDown()
+        holdPicture(false)
         playback += 1
         opened = target
         current = target
@@ -138,6 +141,7 @@ final class PlaybackCoordinator {
         Log.scene("Closing playback \(playback)")
         let onClose = onClose
         shutDown()
+        holdPicture(false)
         onClose?()
         arrangeWindows()
     }
@@ -187,15 +191,23 @@ final class PlaybackCoordinator {
         Log.scene("Window \(window.rawValue) \(isLive ? "shown" : "gone"); \(sceneState)")
         if isLive {
             liveWindows.insert(window)
-            if window == .player, isActive { playerShownFor = playback }
+            if window == .player, isActive {
+                playerShownFor = playback
+                holdPicture(false)
+            }
         } else {
             liveWindows.remove(window)
             // Closed under a playback, the player's window was the app's last, and an
             // app without one leaves the foreground: the browser comes at once. Should
             // the app only be on its way out, the browser leaves again on the way back.
-            if window == .player, isActive, !liveWindows.contains(.browser) {
-                Log.scene("Opening the browser in place of the player's window")
-                scenes?.openWindow(id: Window.browser.rawValue)
+            if window == .player, isActive {
+                // Whether it was closed is known a moment later; nothing plays on
+                // behind the browser until then (the user).
+                holdPicture(true)
+                if !liveWindows.contains(.browser) {
+                    Log.scene("Opening the browser in place of the player's window")
+                    scenes?.openWindow(id: Window.browser.rawValue)
+                }
             }
         }
         arrangeWindows(after: .seconds(1))
@@ -259,6 +271,26 @@ final class PlaybackCoordinator {
                 scenes.openWindow(id: Window.player.rawValue)
                 arrangeWindows(after: .milliseconds(500))
             }
+        }
+    }
+
+    /// Stills the playback and takes the picture out of the space while the player's
+    /// window is gone and it is not yet known why; and gives both back if the window
+    /// returns.
+    private func holdPicture(_ holds: Bool) {
+        guard holds != (heldPlayback != nil) else { return }
+        if holds {
+            let wasPlaying = model?.isPaused == false
+            heldPlayback = (playback, wasPlaying)
+            if wasPlaying { session?.player?.setProperty("pause", "yes") }
+            stage.root.isEnabled = false
+        } else {
+            // Only what was playing then, and still is the same playback with its mpv.
+            if let held = heldPlayback, held.playback == playback, held.wasPlaying {
+                session?.player?.setProperty("pause", "no")
+            }
+            heldPlayback = nil
+            stage.root.isEnabled = true
         }
     }
 
@@ -442,6 +474,7 @@ final class PlaybackCoordinator {
             if session == nil { start() }
         } else if let session {
             // Comes back paused: whoever puts the headset on needs a moment.
+            heldPlayback?.wasPlaying = false
             suspended = session.snapshot().map { snapshot in
                 var snapshot = snapshot
                 snapshot.isPaused = true

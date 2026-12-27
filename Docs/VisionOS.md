@@ -971,6 +971,15 @@ coordinator knows as shown; otherwise the system places it. The cost: after the
 player's window is closed by the system's button the browser comes where the system
 puts it, not where the player stood. Not yet confirmed on the headset.
 
+### Nothing plays on behind the browser (user, 2026-12-27)
+
+With the placement above the headset no longer hangs (user). Closing the player's
+window ends the playback a second later, the time it takes to know the window was
+closed and the headset not taken off; for that second the 180° picture played on
+behind the browser. Now the playback is paused and the picture taken out of the space
+the moment the window goes (`holdPicture`), and both are given back if the window
+returns under the same playback. Not yet confirmed on the headset.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
