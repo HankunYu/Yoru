@@ -116,7 +116,6 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var spaceReport: Task<Void, Never>?
     @ObservationIgnored private var windowCheck: Task<Void, Never>?
     @ObservationIgnored private var spaceChange: Task<Void, Never>?
-    @ObservationIgnored private var recentering: Task<Void, Never>?
 
     private static let stereoFilter = "@yoru-stereo"
     private static let dropCounters = ["frame-drop-count", "decoder-frame-drop-count"]
@@ -433,31 +432,9 @@ final class PlaybackCoordinator {
 
     // MARK: - Recentering
 
-    /// How long the viewer has to face where the picture is to be, after asking.
-    static let recenterDelay = 2
-
-    /// Puts the picture where the viewer faces a moment from now, not now: asking is
-    /// done facing a panel, which is not where the picture is wanted.
-    func recenterSoon() {
-        guard let model, isSpaceOpen else { return }
-        model.hideAdjustments()
-        model.say(String(localized: "Face where the picture should be"), symbol: "scope", for: .seconds(Self.recenterDelay))
-        recentering?.cancel()
-        recentering = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Self.recenterDelay))
-            guard let self, !Task.isCancelled, isSpaceOpen else { return }
-            stage.recenter { [weak self] in
-                self?.model?.say(
-                    String(localized: "Tracking is unavailable. Try again."), symbol: "exclamationmark.triangle", for: .seconds(3)
-                )
-            }
-        }
-    }
-
     /// The system recentered the world (the crown held): its windows are ahead of the
     /// viewer again, and so is the picture then.
     func worldRecenter(_ phase: WorldRecenterPhase) {
-        recentering?.cancel()
         switch phase {
         case .began: stage.cancelRecentering()
         case .ended: stage.recenterOnNewWorld()
@@ -477,7 +454,6 @@ final class PlaybackCoordinator {
         isSpaceOpen = false
         Log.scene("The space's view disappeared; \(sceneState)")
         anchorSound()
-        recentering?.cancel()
         spaceReport?.cancel()
         stage.leave()
         followHands()

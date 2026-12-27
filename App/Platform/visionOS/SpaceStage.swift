@@ -137,13 +137,11 @@ final class SpaceStage: PictureSurface {
         pivot.isEnabled = false
     }
 
-    /// Puts the picture where the viewer is and faces now. `onFailure` is called when
-    /// the head could not be seen and the picture stays.
-    func recenter(onFailure: (() -> Void)? = nil) {
+    /// Puts the picture where the viewer is and faces now.
+    func recenter() {
         placement?.cancel()
         placement = Task { [weak self] in
-            guard let self else { return }
-            if await !place(), !Task.isCancelled { onFailure?() }
+            _ = await self?.place()
         }
     }
 
@@ -175,11 +173,6 @@ final class SpaceStage: PictureSurface {
     /// What the picture stands on, for the log.
     var report: String {
         "root in a scene \(root.scene != nil), pivot enabled \(pivot.isEnabled), placed \(isPlaced), surface \(surface != nil)"
-    }
-
-    /// Sets the picture level again, keeping where it faces.
-    func level() {
-        setTilt(0)
     }
 
     /// How far across the picture a point of the space lies, 0 at its leading edge and

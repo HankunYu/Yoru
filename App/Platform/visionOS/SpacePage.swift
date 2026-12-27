@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The settings panel's page for what only the headset has: what is done while
-/// watching in the space, and what the file's frames are taken for.
+/// The settings panel's page for what only the headset has: how the picture is watched
+/// in the space, and what the file's frames are taken for.
 ///
 /// The second is found out by itself and seldom changed, so it is two lines that say
 /// what it is and what that rests on; choosing another is a page further in.
@@ -32,16 +32,6 @@ struct SpacePage: View {
                 .background(.white.opacity(0.09), in: SpaceMetrics.plate)
             }
             if isInSpace {
-                HStack(spacing: 16) {
-                    SpaceAction(title: "Recenter in \(PlaybackCoordinator.recenterDelay) Seconds", symbol: "scope") {
-                        coordinator.recenterSoon()
-                    }
-                    SpaceAction(title: "Level Picture", symbol: "arrow.up.and.down") {
-                        coordinator.stage.level()
-                    }
-                }
-                // Nothing to turn while the space is not there yet.
-                .disabled(!coordinator.isSpaceOpen)
                 if !presentation.isImmersive {
                     SpaceToggle(
                         title: "Dark Surroundings", symbol: "moon",
@@ -348,27 +338,6 @@ extension SpaceHeading where Trailing == EmptyView {
     init(name: String) {
         title = Text(verbatim: name)
         trailing = EmptyView()
-    }
-}
-
-/// Something done at once: a symbol and a verb, and no mark of being chosen.
-private struct SpaceAction: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.headline)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 72)
-                .background(.white.opacity(0.13), in: .rect(cornerRadius: 30, style: .continuous))
-        }
-        .buttonStyle(GazeRowStyle(cornerRadius: 30))
     }
 }
 

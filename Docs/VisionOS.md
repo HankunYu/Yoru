@@ -1142,11 +1142,14 @@ in the choosing pages. The bar gets no button for it.
 
 - **Its first face** (`SpacePage`): "Viewing" with what there is to do, then "Video
   Format" as two rows, each a line drawing of what it is, its name with what it rests
-  on, the value large, and the way in. A surrounding picture: recentering and levelling
-  as two wide buttons (unusable while the space is not open), hand gestures as a
+  on, the value large, and the way in. A surrounding picture: hand gestures as a
   switch. A flat picture in the window: only "Watch in the Space" (it was "Show Around
   Me", which sounded like the film being bent around the viewer). A flat one in the
-  space: that switch, the two buttons, dark surroundings, hand gestures.
+  space: that switch, dark surroundings, hand gestures.
+- **No recentering and no levelling of the app's own** (the user, on seeing the page:
+  not wanted). The two buttons went, and with them the wait of two seconds and its
+  notices. The picture is recentered by the system's own way, the crown held, and set
+  level by the gesture that tilts it, which snaps to level.
 - **Further in**: the six projections as tiles in two rows that never move, with what
   the chosen one is set to under them (a fisheye's fields of view, the plain cubemap's
   turned faces); the three layouts as tiles, then each eye whole or half as a choice
