@@ -25,7 +25,7 @@ struct PlayerWindowView: View {
                 SpaceControls(model: model, coordinator: coordinator)
             }
         }
-        .background { PlayerWindowShape(shape: shape) }
+        .background { PlayerWindowShape(shape: shape).allowsHitTesting(false) }
         // Under the window and clear of it: nothing lies over the picture. The system
         // moves its own bar and close button to under this one. With nothing done with
         // it the bar is gone altogether; a pinch on the picture brings it back.
@@ -66,15 +66,16 @@ struct PlayerWindowView: View {
                     .padding(.bottom, isInWindow ? 0 : PlayerBar.height + 16)
             }
         }
-        // With the picture away there is nowhere else for them.
+        // With the picture away there is nowhere else for them: at the head of the
+        // window, which is empty then, and inside it.
         .ornament(
             visibility: !isInWindow && model?.showsDiagnostics == true ? .visible : .hidden,
-            attachmentAnchor: .scene(.top), contentAlignment: .bottom
+            attachmentAnchor: .scene(.top), contentAlignment: .top
         ) {
             if let model {
                 PlayerDiagnostics(model: model, environmentLines: { [] })
                     .frame(width: PlayerBar.width)
-                    .padding(.bottom, 20)
+                    .padding(.top, 20)
             }
         }
     }
@@ -107,9 +108,10 @@ private struct PictureMessages: View {
     }
 }
 
-/// The window with the picture in the space: the bar, or while nothing is done with it
-/// nothing at all but a passing message. The window keeps its size, so nothing jumps;
-/// a pinch on the picture brings the bar back.
+/// The window with the picture in the space: the bar along its lower edge, or while
+/// nothing is done with it nothing at all but a passing message there. The rest of the
+/// window is empty, and is what keeps the bar low (`PlayerWindowShape.spaceSize`). The
+/// window keeps its size, so nothing jumps; a pinch on the picture brings the bar back.
 private struct SpaceControls: View {
     let model: PlayerModel
     let coordinator: PlaybackCoordinator

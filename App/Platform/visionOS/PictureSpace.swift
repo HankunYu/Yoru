@@ -38,11 +38,16 @@ struct PlayerWindowShape: UIViewRepresentable {
         case unchanged
     }
 
+    /// The window with the picture in the space: as tall as the browser, whose place
+    /// it takes, and empty but for the bar along its lower edge. The height is what
+    /// puts the bar under the eyes' level, half of it below the middle the two windows
+    /// share: at the middle the bar stood too high (the user), and a taller window
+    /// brings it lower. The browser returns to the same middle.
+    static let spaceSize = CGSize(width: PlayerBar.width + 40, height: 720)
+
     let shape: Shape
 
     final class Probe: UIView {
-        // The bar, with a little air around it and room for a line over it.
-        private static let controlsSize = CGSize(width: PlayerBar.width + 40, height: 160)
 
         var shape = Shape.unchanged
         private var applied = Shape.unchanged
@@ -74,7 +79,7 @@ struct PlayerWindowShape: UIViewRepresentable {
             case .controls:
                 // Spelled out: a bare `.none` would be the optional's, which asks for nothing.
                 preferences = .init(
-                    size: Self.controlsSize, resizingRestrictions: UIWindowScene.ResizingRestrictions.none
+                    size: PlayerWindowShape.spaceSize, resizingRestrictions: UIWindowScene.ResizingRestrictions.none
                 )
             case .unchanged:
                 return
@@ -85,7 +90,13 @@ struct PlayerWindowShape: UIViewRepresentable {
         }
     }
 
-    func makeUIView(context: Context) -> Probe { Probe() }
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        // Only there to reach the window: a pinch meant for the picture behind an
+        // empty window goes through.
+        probe.isUserInteractionEnabled = false
+        return probe
+    }
 
     func updateUIView(_ view: Probe, context: Context) {
         view.shape = shape

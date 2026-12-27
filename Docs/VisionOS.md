@@ -1304,16 +1304,29 @@ anything, the confirmation, other languages, the headset.
   draws the picture only while something plays, and is not resized for a playback
   that is over.
 - **The controls stood too high in the space, and moved down they took the browser
-  with them.** The player's window took the browser's place, at eye height, and the
-  browser came back to the player's, wherever the hands had left the controls. With
-  the picture in the space the two no longer take each other's place: the player's
-  window, which is the controls alone, is placed as the system's utility panel (low,
-  near, turned up to the viewer), and the browser comes back in front of the viewer,
-  the system's own place. For a flat picture in the window nothing changes. Where the
-  browser stood before cannot be kept: an app is not told where its windows are.
-  Seen in the simulator: the controls come low enough to be under its view, the
-  panel over them turned up. Whether that height and nearness suit is for the
-  headset; the app cannot set them.
+  with them.** The player's window took the browser's place and shrank to the bar,
+  which so stood at the middle of where the browser had been, at eye height; and the
+  browser came back to the player's place, wherever the hands had left the controls.
+  - Tried first: with the picture in the space, the player's window placed as the
+    system's utility panel and the browser brought back to the system's own place.
+    On the headset the controls were too low, and the browser came back somewhere
+    else than it had been (the user). An app is not told where its windows are, so a
+    window can only return to a place by taking it from the window that holds it.
+  - Considered: the controls placed under the browser and the browser over the
+    controls. Codex: the system promises neither the gap nor the plane, the player's
+    window is placed at one size and shrinks after, so the way back need not end
+    where it began, and a dragged bar still carries the browser by as much.
+  - Now: the two take each other's place in every case, and with the picture in the
+    space the player's window stays as tall as the browser (`PlayerWindowShape
+    .spaceSize`, 720 pt), empty but for the bar along its lower edge. The bar stands
+    half that height under the middle the two windows share; the number is the
+    app's to change. Left alone, the browser returns to where it was; with the bar
+    dragged it moves by as much, and stays over the bar, not down at it. The probe
+    view that reaches the window takes no input, so that a pinch meant for the
+    picture goes through the empty window; whether it does is for the headset.
+  - Not handled: `.replacing` is marked deprecated in the visionOS 27 SDK in favor of
+    pushing a window (Codex); the bar free of the browser altogether would need it as
+    an attachment in the space, with its own dragging.
 
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
