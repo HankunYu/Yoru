@@ -42,10 +42,10 @@ final class PlayerSession {
 
     /// Sees every event before the session does; returns whether it dealt with it.
     var interceptEvent: ((MPVEvent) -> Bool)?
-    /// Takes over the move to another file of the folder. Where it is set the session
-    /// loads nothing into its own player: whoever holds the session ends it and starts
-    /// another with the file.
-    var onTargetRequest: ((PlaybackTarget) -> Void)?
+    /// Asked before the session moves to another file of the folder; says whether it
+    /// took the move over. If it did the session loads nothing into its own player:
+    /// whoever holds the session ends it and starts another with the file.
+    var onTargetRequest: ((PlaybackTarget) -> Bool)?
 
     private let endAction = YoruOptions.load().endAction
     // The app saves positions on its own schedule too, and must not when resuming is off.
@@ -261,10 +261,8 @@ final class PlayerSession {
     /// Switches to the file at `index` of the folder.
     private func play(at index: Int) {
         guard let queue = target.queue, queue.items.indices.contains(index) else { return }
-        if let onTargetRequest {
-            onTargetRequest(queue.target(at: index))
-            return
-        }
+        let next = queue.target(at: index)
+        if let onTargetRequest, onTargetRequest(next) { return }
         // mpv saves the outgoing file's position itself when another file is loaded over
         // it. For a file left at its end that would bring back the very entry that was
         // just removed, so saving is switched off across the load.
@@ -273,7 +271,7 @@ final class PlayerSession {
         if isFinished {
             player?.setProperty("save-position-on-quit", "no")
         }
-        load(queue.target(at: index))
+        load(next)
         if isFinished, resumesPlayback {
             player?.setProperty("save-position-on-quit", "yes")
         }

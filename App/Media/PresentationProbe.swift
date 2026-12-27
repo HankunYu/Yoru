@@ -2,12 +2,25 @@ import CoreGraphics
 import Foundation
 
 /// What was learned of a file's picture by looking into the file.
-struct PictureEvidence: Sendable {
+struct PictureEvidence: Sendable, Codable {
     var declaration = PictureDeclaration()
     /// The frame's size, 0 where the file did not say.
     var frameWidth = 0
     var frameHeight = 0
     var sample: FrameSample?
+
+    init(declaration: PictureDeclaration = PictureDeclaration(), frameWidth: Int = 0, frameHeight: Int = 0, sample: FrameSample? = nil) {
+        self.declaration = declaration
+        self.frameWidth = frameWidth
+        self.frameHeight = frameHeight
+        self.sample = sample
+    }
+
+    /// What a file's facts hold of its picture; nil where the file was never opened.
+    init?(_ info: MediaInfo) {
+        guard let width = info.width, let height = info.height else { return nil }
+        self.init(declaration: info.declaration ?? PictureDeclaration(), frameWidth: width, frameHeight: height, sample: info.sample)
+    }
 }
 
 /// Looks into a file before it is played, for how its frames are to be shown: what it
@@ -26,14 +39,13 @@ enum PresentationProbe {
     ) async -> PictureEvidence? {
         await Task.detached(priority: .userInitiated) {
             let deadline = Date().addingTimeInterval(patience)
-            guard let (image, info) = ThumbnailRenderer.render(
+            guard let (_, info) = ThumbnailRenderer.render(
                 playback, framing: wantsFrame ? .whole : .none, decodesLargePictures: decodesLargePictures,
                 isCancelled: { Date() > deadline }
             ) else { return nil }
             return PictureEvidence(
                 declaration: info.declaration ?? PictureDeclaration(),
-                frameWidth: info.width ?? 0, frameHeight: info.height ?? 0,
-                sample: image.flatMap(FrameSample.init)
+                frameWidth: info.width ?? 0, frameHeight: info.height ?? 0, sample: info.sample
             )
         }.value
     }

@@ -10,7 +10,7 @@ import Libmpv
 /// from one file to the next. Calls block; run them off the main thread.
 enum ThumbnailRenderer {
     /// Bumped whenever rendering changes in a way that makes cached thumbnails stale.
-    static let version = 5
+    static let version = 6
     static let width = 640
     static let height = 360
 
@@ -34,8 +34,9 @@ enum ThumbnailRenderer {
         // Profile 5 has no usable base layer and is drawn by `dolbyVisionFilter` instead.
         ("vf", "format=dolbyvision=no"),
         ("keep-open", "yes"),
-        // Fill the 16:9 thumbnail, cropping other aspect ratios.
-        ("panscan", "1.0"),
+        // The whole frame, pulled to the size it is drawn at: what is cut off for a
+        // thumbnail is cut off here, from a picture drawn in the frame's own shape.
+        ("keepaspect", "no"),
         ("load-scripts", "no"),
         ("osc", "no"),
         ("ytdl", "no"),
@@ -92,10 +93,6 @@ enum ThumbnailRenderer {
         defer { withExtendedLifetime(streamProtocols) { mpv_terminate_destroy(handle) } }
         for (name, value) in options {
             mpv_set_option_string(handle, name, value)
-        }
-        if framing == .whole {
-            mpv_set_option_string(handle, "panscan", "0")
-            mpv_set_option_string(handle, "keepaspect", "no")
         }
         mpv_request_log_messages(handle, "no")
         guard mpv_initialize(handle) >= 0, let context = makeRenderContext(handle) else {
@@ -196,11 +193,39 @@ enum ThumbnailRenderer {
             info.isHDR = info.isHDR || transfer == "pq" || transfer == "hlg"
             // A frame can fail to render while the video's size is still settling (a
             // still holding several pictures); the next update brings another.
-            if let image = renderFrame(context, transfer: transfer, primaries: primaries) {
+            // For a thumbnail the frame is drawn in its own shape, large enough to cover
+            // the thumbnail, and the thumbnail cut from its middle: the one drawing is
+            // also the whole frame, which the picture's layout is told by. (Drawn a
+            // second time with other settings, the renderer sometimes gave a frame it
+            // had not yet taken the change in for.)
+            let shape = int(handle, "video-out-params/dw").flatMap { width in
+                int(handle, "video-out-params/dh").map { CGSize(width: width, height: $0) }
+            }
+            let size = framing == .cover ? coveringSize(for: shape) : (width: width, height: height)
+            if let whole = renderFrame(context, width: size.width, height: size.height, transfer: transfer, primaries: primaries) {
+                info.sample = FrameSample(rotated(whole, clockwise: rotation))
+                let image = whole.cropping(to: CGRect(
+                    x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height
+                )) ?? whole
                 return (rotated(image, clockwise: rotation), info)
             }
         }
         return (nil, info)
+    }
+
+    /// The size a frame of `shape` is drawn at to cover the thumbnail without being
+    /// pulled out of shape: one side the thumbnail's, the other as long as the frame's
+    /// proportions make it. The width in steps of 16, which the renderer's rows need;
+    /// a frame many times longer than high is not followed all the way.
+    static func coveringSize(for shape: CGSize?) -> (width: Int, height: Int) {
+        guard let shape, shape.width > 0, shape.height > 0 else { return (width, height) }
+        let longest = 2560
+        if shape.width * CGFloat(height) >= shape.height * CGFloat(width) {
+            let wide = Int((CGFloat(height) * shape.width / shape.height / 16).rounded()) * 16
+            return (min(max(wide, width), longest), height)
+        }
+        let high = Int((CGFloat(width) * shape.height / shape.width).rounded())
+        return (width, min(max(high, height), longest))
     }
 
     // MARK: - Memory
@@ -309,7 +334,9 @@ enum ThumbnailRenderer {
         }
     }
 
-    private static func renderFrame(_ context: OpaquePointer, transfer: String?, primaries: String?) -> CGImage? {
+    private static func renderFrame(
+        _ context: OpaquePointer, width: Int, height: Int, transfer: String?, primaries: String?
+    ) -> CGImage? {
         var stride = width * 4
         let bytesPerRow = stride
         let byteCount = bytesPerRow * height

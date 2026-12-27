@@ -8,6 +8,9 @@ struct MediaInfo: Codable, Sendable, Equatable {
     var isHDR = false
     /// What the file says of how its picture is packed and what surface it belongs on.
     var declaration: PictureDeclaration?
+    /// The whole frame the facts were read at, small: what the picture's layout is told
+    /// by where the file does not say. Nil where no frame was decoded.
+    var sample: FrameSample?
 
     /// A short resolution name such as `1080p`, `4K` or `8K`, by the frame's larger class.
     var resolutionLabel: String? {

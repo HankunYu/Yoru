@@ -213,6 +213,28 @@ final class MediaPreviewStore: Sendable {
         }
     }
 
+    // MARK: - What is known of a picture's layout
+
+    /// What is kept of how the item's picture is laid out: what was found when it was
+    /// last looked into for playing, or else what its thumbnail's decoding found. Read
+    /// from disk; never looks into the file.
+    func evidence(for item: BrowserItem) -> PictureEvidence? {
+        let key = cacheKey(for: item)
+        if let data = try? Data(contentsOf: directory.appending(path: key + ".evidence")),
+           let evidence = try? JSONDecoder().decode(PictureEvidence.self, from: data) {
+            return evidence
+        }
+        return (try? Data(contentsOf: directory.appending(path: key + ".json")))
+            .flatMap { try? JSONDecoder().decode(MediaInfo.self, from: $0) }
+            .flatMap(PictureEvidence.init)
+    }
+
+    /// Keeps what was found by looking into the item, for the next time it is played.
+    func keep(_ evidence: PictureEvidence, for item: BrowserItem) {
+        try? JSONEncoder().encode(evidence).write(to: directory.appending(path: cacheKey(for: item) + ".evidence"))
+        noteWrite()
+    }
+
     /// Bytes the cached thumbnails take on disk.
     func diskUsage() -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(

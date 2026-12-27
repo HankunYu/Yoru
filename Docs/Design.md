@@ -226,6 +226,15 @@ both choices are app UI state in UserDefaults. One `UICollectionView` serves bot
 - **Thumbnails** come from libmpv itself, since AVFoundation cannot read mkv: `ThumbnailRenderer`
   runs a short-lived offscreen instance (`vo=libmpv`, software render API, software decoding,
   `start=10%`) and reads duration, resolution and transfer function in the same pass.
+- **One drawing, two uses**: the frame is drawn whole, in its own proportions and large
+  enough to cover 640×360 (`coveringSize`: 720×360 for a 2:1 frame), and the thumbnail
+  is cut from its middle. The same whole frame, squeezed to 32×32 brightness values
+  (`FrameSample`), is kept in the file's facts (`MediaInfo.sample`): it is what the
+  visionOS player tells a stereo or 180° layout by, so a file that has a thumbnail
+  need not be decoded again to be played (see VisionOS.md). Drawing the frame a
+  second time with `panscan` and `keepaspect` changed was tried and dropped: now and
+  then the renderer drew before it had taken the change in, and a wrong sample was
+  kept (halves 0.37 alike in place of 0.77 for the same frame).
 - **HDR**: the software renderer leaves pixels in the video's transfer function. They are
   tagged as BT.2100 PQ or HLG and drawn into sRGB with Core Graphics' ITU-R tone mapping
   (`.ituRecommended`, iOS 18), which matches the system's own SDR pictures of the same

@@ -1359,9 +1359,31 @@ anything, the confirmation, other languages, the headset.
 - **Not checked:** how long the change takes on the headset, and the changes Codex
   listed (two in quick succession, closing or taking the headset off during one, a
   change at the very end of a file).
-- **Later, if the change is too slow:** the first frame of the player itself sampled
-  for the reading, with no second decoder; it needs the fork's output to hand out a
-  frame before it is shown (Codex).
+- **Without a player of its own where the picture is known** (the user asked why
+  the player has to be made anew; Codex: it need not, only the second decoder is the
+  trouble, and it can be done without):
+  - What looking into a file gives (`PictureEvidence`: its declaration, the frame's
+    size, a `FrameSample`) is kept per file version (`MediaPreviewStore.evidence`):
+    written when a file is looked into for playing (`<key>.evidence`), and already
+    part of the facts a thumbnail's decoding leaves (`<key>.json`, see Design.md).
+    Only for files picked in the browser, whose size and date tell versions apart.
+  - `PlaybackCoordinator.probe` takes what is kept before it looks into a file, so
+    the first file of a playback skips the look too.
+  - A file picked from the list whose picture is known this way, or chosen by the
+    user in every part, is loaded into the running player
+    (`PlayerSession.onTargetRequest` answers false); only one that has to be looked
+    into gets a player of its own.
+  - The steps are timed in the scene log: the last player gone, the picture known or
+    looked into, the file playing, each in ms since the file was asked for.
+  - Seen in the simulator: with thumbnails made, from a 3D film to the unmarked
+    8192×4096 file in the running player, read from the picture as 180° side by
+    side, playing 272 ms after it was asked for (1.3 to 1.8 s for a first file).
+  - Not known: whether the last file's target textures, the new file's decoder and
+    its textures fit together on the headset for the largest pictures (Codex); the
+    events of the outgoing file reaching the new one, as before today.
+- **Later, for files with nothing kept:** the player's own frame sampled for the
+  reading (`screenshot-raw scaled` on a small target, Codex), with no second
+  decoder. The first frame may be black or a title where the frame at 10% is not.
 
 ### What is said over a flat picture (user, 2026-12-27)
 

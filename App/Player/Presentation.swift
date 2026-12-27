@@ -346,10 +346,24 @@ struct PictureDeclaration: Codable, Equatable, Sendable {
 
 /// A whole frame squeezed into a small square of brightness values, rows from the top:
 /// enough to tell whether its two halves show the same thing.
-struct FrameSample: Equatable, Sendable {
+struct FrameSample: Equatable, Sendable, Codable {
     static let side = 32
     /// `side` rows of `side` values.
     var luma: [UInt8]
+
+    init(luma: [UInt8]) {
+        self.luma = luma
+    }
+
+    // As one piece of data, not a number for each value.
+    init(from decoder: any Decoder) throws {
+        luma = Array(try decoder.singleValueContainer().decode(Data.self))
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(Data(luma))
+    }
 
     /// How alike the two halves along one axis are, from -1 to 1; 0 where a half shows
     /// nothing to compare. Each line across the split is taken about its own mean in

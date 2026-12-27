@@ -150,6 +150,35 @@ struct ThumbnailDecodingTests {
         #expect(ThumbnailRenderer.decodingPlan(width: 12000, height: 9000, codec: "mjpeg") == .software)
     }
 
+    @Test func drawsTheFrameInItsOwnShapeToCoverTheThumbnail() {
+        func size(_ width: CGFloat, _ height: CGFloat) -> [Int] {
+            let size = ThumbnailRenderer.coveringSize(for: CGSize(width: width, height: height))
+            return [size.width, size.height]
+        }
+        #expect(size(1920, 1080) == [640, 360])
+        // Wider than the thumbnail: its height, and as wide as that makes it.
+        #expect(size(8192, 4096) == [720, 360])
+        #expect(size(3840, 1080) == [1280, 360])
+        // Higher: its width.
+        #expect(size(2048, 2048) == [640, 640])
+        #expect(size(1080, 1920) == [640, 1138])
+        // Not followed all the way.
+        #expect(size(30000, 100) == [2560, 360])
+        #expect(ThumbnailRenderer.coveringSize(for: nil) == (640, 360))
+    }
+
+    @Test func keepsASampleAsOnePieceOfData() throws {
+        let sample = FrameSample(luma: (0..<FrameSample.side * FrameSample.side).map { UInt8($0 % 251) })
+        let info = MediaInfo(width: 8192, height: 4096, sample: sample)
+        let data = try JSONEncoder().encode(info)
+        #expect(try JSONDecoder().decode(MediaInfo.self, from: data) == info)
+        // Facts written before there were samples are still read.
+        let old = try JSONDecoder().decode(MediaInfo.self, from: Data(#"{"width":1920,"height":1080,"isHDR":false}"#.utf8))
+        #expect(old.sample == nil)
+        #expect(PictureEvidence(old)?.frameWidth == 1920)
+        #expect(PictureEvidence(MediaInfo()) == nil)
+    }
+
     @Test func turnsFramesClockwise() throws {
         // Two pixels side by side: red on the left, blue on the right.
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
