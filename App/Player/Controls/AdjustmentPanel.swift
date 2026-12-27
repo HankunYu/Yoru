@@ -143,8 +143,10 @@ struct AdjustmentPanel: View {
     var body: some View {
         #if os(visionOS)
         // Looked at and pinched, not touched: each page a target of its own with its
-        // name under a symbol, where a segmented row had no room for five words.
-        HStack(spacing: 0) {
+        // name under a symbol, where a segmented row had no room for five words. With
+        // room between them: the one looked at grows a little, and must not reach onto
+        // the plate of the one chosen beside it.
+        HStack(spacing: 8) {
             ForEach(Tab.allCases, id: \.self) { page in
                 Button { tab = page } label: {
                     VStack(spacing: 6) {
@@ -173,7 +175,6 @@ struct AdjustmentPanel: View {
             .buttonStyle(PanelTargetStyle(shape: Circle()))
             .accessibilityLabel("Close")
             .frame(width: 60, height: 76)
-            .padding(.leading, 8)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)

@@ -1189,6 +1189,10 @@ in the choosing pages. The bar gets no button for it.
   picture stands turned. A picture of two eyes turned is split along the wrong side;
   nothing is done about that.
 
+- **Room between the panel's page targets** (the user, on the headset): they stood
+  edge to edge, and the one looked at, which grows by a part in twenty-five, reached
+  onto the plate of the chosen one beside it. Eight points between them now.
+
 Checked in the simulator by pictures of each face (fisheye file: first face, both
 pages further in, adjusted with the restore button, restored; flat file in the window)
 and by the tests of the reading and the store. Not seen on the headset; the pages
