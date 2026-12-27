@@ -74,6 +74,8 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var isInForeground = true
     // Where playback stood when the app left the foreground.
     @ObservationIgnored private var suspended: PlaybackSnapshot?
+    /// The speed the last file of the folder played at, for the one that follows it.
+    @ObservationIgnored private var carriedSpeed: Double?
     // The last mpv going away; the next one waits for it, since the two together can
     // take more memory than the app is given.
     @ObservationIgnored private var teardown: Task<Void, Never>?
@@ -554,7 +556,7 @@ final class PlaybackCoordinator {
     private func start() {
         guard let current, isInForeground else { return }
         let session = PlayerSession(target: current) { [weak self] in self?.close() }
-        session.onTargetChange = { [weak self] target in self?.fileChanged(to: target) }
+        session.onTargetRequest = { [weak self, weak session] target in self?.change(to: target, from: session) }
         session.interceptEvent = { [weak self] event in self?.intercept(event) ?? false }
         self.session = session
         #if DEBUG
@@ -587,7 +589,10 @@ final class PlaybackCoordinator {
             if let profiles = Bundle.main.path(forResource: "Quality", ofType: "conf") {
                 options.append(("include", profiles))
             }
+            let speed = carriedSpeed
+            carriedSpeed = nil
             session.start(output: .textures(output.host), options: options, resuming: snapshot) { player in
+                if let speed { player.setProperty("speed", String(speed)) }
                 TouchBindings.load(into: player)
                 // What reaches the video output: after the filters, with crop and pixel aspect.
                 player.observe("video-out-params", format: .node)
@@ -628,6 +633,7 @@ final class PlaybackCoordinator {
         unprobed = nil
         onClose = nil
         suspended = nil
+        carriedSpeed = nil
         place = .window
     }
 
@@ -665,20 +671,31 @@ final class PlaybackCoordinator {
         )
     }
 
-    private func fileChanged(to target: PlaybackTarget) {
+    /// Another file of the folder takes the place of the one playing: in a player of
+    /// its own, as a file picked in the browser has one, with the windows and the
+    /// space left as they are.
+    ///
+    /// Not loaded into the running player. A file has to be looked into before it is
+    /// shown, and a picture beyond 4K is not decoded beside a player, for want of
+    /// memory: a 180° file picked from the list was shown flat, its name and header
+    /// saying nothing and no frame looked at (the user). Stopping the file in the
+    /// player first does not make the room either, Codex found: the stop is only
+    /// queued, the decoder and the target textures are still held when it returns, and
+    /// events of the outgoing file would reach the new one. Ending the session is the
+    /// one way that is known to give everything back, and the way every playback
+    /// starts.
+    private func change(to target: PlaybackTarget, from session: PlayerSession?) {
+        // Only the session that plays may ask: one being taken down has nothing to say.
+        guard let session, session === self.session, isActive else { return }
+        Log.scene("Changing to another file of the folder, playback \(playback)")
+        carriedSpeed = session.model.speed
+        suspended = nil
+        stop(session)
         current = target
-        output.fileChanged()
-        dropWatch.reset(at: CACurrentMediaTime())
-        if playsFast {
-            session?.player?.command("apply-profile", "yoru-fast", "restore")
-            playsFast = false
-        }
         adoptPresentation(of: target)
-        applyStereoTag()
-        leaveFrameAsItIs()
+        // A picture made flat stays where the last one was watched.
         if presentation.isImmersive { place = .space }
-        // mpv is already playing it: the picture changes when the answer is there.
-        Task { await probe(target, decodesLargePictures: false) }
+        start()
     }
 
     /// A file that drops frames is played with cheaper processing before anything is

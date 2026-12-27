@@ -66,12 +66,6 @@ final class TextureOutput {
         layOut()
     }
 
-    /// Another file is being loaded: its size is decided anew.
-    func fileChanged() {
-        frame = nil
-        pixelLimit = nil
-    }
-
     /// Gives the textures back once mpv is gone, and waits until the system has them.
     /// The next picture's textures on top of these can be more than the app is allowed.
     func release() async {

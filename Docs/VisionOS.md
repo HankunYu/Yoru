@@ -1328,6 +1328,41 @@ anything, the confirmation, other languages, the headset.
     pushing a window (Codex); the bar free of the browser altogether would need it as
     an attachment in the space, with its own dragging.
 
+### A file picked from the list while another plays (user, 2026-12-27)
+
+- **Seen:** a 180° file picked from the list during another's playback was shown
+  flat. The headset's scene log: opened from the browser the same kind of file was
+  read as 180° side by side "from the picture"; picked from the list it was read as
+  flat, mono, "from nothing".
+- **Cause:** the session loaded the new file into the running player and the file was
+  looked into beside it. A picture beyond 4K is not decoded beside a player, for
+  want of memory, so no frame was looked at; with a name and a header that say
+  nothing, nothing was known.
+- **Tried first:** the outgoing file stopped in the running player, the new one looked
+  into with large pictures decoded, then loaded. Codex's review turned it down: the
+  stop is only queued, so the decoder and the target textures (up to 1.5 GB) are
+  still held while the second decoder works; events of the outgoing file (its end
+  among them) reach the new one; and a change overtaken by another, by closing or by
+  the headset coming off was guarded only at its last step.
+- **Now:** on the headset the session does not load another file of the folder into
+  its own player. It hands the request over (`PlayerSession.onTargetRequest`), and
+  the coordinator ends the session and starts another with the file
+  (`PlaybackCoordinator.change`): mpv gone, textures given back, the file looked
+  into, mpv started, the order every playback starts in. The windows, the space and
+  the playback's number stay. The speed is carried over; what else was set in the
+  player for the one playback (an open panel, adjustments not kept in the options)
+  starts anew. Playing on to the next file at a file's end goes the same way. On iOS
+  nothing is set and the file is loaded into the running player as before.
+- **Checked in the simulator:** from a 3D film to an 8192×4096 file without name
+  marks or metadata: read from the picture as 180° side by side 0.7 s after the
+  change, the space opened, the picture shown.
+- **Not checked:** how long the change takes on the headset, and the changes Codex
+  listed (two in quick succession, closing or taking the headset off during one, a
+  change at the very end of a file).
+- **Later, if the change is too slow:** the first frame of the player itself sampled
+  for the reading, with no second decoder; it needs the fork's output to hand out a
+  frame before it is shown (Codex).
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes
