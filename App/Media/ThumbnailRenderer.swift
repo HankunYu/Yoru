@@ -61,6 +61,8 @@ enum ThumbnailRenderer {
         case cover
         /// All of it, pulled to the picture's shape: for looking at how it is laid out.
         case whole
+        /// No frame at all: only what the file says of itself, with nothing decoded.
+        case none
     }
 
     /// Opens a file and returns a frame (nil if it has no picture or cannot be read)
@@ -127,6 +129,12 @@ enum ThumbnailRenderer {
                     info.height = track.height
                     rotation = track.rotation
                     info.isHDR = track.dolbyVisionProfile != nil
+                    info.declaration = track.declaration
+                    if framing == .none {
+                        mpv_set_property_string(handle, "vid", "no")
+                        mpv_hook_continue(handle, hook.id)
+                        return (nil, info)
+                    }
                     var plan = decodingPlan(width: track.width, height: track.height, codec: track.codec)
                     if plan == .hardwareOnly, !decodesLargePictures { plan = .skip }
                     switch plan {
@@ -176,7 +184,11 @@ enum ThumbnailRenderer {
 
             info.width = int(handle, "video-params/w") ?? info.width
             info.height = int(handle, "video-params/h") ?? info.height
-            info.stereoMode = string(handle, "video-params/stereo-in")
+            // A libmpv that does not pass the container's word on still knows it here.
+            if info.declaration?.stereoMode == nil, let mode = string(handle, "video-params/stereo-in"), mode != "mono" {
+                info.declaration = info.declaration ?? PictureDeclaration()
+                info.declaration?.stereoMode = mode
+            }
             // As the frame leaves the filters, where Dolby Vision is set aside: the decoder
             // still describes the picture the enhancement would have made.
             let transfer = string(handle, "video-out-params/gamma") ?? string(handle, "video-params/gamma")
@@ -239,8 +251,14 @@ enum ThumbnailRenderer {
 
     private static func firstVideoTrack(
         _ handle: OpaquePointer
-    ) -> (id: Int, width: Int?, height: Int?, codec: String?, rotation: Int, dolbyVisionProfile: Int?)? {
-        for index in 0..<(int(handle, "track-list/count") ?? 0) where string(handle, "track-list/\(index)/type") == "video" {
+    ) -> (
+        id: Int, width: Int?, height: Int?, codec: String?, rotation: Int, dolbyVisionProfile: Int?,
+        declaration: PictureDeclaration?
+    )? {
+        let videos = (0..<(int(handle, "track-list/count") ?? 0)).filter { string(handle, "track-list/\($0)/type") == "video" }
+        // A cover picture is a video track too, and not the film.
+        let films = videos.filter { string(handle, "track-list/\($0)/albumart") != "yes" }
+        for index in films.isEmpty ? videos : films {
             guard let id = int(handle, "track-list/\(index)/id") else { continue }
             return (
                 id,
@@ -248,10 +266,34 @@ enum ThumbnailRenderer {
                 int(handle, "track-list/\(index)/demux-h"),
                 string(handle, "track-list/\(index)/codec"),
                 int(handle, "track-list/\(index)/demux-rotation") ?? 0,
-                int(handle, "track-list/\(index)/dolby-vision-profile")
+                int(handle, "track-list/\(index)/dolby-vision-profile"),
+                declaration(handle, "track-list/\(index)")
             )
         }
         return nil
+    }
+
+    /// What the container says of a track's picture: the `demux-…` properties Yoru's
+    /// libmpv has for it. Nil where it says nothing.
+    private static func declaration(_ handle: OpaquePointer, _ track: String) -> PictureDeclaration? {
+        var result = PictureDeclaration()
+        result.stereoMode = string(handle, "\(track)/demux-stereo-mode")
+        result.projection = string(handle, "\(track)/demux-projection")
+        result.horizontalFieldOfView = double(handle, "\(track)/demux-horizontal-fov")
+        result.cubeLayout = int(handle, "\(track)/demux-projection-layout")
+        result.cubePadding = int(handle, "\(track)/demux-projection-padding")
+        if let left = double(handle, "\(track)/demux-projection-bound-left"),
+           let top = double(handle, "\(track)/demux-projection-bound-top"),
+           let right = double(handle, "\(track)/demux-projection-bound-right"),
+           let bottom = double(handle, "\(track)/demux-projection-bound-bottom") {
+            result.region = SphereRegion(left: left, top: top, right: right, bottom: bottom)
+        }
+        if let yaw = double(handle, "\(track)/demux-projection-yaw"),
+           let pitch = double(handle, "\(track)/demux-projection-pitch"),
+           let roll = double(handle, "\(track)/demux-projection-roll") {
+            result.pose = SpherePose(yaw: yaw, pitch: pitch, roll: roll)
+        }
+        return result.isEmpty ? nil : result
     }
 
     // MARK: - Private

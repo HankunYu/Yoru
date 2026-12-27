@@ -113,16 +113,46 @@ struct PictureChoices: View {
     var body: some View {
         let presentation = coordinator.presentation
         MenuHeading(title: "Projection")
-        choice(String(localized: "Flat"), \.projection, .flat)
-        choice("180°", \.projection, .dome180)
-        choice("360°", \.projection, .sphere360)
+        ForEach(ProjectionKind.allCases) { kind in
+            BarMenuRow(title: Self.title(of: kind), isChosen: presentation.projection.kind == kind) {
+                update { $0.projection = Projection(kind) }
+            }
+        }
+        // What only the chosen projection has.
+        switch presentation.projection {
+        case .fisheye(let fieldOfView):
+            MenuHeading(title: "Field of View")
+            ForEach(Self.fields(with: fieldOfView), id: \.self) { field in
+                BarMenuRow(title: "\(field.formatted())°", isChosen: field == fieldOfView) {
+                    update { $0.projection = .fisheye(fieldOfView: field) }
+                }
+            }
+        case .cubemap(let faces, let inset) where faces != .equiAngular:
+            BarMenuRow(title: String(localized: "Top and Bottom Faces Turned"), isChosen: faces == .turned) {
+                update { $0.projection = .cubemap(faces == .turned ? .standard : .turned, inset: inset) }
+            }
+        default:
+            EmptyView()
+        }
+        if let undrawn = coordinator.undrawnProjection {
+            Text("This file says its projection is “\(undrawn)”, which Yoru cannot show yet.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+        }
         Divider().padding(.vertical, 4)
-        MenuHeading(title: "Picture")
-        choice("2D", \.layout, .mono)
-        choice(String(localized: "Side by Side"), \.layout, .sideBySide)
-        choice(String(localized: "Top and Bottom"), \.layout, .overUnder)
+        MenuHeading(title: "Stereo Layout")
+        choice(String(localized: "Mono (2D)"), \.layout, .mono)
+        choice(String(localized: "Side by Side (SBS)"), \.layout, .sideBySide)
+        choice(String(localized: "Top-Bottom (TB)"), \.layout, .overUnder)
         if presentation.layout != .mono {
-            BarMenuRow(title: String(localized: "Half Width or Height"), isChosen: presentation.packing == .half) {
+            // Each eye squeezed along the split to fit an ordinary frame.
+            BarMenuRow(
+                title: presentation.layout == .sideBySide ? String(localized: "Half Width") : String(localized: "Half Height"),
+                isChosen: presentation.packing == .half
+            ) {
                 update { $0.packing = $0.packing == .half ? .full : .half }
             }
             BarMenuRow(title: String(localized: "Swap Eyes"), isChosen: presentation.swapsEyes) {
@@ -153,6 +183,22 @@ struct PictureChoices: View {
                 coordinator.stage.level()
             }
         }
+    }
+
+    private static func title(of kind: ProjectionKind) -> String {
+        switch kind {
+        case .flat: String(localized: "Flat")
+        case .equirectangular180: String(localized: "180° Equirectangular")
+        case .equirectangular360: String(localized: "360° Equirectangular")
+        case .fisheye: String(localized: "Fisheye")
+        case .cubemap: String(localized: "360° Cubemap")
+        case .equiAngularCubemap: String(localized: "360° Equi-Angular Cubemap (EAC)")
+        }
+    }
+
+    /// The fields of view on offer, with the file's own among them.
+    private static func fields(with current: Double) -> [Double] {
+        (Projection.fisheyeFields + [current]).sorted().reduce(into: []) { if $0.last != $1 { $0.append($1) } }
     }
 
     private func choice<Value: Equatable>(

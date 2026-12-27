@@ -13,10 +13,11 @@ struct PictureSpace: View {
         let material = coordinator.output.material
         let geometry = coordinator.output.geometry
         let projection = coordinator.presentation.projection
+        let pose = coordinator.presentation.pose
         RealityView { content in
             content.add(coordinator.stage.root)
         } update: { _ in
-            coordinator.stage.show(material: material, geometry: geometry, projection: projection)
+            coordinator.stage.show(material: material, geometry: geometry, projection: projection, pose: pose)
         }
         .modifier(PictureGestures(coordinator: coordinator, surface: coordinator.stage))
         .onWorldRecenter { phase in coordinator.worldRecenter(phase) }

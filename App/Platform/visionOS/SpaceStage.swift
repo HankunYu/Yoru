@@ -18,7 +18,13 @@ final class SpaceStage: PictureSurface {
     // they faced.
     private let pivot = Entity()
     private var surface: ModelEntity?
-    private var projection: Projection?
+    /// What the surface was made for: anything else needs another.
+    private struct Shape: Equatable {
+        var projection: Projection
+        var eyeAspect: Float
+    }
+
+    private var shape: Shape?
     private let tracking: HeadsetTracking
     private var placement: Task<Void, Never>?
     // Whether the pivot stands where a head was seen, not at the stand-in place.
@@ -58,19 +64,21 @@ final class SpaceStage: PictureSurface {
     }
 
     /// Shows the picture, or nothing without a material.
-    func show(material: ShaderGraphMaterial?, geometry: PictureGeometry?, projection: Projection) {
+    func show(material: ShaderGraphMaterial?, geometry: PictureGeometry?, projection: Projection, pose: SpherePose?) {
         guard let material, let geometry else {
             clear()
             return
         }
         do {
-            if surface == nil || projection != self.projection {
+            // A fisheye's circle lies in the eye's picture by the picture's shape.
+            let shape = Shape(projection: projection, eyeAspect: {
+                if case .fisheye = projection { geometry.eyeAspect } else { 1 }
+            }())
+            if surface == nil || shape != self.shape {
+                // Made before the old one goes, so a failure leaves what was there.
+                let mesh = try Meshes.surface(projection, eyeAspect: shape.eyeAspect, radius: Self.domeRadius)
+                    ?? Meshes.screen()
                 surface?.removeFromParent()
-                let mesh = switch projection {
-                case .flat: try Meshes.screen()
-                case .dome180: try Meshes.dome(radius: Self.domeRadius, longitudeSpan: 180)
-                case .sphere360: try Meshes.dome(radius: Self.domeRadius, longitudeSpan: 360)
-                }
                 let entity = ModelEntity(mesh: mesh, materials: [material])
                 // Takes the look-and-pinch gestures of the space.
                 entity.components.set(InputTargetComponent())
@@ -81,7 +89,7 @@ final class SpaceStage: PictureSurface {
                 ))
                 pivot.addChild(entity)
                 surface = entity
-                self.projection = projection
+                self.shape = shape
             } else {
                 surface?.model?.materials = [material]
             }
@@ -90,16 +98,27 @@ final class SpaceStage: PictureSurface {
                 surface?.scale = [size.x, size.y, 1]
                 surface?.position = [0, 0, -Self.screenDistance]
             }
+            surface?.orientation = projection == .flat ? simd_quatf() : Self.orientation(of: pose)
         } catch {
             Log.player.error("Making the picture's surface failed: \(error, privacy: .public)")
         }
+    }
+
+    /// A file's turn of its sphere as a turn of the surface: yaw brings what is ahead
+    /// to the right, pitch brings it up, roll tips it to the right, applied roll first.
+    static func orientation(of pose: SpherePose?) -> simd_quatf {
+        guard let pose else { return simd_quatf() }
+        func turn(_ degrees: Double, _ axis: SIMD3<Float>) -> simd_quatf {
+            simd_quatf(angle: Float(degrees * .pi / 180), axis: axis)
+        }
+        return turn(-pose.yaw, [0, 1, 0]) * turn(pose.pitch, [1, 0, 0]) * turn(-pose.roll, [0, 0, 1])
     }
 
     /// Takes the picture away. Where it stood stays: the next one stands there too.
     func clear() {
         surface?.removeFromParent()
         surface = nil
-        projection = nil
+        shape = nil
     }
 
     /// The space opened: the picture's place is where the viewer is and faces now,
@@ -166,15 +185,13 @@ final class SpaceStage: PictureSurface {
     /// How far across the picture a point of the space lies, 0 at its leading edge and
     /// 1 at its trailing one; for a picture around the viewer, by the direction.
     func fraction(at point: SIMD3<Float>) -> CGFloat {
-        guard let surface, let projection else { return 0.5 }
-        switch projection {
-        case .flat:
-            return CGFloat(surface.convert(position: point, from: nil).x + 0.5)
-        case .dome180, .sphere360:
-            let local = pivot.convert(position: point, from: nil)
-            let span: Float = projection == .dome180 ? .pi : 2 * .pi
-            return CGFloat(atan2(local.x, -local.z) / span + 0.5)
-        }
+        guard let surface, let shape else { return 0.5 }
+        let local = surface.convert(position: point, from: nil)
+        guard let (span, center) = shape.projection.horizontalSpan else { return CGFloat(local.x + 0.5) }
+        // By the direction, from the picture's own middle and the way it is turned.
+        var angle = Double(atan2(local.x, -local.z)) * 180 / .pi - center
+        if angle > 180 { angle -= 360 } else if angle < -180 { angle += 360 }
+        return CGFloat(min(max(angle / span + 0.5, 0), 1))
     }
 
     /// Tips the picture about the viewer, keeping its heading.

@@ -66,14 +66,14 @@ struct PresentationTests {
     }
 
     @Test(arguments: [
-        ("CityLights_180_SBS_8K.mp4", Projection.dome180, StereoLayout.sideBySide, Packing.full),
-        ("PersonLook_5760_360_TB.mp4", .sphere360, .overUnder, .full),
-        ("DissolveRedWave_NoDof_8192x4096_180_LR.mp4", .dome180, .sideBySide, .full),
+        ("CityLights_180_SBS_8K.mp4", Projection.equirectangular180, StereoLayout.sideBySide, Packing.full),
+        ("PersonLook_5760_360_TB.mp4", .equirectangular360, .overUnder, .full),
+        ("DissolveRedWave_NoDof_8192x4096_180_LR.mp4", .equirectangular180, .sideBySide, .full),
         ("Some.Film.2019.1080p.HSBS.mkv", .flat, .sideBySide, .half),
         ("Some.Film.3D.H-OU.mkv", .flat, .overUnder, .full),
         ("Apollo 13 360p.mp4", .flat, .mono, .full),
         ("The 180 Degree Rule.mkv", .flat, .mono, .full),
-        ("clip.vr180.mp4", .dome180, .mono, .full),
+        ("clip.vr180.mp4", .equirectangular180, .mono, .full),
     ])
     func namesSuggestAPresentation(name: String, projection: Projection, layout: StereoLayout, packing: Packing) {
         let suggestion = Presentation.suggested(forFileNamed: name)
@@ -82,9 +82,121 @@ struct PresentationTests {
         #expect(suggestion.packing == packing)
     }
 
+    @Test(arguments: [
+        ("Scene_FISHEYE190.mp4", Projection.fisheye(fieldOfView: 190), StereoLayout.sideBySide, false),
+        ("Scene_MKX200.mp4", .fisheye(fieldOfView: 200), .sideBySide, false),
+        ("Scene_MKX22.mp4", .fisheye(fieldOfView: 220), .sideBySide, false),
+        ("Scene_RF52.mp4", .fisheye(fieldOfView: 190), .sideBySide, false),
+        ("Scene_VRCA220.mp4", .fisheye(fieldOfView: 220), .sideBySide, false),
+        ("Scene_F180_TB.mp4", .fisheye(fieldOfView: 180), .overUnder, false),
+        ("Scene_180_RL.mp4", .equirectangular180, .sideBySide, true),
+        ("Scene_360_BT.mp4", .equirectangular360, .overUnder, true),
+        ("Trip_EAC360.mp4", .cubemap(.equiAngular, inset: 0), .mono, false),
+        ("Trip_360_EAC_TB.mp4", .cubemap(.equiAngular, inset: 0), .overUnder, false),
+        // Words that are something else where nothing says the file is such a picture.
+        ("Album.FLAC.EAC.mkv", .flat, .mono, false),
+        ("Cube.1997.BT.1080p.mkv", .flat, .mono, false),
+        ("Fisheye.Placebo.mkv", .flat, .mono, false),
+    ])
+    func namesTellLensesAndCubes(name: String, projection: Projection, layout: StereoLayout, swapsEyes: Bool) {
+        let suggestion = Presentation.suggested(forFileNamed: name)
+        #expect(suggestion.projection == projection)
+        #expect(suggestion.layout == layout)
+        #expect(suggestion.swapsEyes == swapsEyes)
+    }
+
+    @Test func whatAFileDeclaresComesBeforeItsName() {
+        // A film that is flat by its own word, whatever tags it was given.
+        let flat = Presentation.suggested(
+            forFileNamed: "Film_180_SBS.mp4", declaration: PictureDeclaration(stereoMode: "sbs2l", projection: "rectilinear")
+        )
+        #expect(flat == Presentation(layout: .sideBySide))
+        // One part from the file, the other from the name.
+        let mixed = Presentation.suggested(
+            forFileNamed: "Trip_TB.mp4", declaration: PictureDeclaration(projection: "half-equirectangular")
+        )
+        #expect(mixed == Presentation(projection: .equirectangular180, layout: .overUnder))
+        // "One picture" loses to a name that says two.
+        let named = Presentation.suggested(forFileNamed: "Trip_180_LR.mp4", declaration: PictureDeclaration(stereoMode: "mono"))
+        #expect(named == Presentation(projection: .equirectangular180, layout: .sideBySide))
+    }
+
+    @Test func declaredSurfacesAreTakenWithTheirSettings() {
+        let fisheye = Presentation.suggested(
+            forFileNamed: "a.mp4", declaration: PictureDeclaration(projection: "fisheye", horizontalFieldOfView: 195)
+        )
+        #expect(fisheye.projection == .fisheye(fieldOfView: 195))
+        let region = SphereRegion(left: 0.1, top: 0.2, right: 0.3, bottom: 0.25)
+        let tile = Presentation.suggested(
+            forFileNamed: "a.mp4", declaration: PictureDeclaration(projection: "equirectangular-tile", region: region)
+        )
+        #expect(tile.projection == .equirectangular(region))
+        // Faces of 1024 with 16 unused at each edge.
+        let cube = Presentation.suggested(
+            forFileNamed: "a.mp4", declaration: PictureDeclaration(projection: "cubemap", cubeLayout: 0, cubePadding: 16),
+            frameWidth: 3072, frameHeight: 2048
+        )
+        #expect(cube.projection == .cubemap(.standard, inset: 16.0 / 1024))
+        let pose = SpherePose(yaw: 30, pitch: 0, roll: 0)
+        let turned = Presentation.suggested(
+            forFileNamed: "a.mp4", declaration: PictureDeclaration(projection: "equirectangular", pose: pose),
+            frameWidth: 4096, frameHeight: 2048
+        )
+        #expect(turned == Presentation(projection: .equirectangular360, pose: pose))
+    }
+
+    @Test func anOlderMarkOfASphereIsTheFrontHalfWhereTheEyeIsSquare() {
+        let declaration = PictureDeclaration(stereoMode: "sbs2l", projection: "equirectangular")
+        let half = Presentation.suggested(forFileNamed: "a.mp4", declaration: declaration, frameWidth: 8192, frameHeight: 4096)
+        #expect(half.projection == .equirectangular180)
+        let whole = Presentation.suggested(forFileNamed: "a.mp4", declaration: declaration, frameWidth: 8192, frameHeight: 2048)
+        #expect(whole.projection == .equirectangular360)
+    }
+
+    @Test func aSurfaceThatCannotBeDrawnIsNamedAndLeftToTheName() {
+        let declaration = PictureDeclaration(projection: "mesh")
+        #expect(Presentation.undrawnProjection(in: declaration) == "mesh")
+        #expect(Presentation.undrawnProjection(in: PictureDeclaration(projection: "cubemap", cubeLayout: 3)) == "cubemap")
+        #expect(Presentation.undrawnProjection(in: PictureDeclaration(projection: "fisheye")) == nil)
+        let guess = Presentation.suggested(forFileNamed: "Trip_180_LR.mp4", declaration: declaration)
+        #expect(guess == Presentation(projection: .equirectangular180, layout: .sideBySide))
+    }
+
+    @Test(arguments: [
+        Projection.flat, .equirectangular180, .equirectangular360,
+        .equirectangular(SphereRegion(left: 0.1, top: 0.2, right: 0.3, bottom: 0.25)),
+        .fisheye(fieldOfView: 190), .cubemap(.standard, inset: 0.015625), .cubemap(.turned, inset: 0),
+        .cubemap(.equiAngular, inset: 0),
+    ])
+    func aProjectionIsStoredAsOneWord(projection: Projection) throws {
+        let data = try JSONEncoder().encode([projection])
+        #expect(try JSONDecoder().decode([Projection].self, from: data) == [projection])
+        #expect(Projection(word: projection.word) == projection)
+    }
+
+    @Test func whatEarlierVersionsStoredStillReads() throws {
+        let stored = #"{"projection":"dome180","layout":"sideBySide","packing":"full","swapsEyes":false}"#
+        let presentation = try JSONDecoder().decode(Presentation.self, from: Data(stored.utf8))
+        #expect(presentation == Presentation(projection: .equirectangular180, layout: .sideBySide))
+        // And the two that were there are still written the old way.
+        #expect(Projection.equirectangular180.word == "dome180")
+        #expect(Projection.equirectangular360.word == "sphere360")
+    }
+
+    @Test func oneChoiceThatCannotBeReadDoesNotLoseTheOthers() throws {
+        let defaults = try #require(UserDefaults(suiteName: "PresentationTests.\(UUID().uuidString)"))
+        let stored = #"""
+        [{"location":"/a.mp4","presentation":{"projection":"dome180","layout":"sideBySide","packing":"full","swapsEyes":false}},
+         {"location":"/b.mp4","presentation":{"projection":"octahedron","layout":"mono","packing":"full","swapsEyes":false}}]
+        """#
+        defaults.set(Data(stored.utf8), forKey: "presentations")
+        #expect(PresentationStore.presentation(forLocation: "/a.mp4", in: defaults)?.projection == .equirectangular180)
+        #expect(PresentationStore.presentation(forLocation: "/b.mp4", in: defaults) == nil)
+    }
+
     @Test func aChoiceIsKeptForItsFile() throws {
         let defaults = try #require(UserDefaults(suiteName: "PresentationTests.\(UUID().uuidString)"))
-        var choice = Presentation(projection: .dome180, layout: .sideBySide)
+        var choice = Presentation(projection: .equirectangular180, layout: .sideBySide)
         PresentationStore.save(choice, forLocation: "/a.mp4", in: defaults)
         PresentationStore.save(Presentation(), forLocation: "/b.mp4", in: defaults)
         choice.swapsEyes = true
@@ -270,40 +382,40 @@ struct PresentationGuessTests {
     }
 
     @Test(arguments: [
-        (8192, 4096, Projection.dome180, Packing.full),
+        (8192, 4096, Projection.equirectangular180, Packing.full),
         (3840, 1080, Projection.flat, Packing.full),
         (1920, 1080, Projection.flat, Packing.half),
-        (7680, 1920, Projection.sphere360, Packing.full),
+        (7680, 1920, Projection.equirectangular360, Packing.full),
     ])
     func sideBySideFramesAreShownByTheirShape(width: Int, height: Int, projection: Projection, packing: Packing) {
-        let guess = Presentation.suggested(frameWidth: width, frameHeight: height, stereoMode: nil, sample: Self.sideBySide)
+        let guess = Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: nil), frameWidth: width, frameHeight: height, sample: Self.sideBySide)
         #expect(guess == Presentation(projection: projection, layout: .sideBySide, packing: packing))
     }
 
     @Test(arguments: [
-        (5760, 5760, Projection.sphere360, Packing.full),
-        (4096, 8192, Projection.dome180, Packing.full),
+        (5760, 5760, Projection.equirectangular360, Packing.full),
+        (4096, 8192, Projection.equirectangular180, Packing.full),
         (1920, 2160, Projection.flat, Packing.full),
         (1920, 1080, Projection.flat, Packing.half),
     ])
     func overUnderFramesAreShownByTheirShape(width: Int, height: Int, projection: Projection, packing: Packing) {
-        let guess = Presentation.suggested(frameWidth: width, frameHeight: height, stereoMode: nil, sample: Self.overUnder)
+        let guess = Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: nil), frameWidth: width, frameHeight: height, sample: Self.overUnder)
         #expect(guess == Presentation(projection: projection, layout: .overUnder, packing: packing))
     }
 
     @Test func whatTheFileDeclaresNeedsNoFrame() {
-        let guess = Presentation.suggested(frameWidth: 3840, frameHeight: 1080, stereoMode: "sbs2r", sample: nil)
+        let guess = Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: "sbs2r"), frameWidth: 3840, frameHeight: 1080, sample: nil)
         #expect(guess == Presentation(layout: .sideBySide, swapsEyes: true))
         // And is believed over the look of a frame.
-        let declared = Presentation.suggested(frameWidth: 1920, frameHeight: 2160, stereoMode: "ab2l", sample: Self.single)
+        let declared = Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: "ab2l"), frameWidth: 1920, frameHeight: 2160, sample: Self.single)
         #expect(declared == Presentation(layout: .overUnder))
     }
 
     @Test func anOrdinaryPictureStaysOne() {
-        #expect(Presentation.suggested(frameWidth: 1920, frameHeight: 1080, stereoMode: "mono", sample: Self.single) == Presentation())
-        #expect(Presentation.suggested(frameWidth: 1920, frameHeight: 1080, stereoMode: nil, sample: nil) == Presentation())
+        #expect(Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: "mono"), frameWidth: 1920, frameHeight: 1080, sample: Self.single) == Presentation())
+        #expect(Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: nil), frameWidth: 1920, frameHeight: 1080, sample: nil) == Presentation())
         // Twice as wide as high, but with no poles: a phone's film.
-        #expect(Presentation.suggested(frameWidth: 2160, frameHeight: 1080, stereoMode: nil, sample: Self.single) == Presentation())
+        #expect(Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: nil), frameWidth: 2160, frameHeight: 1080, sample: Self.single) == Presentation())
     }
 
     @Test func aPictureWithPolesIsAllAround() {
@@ -311,9 +423,9 @@ struct PresentationGuessTests {
         let sphere = Self.sample { x, y in y == 0 ? 90 : y == side - 1 ? 30 : UInt8((x * x * 3 + y * y * 5 + x * y) % 251) }
         #expect(sphere.hasPoles)
         #expect(!Self.single.hasPoles)
-        let guess = Presentation.suggested(frameWidth: 7680, frameHeight: 3840, stereoMode: nil, sample: sphere)
-        #expect(guess == Presentation(projection: .sphere360))
+        let guess = Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: nil), frameWidth: 7680, frameHeight: 3840, sample: sphere)
+        #expect(guess == Presentation(projection: .equirectangular360))
         // Not at other proportions.
-        #expect(Presentation.suggested(frameWidth: 1920, frameHeight: 1080, stereoMode: nil, sample: sphere) == Presentation())
+        #expect(Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: nil), frameWidth: 1920, frameHeight: 1080, sample: sphere) == Presentation())
     }
 }

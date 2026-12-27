@@ -87,6 +87,8 @@ final class PlaybackCoordinator {
     // The file whose presentation is so far only the default: neither the user nor its
     // name said anything, and it has not been looked into yet.
     @ObservationIgnored private var unprobed: UUID?
+    /// The surface the file declares, where it is one that cannot be drawn yet.
+    private(set) var undrawnProjection: String?
     @ObservationIgnored private var scenes: SceneActions?
     // The windows the system shows now.
     @ObservationIgnored private var liveWindows: Set<Window> = []
@@ -682,27 +684,40 @@ final class PlaybackCoordinator {
     }
 
     private func adoptPresentation(of target: PlaybackTarget) {
-        let name = target.title ?? URL(string: target.location)?.lastPathComponent ?? target.location
         let remembered = PresentationStore.presentation(forLocation: target.location)
-        presentation = remembered ?? Presentation.suggested(forFileNamed: name.removingPercentEncoding ?? name)
+        presentation = remembered ?? Presentation.suggested(forFileNamed: Self.name(of: target))
         output.presentation = presentation
-        // A name that says something is believed; one that says nothing may only not
-        // have been given the tags.
-        unprobed = remembered == nil && presentation == Presentation() ? target.id : nil
+        undrawnProjection = nil
+        // What the name says stands until the file has been looked into: the file's own
+        // word comes before it. Only the user's choice is not looked behind.
+        unprobed = remembered == nil ? target.id : nil
+    }
+
+    private static func name(of target: PlaybackTarget) -> String {
+        let name = target.title ?? URL(string: target.location)?.lastPathComponent ?? target.location
+        return name.removingPercentEncoding ?? name
     }
 
     /// Looks into a file nothing is known of yet, and shows it as it seems to be. Not
     /// remembered: only the user's choice is.
     private func probe(_ target: PlaybackTarget, decodesLargePictures: Bool) async {
         guard unprobed == target.id else { return }
-        let suggestion = await PresentationProbe.suggestion(
+        // A name that tells it all needs no frame, only the file's word against it.
+        let hints = NameHints(fileNamed: Self.name(of: target))
+        let evidence = await PresentationProbe.evidence(
             for: PlaybackLocation(location: target.location, forcesCache: target.forcesCache),
-            decodesLargePictures: decodesLargePictures
+            wantsFrame: hints.layout == nil || hints.projection == nil, decodesLargePictures: decodesLargePictures
         )
         guard unprobed == target.id, current?.id == target.id else { return }
         unprobed = nil
-        guard let suggestion, suggestion != presentation else { return }
-        Log.player.info("Showing the file as it looks: \(String(describing: suggestion), privacy: .public)")
+        guard let evidence else { return }
+        undrawnProjection = Presentation.undrawnProjection(in: evidence.declaration)
+        let suggestion = Presentation.suggested(
+            forFileNamed: Self.name(of: target), declaration: evidence.declaration,
+            frameWidth: evidence.frameWidth, frameHeight: evidence.frameHeight, sample: evidence.sample
+        )
+        Log.scene("Looked into the file: declares \(String(describing: evidence.declaration)), shown as \(String(describing: suggestion))")
+        guard suggestion != presentation else { return }
         show(suggestion)
     }
 

@@ -1056,6 +1056,81 @@ already draw their own. To look at on the headset, changed only if wrong: the se
 subtitle's menu (two faces over each other?) and the row that unfolds the single
 shaders. None of this is seen on the headset yet.
 
+### Projections beyond the equirectangular, and the file's own word (user, with Codex, 2026-12-27)
+
+Asked for by the user: fisheye and the other 180° and 360° formats, the usual names for
+them, and the file's metadata read before its name is believed.
+
+**What is drawn** (`Projection`, `SurfaceMesh`, all at one radius about the viewer):
+
+- `equirectangular(SphereRegion)`: any part of the sphere, by how much of the whole is
+  missing at each edge. All around and the front half are two regions of it (still
+  stored as `sphere360` and `dome180`).
+- `fisheye(fieldOfView:)`: one circle for each eye, the angle from the axis growing
+  evenly to the rim (equidistant), the circle in the middle of the eye's picture
+  touching its nearer edges. 180, 190, 200 and 220 degrees are offered; a file's own
+  value is kept.
+- `cubemap(CubeFaces, inset:)`, three faces across and two down: `standard` (right,
+  left, up / down, front, back: layout 0 of Google's metadata), `turned` (the same with
+  the top and bottom faces half around, as FFmpeg's `c3x2` writes them) and
+  `equiAngular` (left, front, right / down, back, up with the lower row on its side and
+  the faces spaced by angle: YouTube's EAC). The three tables were checked point by
+  point against FFmpeg 9.1's `v360` output, as was the fisheye.
+- A declared pose (yaw, pitch, roll) turns the surface under the user's own
+  recentering and tilt.
+
+**What a file is taken for** (`Presentation.suggested`), each part from the best that
+speaks of it: the user's choice (remembered whole, as before); then what the file
+declares; then the tags in its name; then the look of a frame and its proportions.
+
+- The declaration comes from the fork's patch 0011, which passes on what the container
+  says as properties of the video track: `demux-stereo-mode`, `demux-projection` (with
+  yaw, pitch, roll, the four bounds, a cubemap's layout and padding) and
+  `demux-horizontal-fov`. From libavformat's side data for MP4 (Google's `st3d` and
+  `sv3d`, Apple's `vexu`) and from Matroska's own `ProjectionType` and
+  `ProjectionPrivate`. A sphere's roll is no longer made a turn of the flat picture.
+- Every file not chosen for by the user is looked into now, also one whose name says
+  everything: then only its head is read and nothing is decoded
+  (`ThumbnailRenderer.Framing.none`). A film that calls itself flat stays flat whatever
+  its name says; "one picture" loses to a name that says two.
+- The older marks (Google's first metadata) cannot say that only the front half is
+  there: a declared equirectangular picture whose eye is square is taken for that half.
+- New name tags: `F180`, `180F`, `FISHEYE190`, `RF52` (190), `MKX200`, `MKX220` and
+  `MKX22`, `VRCA220` (lens tags mean side by side, as the players that brought them up
+  take them), `EAC360`, `RL` and `BT` for the right eye first. `EAC`, `CUBE`, `BT` and
+  `FISHEYE` alone are other things too and count only beside a layout tag, "vr" or a
+  number.
+- Declared and not drawn: `mesh` (Google's VR180 camera files), `parametric-immersive`
+  (Apple's lens model, whose numbers libavformat does not pass on), a cubemap of
+  another layout. The file is then shown by its name and proportions, and the picture
+  menu says which projection it declares.
+- One stored choice that cannot be read no longer loses all the others.
+
+**Names** (user: the usual ones): the menu has Flat, 180° and 360° Equirectangular,
+Fisheye with its field of view, 360° Cubemap, 360° Equi-Angular Cubemap (EAC); Mono
+(2D), Side by Side (SBS), Top-Bottom (TB); Half Width or Half Height by the layout;
+Swap Eyes.
+
+**Checked**: unit tests for the surfaces, the names, the merge and the store. In the
+simulator eleven clips made from a labelled chart, with each kind of metadata written
+into MP4 and Matroska, were each taken for what they are and show the chart's front
+upright ahead, a yaw of 90 degrees bringing the left of the picture ahead.
+
+**Not done, and not checked**:
+
+- Nothing of this is seen on the headset; no file from a real fisheye or a real lens
+  was played. The lens tags are drawn as ideal equidistant fisheyes of their field of
+  view, which the real lenses are not quite: the edges will be a little off.
+- No inset for EAC's two unused pixels at the frame's edges, and none against a
+  neighbouring face being filtered in at the seam between the two rows.
+- Subtitles are still drawn by mpv into the picture: bent in a fisheye, and in a
+  cubemap wherever the face under them happens to be. A layer of their own is the
+  answer and is not begun.
+- Not supported: two fisheyes for front and back, Google's meshes, Apple's lens model,
+  MV-HEVC, other cube arrangements (6×1, cross).
+- The fork's libraries were rebuilt in place again; patch 0011 is in the fork's tree
+  and has not gone through the build script.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

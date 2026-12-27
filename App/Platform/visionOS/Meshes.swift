@@ -12,38 +12,13 @@ enum Meshes {
         return try MeshResource.generate(from: [descriptor])
     }
 
-    /// Part of a sphere seen from its center, for an equirectangular picture spanning
-    /// `longitudeSpan` degrees (180 or 360) and all 180 degrees of latitude. The middle of
-    /// the picture is straight ahead, at -z.
-    static func dome(radius: Float, longitudeSpan: Float, columns: Int = 128, rows: Int = 64) throws -> MeshResource {
-        var positions: [SIMD3<Float>] = []
-        var coordinates: [SIMD2<Float>] = []
-        var indices: [UInt32] = []
-        for row in 0...rows {
-            let v = Float(row) / Float(rows)
-            let latitude = (v - 0.5) * .pi
-            for column in 0...columns {
-                let u = Float(column) / Float(columns)
-                let longitude = (u - 0.5) * longitudeSpan * .pi / 180
-                positions.append([
-                    radius * cos(latitude) * sin(longitude),
-                    radius * sin(latitude),
-                    -radius * cos(latitude) * cos(longitude),
-                ])
-                coordinates.append([u, v])
-            }
-        }
-        let stride = UInt32(columns + 1)
-        for row in 0..<UInt32(rows) {
-            for column in 0..<UInt32(columns) {
-                let a = row * stride + column, b = a + 1, c = a + stride, d = c + 1
-                indices += [a, b, d, a, d, c]
-            }
-        }
-        var descriptor = MeshDescriptor(name: "dome")
-        descriptor.positions = MeshBuffer(positions)
-        descriptor.textureCoordinates = MeshBuffer(coordinates)
-        descriptor.primitives = .triangles(indices)
+    /// The surface around the viewer for a projection that has one.
+    static func surface(_ projection: Projection, eyeAspect: Float, radius: Float) throws -> MeshResource? {
+        guard let mesh = SurfaceMesh(projection, eyeAspect: eyeAspect, radius: radius) else { return nil }
+        var descriptor = MeshDescriptor(name: "surface")
+        descriptor.positions = MeshBuffer(mesh.positions)
+        descriptor.textureCoordinates = MeshBuffer(mesh.coordinates)
+        descriptor.primitives = .triangles(mesh.indices)
         return try MeshResource.generate(from: [descriptor])
     }
 }
