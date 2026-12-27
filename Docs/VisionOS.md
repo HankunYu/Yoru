@@ -952,6 +952,25 @@ What changed in `PlaybackCoordinator`:
 
 In the simulator 180° → flat → 180° → 180° by URL goes through with the expected lines.
 
+### The system's home screen hung by a window's placement (2026-12-27)
+
+The headset's own log of the steps (`scene.log`, which debug builds write beside
+mpv's log, since `devicectl --console` delivers the app's output in blocks long after)
+showed what the reading above had not: the app was never inactive. The second file
+played, the space opened and its view appeared, the player's window was asked for
+three times and never came, and no line followed the last request to close the space.
+The user: the whole system was frozen. The headset holds five `SurfBoard` watchdog
+reports of that evening (main thread busy, no check-in for 60 s), each at the time of
+one such try; the app's own threads were idle. The frames are not symbolicated (the
+symbols on this Mac are of an older build).
+
+Taken as the cause, not proven: `defaultWindowPlacement` put the browser `.replacing`
+the player's window the user had just closed, which the system still lists, and then
+the player `.replacing` that browser. Now a window only takes the place of one the
+coordinator knows as shown; otherwise the system places it. The cost: after the
+player's window is closed by the system's button the browser comes where the system
+puts it, not where the player stood. Not yet confirmed on the headset.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

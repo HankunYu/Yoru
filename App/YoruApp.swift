@@ -56,7 +56,7 @@ struct YoruApp: App {
                 .modifier(SceneReport(coordinator: coordinator, window: .browser))
         }
         .defaultSize(width: 1100, height: 720)
-        .defaultWindowPlacement { _, context in Self.placement(inPlaceOf: .player, among: context.windows) }
+        .defaultWindowPlacement { _, context in placement(inPlaceOf: .player, among: context.windows) }
         // Files opened from elsewhere come to a window, whichever is there, and not to
         // the immersive space.
         .handlesExternalEvents(matching: ["*"])
@@ -79,7 +79,7 @@ struct YoruApp: App {
         // gives itself one.
         .windowStyle(.plain)
         .defaultSize(width: 1100, height: 620)
-        .defaultWindowPlacement { _, context in Self.placement(inPlaceOf: .browser, among: context.windows) }
+        .defaultWindowPlacement { _, context in placement(inPlaceOf: .browser, among: context.windows) }
         .handlesExternalEvents(matching: ["*"])
 
         ImmersiveSpace(id: PictureSpace.id) {
@@ -89,10 +89,19 @@ struct YoruApp: App {
     }
 
     /// One window takes the other's place: where the viewer already looks, not beside it.
-    private static func placement(
-        inPlaceOf other: PlaybackCoordinator.Window, among windows: [WindowProxy]
-    ) -> WindowPlacement {
-        guard let window = windows.last(where: { $0.id == other.rawValue }) else { return WindowPlacement() }
+    ///
+    /// Only the place of a window that is shown. The system still lists one the user
+    /// has just closed, and asked to put the browser in its place, and then the player
+    /// in the browser's, its home screen stopped answering until its watchdog ended
+    /// it (the headset, five times in one evening: `SurfBoard` reports with the main
+    /// thread busy for 60 s, each right after a 180° file was closed with the system's
+    /// button and another picked; the player's window never came).
+    private func placement(inPlaceOf other: PlaybackCoordinator.Window, among windows: [WindowProxy]) -> WindowPlacement {
+        guard coordinator.isShown(other), let window = windows.last(where: { $0.id == other.rawValue }) else {
+            Log.scene("A window takes the system's own place: \(other.rawValue) is not shown")
+            return WindowPlacement()
+        }
+        Log.scene("A window takes the place of \(other.rawValue)")
         return WindowPlacement(.replacing(window))
     }
     #else

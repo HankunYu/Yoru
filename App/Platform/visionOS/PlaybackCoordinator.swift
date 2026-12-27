@@ -171,6 +171,11 @@ final class PlaybackCoordinator {
 
     // MARK: - The app's scenes
 
+    /// Whether the system shows a window right now.
+    func isShown(_ window: Window) -> Bool {
+        liveWindows.contains(window)
+    }
+
     func adopt(_ scenes: SceneActions) {
         self.scenes = scenes
     }
