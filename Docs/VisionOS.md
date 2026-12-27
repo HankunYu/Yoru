@@ -980,6 +980,32 @@ behind the browser. Now the playback is paused and the picture taken out of the 
 the moment the window goes (`holdPicture`), and both are given back if the window
 returns under the same playback. Not yet confirmed on the headset.
 
+### The settings panel on the headset (user, 2026-12-27)
+
+The user: the panel needs more room on the headset; in English the five pages' names
+did not fit the segmented row (about 72 pt each in 440). Discussed with Codex, two
+layouts drawn, the user chose the first:
+
+- 600 × 560 with the picture in the space, 600 × 500 over a picture in the window
+  (`AdjustmentPanel.floatingSize`); the playlist and the file's information keep
+  440 × 520. Still over the bar's upper edge at its right end. Over a window of the
+  default size it covers about 44 % of the picture (34 % before).
+- The pages are five targets side by side, a symbol over the name, the close button
+  apart at the end. The chosen page keeps a plate; being looked at is the app's
+  highlight on top of it.
+- Measures by platform (`PanelMetrics`): on visionOS rows of 60 pt, chips 60 pt high,
+  the subtitle colors 30 pt dots in 60 pt targets with a checkmark on the chosen one,
+  the rotation's segments 300 pt wide. iOS keeps what it had.
+- The panel opens on the page it was left on, and at first on its first page (the
+  headset's own, Space); it used to open on Subtitles, as on iOS where that is first.
+- Seen in the simulator in English, in the space and in the window (a debug build
+  launched with `-opensSettings YES` shows the panel with every file: the simulator's
+  pointer could not be made to press the bar's button). Not seen on the headset, nor
+  in Japanese or with larger type; should a name not fit, the answer is the second
+  layout (a column of pages at the left), not a cut or shrunk name.
+- Left as they are: the rows of the Space page (48 pt, shared with the bar's popover),
+  toggles and menus (the system's own sizes).
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

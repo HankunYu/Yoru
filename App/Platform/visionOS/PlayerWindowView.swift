@@ -47,9 +47,14 @@ struct PlayerWindowView: View {
             attachmentAnchor: .scene(.bottom), contentAlignment: .bottom
         ) {
             if let model {
+                // The settings take the room their pages' names need, and less height
+                // over a picture than with the picture away.
+                let size = model.sidePanelContent == .adjustments
+                    ? CGSize(width: AdjustmentPanel.floatingSize.width, height: AdjustmentPanel.floatingSize.height - (isInWindow ? 60 : 0))
+                    : CGSize(width: 440, height: 520)
                 SidePanel(model: model)
                     .environment(coordinator)
-                    .frame(width: 440, height: 520)
+                    .frame(width: size.width, height: size.height)
                     .frame(width: PlayerBar.width, alignment: .trailing)
                     // Clear of the bar, which hangs under the window's edge or lies
                     // along it inside. By padding: an ornament cuts off what is moved

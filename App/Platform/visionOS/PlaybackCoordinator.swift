@@ -522,6 +522,11 @@ final class PlaybackCoordinator {
         session.onTargetChange = { [weak self] target in self?.fileChanged(to: target) }
         session.interceptEvent = { [weak self] event in self?.intercept(event) ?? false }
         self.session = session
+        #if DEBUG
+        // For looking at the panel where nothing can press its button: launched with
+        // `-opensSettings YES`, the app shows it with every file.
+        if UserDefaults.standard.bool(forKey: "opensSettings") { session.model.showAdjustments() }
+        #endif
         let snapshot = suspended
         suspended = nil
         let pending = teardown

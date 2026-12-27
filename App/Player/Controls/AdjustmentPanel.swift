@@ -95,7 +95,15 @@ extension View {
 /// picture and playback. Changes apply at once, so they can be judged against the picture.
 struct AdjustmentPanel: View {
     let model: PlayerModel
-    @State private var tab = Tab.subtitles
+    @State private var tab = Self.lastTab
+
+    /// How large the panel is where it stands by itself, on visionOS: wide enough for
+    /// its pages' names side by side in every language of the app.
+    static let floatingSize = CGSize(width: 600, height: 560)
+
+    // The page last looked at, for as long as the app runs: the panel opens where it
+    // was left. At first on its first page; on visionOS that is the headset's own.
+    private static var lastTab = Tab.allCases[0]
 
     private enum Tab: CaseIterable {
         #if os(visionOS)
@@ -118,12 +126,62 @@ struct AdjustmentPanel: View {
             case .playback: "Playback"
             }
         }
+
+        var symbol: String {
+            switch self {
+            #if os(visionOS)
+            case .space: "view.3d"
+            #endif
+            case .subtitles: "captions.bubble"
+            case .audio: "waveform"
+            case .picture: "camera.filters"
+            case .playback: "play.circle"
+            }
+        }
     }
 
     var body: some View {
+        #if os(visionOS)
+        // Looked at and pinched, not touched: each page a target of its own with its
+        // name under a symbol, where a segmented row had no room for five words.
+        HStack(spacing: 0) {
+            ForEach(Tab.allCases, id: \.self) { page in
+                Button { tab = page } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: page.symbol)
+                            .font(.system(size: 22))
+                            .frame(height: 26)
+                        Text(page.title)
+                            .font(.subheadline.weight(tab == page ? .bold : .regular))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 76)
+                    // Chosen is a plate that stays, apart from the one for being looked at.
+                    .background(.white.opacity(tab == page ? 0.2 : 0), in: .rect(cornerRadius: 18))
+                }
+                .buttonStyle(PanelTargetStyle(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
+                .accessibilityAddTraits(tab == page ? .isSelected : [])
+            }
+            Button("Close", systemImage: "xmark") { model.hideAdjustments() }
+                .labelStyle(.iconOnly)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.12), in: .circle)
+                .frame(width: 60, height: 76)
+                .buttonStyle(PanelTargetStyle(shape: Circle()))
+                .padding(.leading, 8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .onChange(of: tab) { _, page in Self.lastTab = page }
+        Divider().overlay(.white.opacity(0.14)).padding(.horizontal, PanelMetrics.margin)
+        #else
         SidePanelHeader(model: model, pages: Tab.allCases.map { ($0, $0.title) }, selection: $tab)
+            .onChange(of: tab) { _, page in Self.lastTab = page }
+        #endif
         ScrollView {
-            VStack(spacing: 22) {
+            VStack(spacing: PanelMetrics.rowSpacing) {
                 switch tab {
                 #if os(visionOS)
                 case .space: VStack(spacing: 4) { PictureChoices() }
@@ -134,12 +192,57 @@ struct AdjustmentPanel: View {
                 case .playback: PlaybackAdjustments(model: model)
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, PanelMetrics.margin)
+            .padding(.top, PanelMetrics.topInset)
             .padding(.bottom, 20)
         }
         .sidePanelScrollFade()
     }
 }
+
+/// The panel's measures. On visionOS what is aimed at with the eyes has room of its
+/// own, 60 points each way, and rows are as tall; elsewhere a finger finds it.
+private enum PanelMetrics {
+    #if os(visionOS)
+    static let margin: CGFloat = 24
+    static let topInset: CGFloat = 8
+    static let rowSpacing: CGFloat = 10
+    static let rowHeight: CGFloat = 60
+    static let chipHeight: CGFloat = 60
+    static let chipRadius: CGFloat = 30
+    static let chipSpacing: CGFloat = 16
+    static let dot: CGFloat = 30
+    static let dotTarget: CGFloat = 60
+    static let dotSpacing: CGFloat = 0
+    static let segmentsWidth: CGFloat = 300
+    #else
+    static let margin: CGFloat = 18
+    static let topInset: CGFloat = 0
+    static let rowSpacing: CGFloat = 22
+    static let rowHeight: CGFloat = 0
+    static let chipHeight: CGFloat = 38
+    static let chipRadius: CGFloat = 12
+    static let chipSpacing: CGFloat = 10
+    static let dot: CGFloat = 26
+    static let dotTarget: CGFloat = 26
+    static let dotSpacing: CGFloat = 10
+    static let segmentsWidth: CGFloat = 220
+    #endif
+}
+
+#if os(visionOS)
+/// A target of the panel that is not a row: lit the app's way while looked at.
+private struct PanelTargetStyle<Plate: InsettableShape>: ButtonStyle {
+    let shape: Plate
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(GazeHighlight(shape: shape, scale: 1.04, pace: 0.7))
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.55 : 1)
+    }
+}
+#endif
 
 // MARK: - Tabs
 
@@ -163,18 +266,30 @@ private struct SubtitleAdjustments: View {
             step: 1
         )
         Row(title: "Color") {
-            HStack(spacing: 10) {
+            HStack(spacing: PanelMetrics.dotSpacing) {
                 ForEach(Self.colors, id: \.self) { color in
                     Button {
                         model.set(.subtitleColor, to: color)
                     } label: {
                         Circle()
                             .fill(Color(subtitleColor: color))
-                            .frame(width: 26, height: 26)
+                            .frame(width: PanelMetrics.dot, height: PanelMetrics.dot)
                             .overlay {
                                 Circle().strokeBorder(.white, lineWidth: isSelected(color) ? 2.5 : 0)
                                     .padding(-4)
                             }
+                            #if os(visionOS)
+                            // Seen from a distance: not told by its ring alone.
+                            .overlay {
+                                if isSelected(color) {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: PanelMetrics.dot * 0.45, weight: .bold))
+                                        .foregroundStyle(.black.opacity(0.75))
+                                }
+                            }
+                            #endif
+                            .frame(width: PanelMetrics.dotTarget, height: PanelMetrics.dotTarget)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                 }
@@ -338,7 +453,7 @@ private struct PictureAdjustments: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: 220)
+            .frame(maxWidth: PanelMetrics.segmentsWidth)
         }
         ForEach(Self.equalizer, id: \.0) { number, title in
             SliderRow(
@@ -583,7 +698,7 @@ private struct DelayRow: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.7))
             }
-            HStack(spacing: 10) {
+            HStack(spacing: PanelMetrics.chipSpacing) {
                 Button { step(by: -Self.step) } label: {
                     Text(verbatim: "−0.1").frame(maxWidth: .infinity)
                 }
@@ -626,6 +741,7 @@ private struct SliderRow: View {
             }
             Slider(value: $value, in: range, step: step)
                 .tint(Theme.accent)
+                .frame(minHeight: PanelMetrics.rowHeight > 0 ? 44 : nil)
         }
     }
 }
@@ -642,6 +758,7 @@ private struct Row<Content: View>: View {
             Spacer(minLength: 12)
             content
         }
+        .frame(minHeight: PanelMetrics.rowHeight > 0 ? PanelMetrics.rowHeight : nil)
     }
 }
 
@@ -650,8 +767,8 @@ private struct PanelChip: ViewModifier {
         content
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 14)
-            .frame(minHeight: 38)
-            .background(.white.opacity(0.12), in: .rect(cornerRadius: 12))
+            .frame(minHeight: PanelMetrics.chipHeight)
+            .background(.white.opacity(0.12), in: .rect(cornerRadius: PanelMetrics.chipRadius))
     }
 }
 
