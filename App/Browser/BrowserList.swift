@@ -15,12 +15,24 @@ struct BrowserAction {
     let perform: () -> Void
 }
 
-/// How far each folder was scrolled, for as long as the app runs: a list made anew
-/// (on visionOS the browser's window is closed while something plays) opens where it
-/// was left.
+/// What each folder showed and how far it was scrolled, for as long as the app runs.
+///
+/// For a list that is made anew where its folder was not left: on visionOS the
+/// browser's window is closed while something plays, and comes back with the folders
+/// it had open. Such a list shows at once what it showed, where it was left, and reads
+/// the folder again behind that; without what it showed there was the wait for the
+/// folder first and then, seen, the move from the top to the place (the user). A folder
+/// entered from the one above it starts from its top, as it does everywhere: entering
+/// it forgets what is kept of it.
 @MainActor
-enum BrowserScrollMemory {
+enum BrowserMemory {
+    static var listings: [URL: [BrowserItem]] = [:]
     static var offsets: [URL: CGFloat] = [:]
+
+    static func forget(_ folder: URL) {
+        listings[folder] = nil
+        offsets[folder] = nil
+    }
 }
 
 struct BrowserList: UIViewRepresentable {
@@ -47,7 +59,8 @@ struct BrowserList: UIViewRepresentable {
         let layout = UICollectionViewCompositionalLayout { [weak coordinator] _, environment in
             coordinator?.section(in: environment)
         }
-        let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        let collectionView = ListView(frame: .zero, collectionViewLayout: layout)
+        collectionView.onLayout = { [weak coordinator] in coordinator?.restoreScroll() }
         collectionView.backgroundColor = .clear
         collectionView.delegate = coordinator
         coordinator.attach(to: collectionView)
@@ -63,6 +76,17 @@ struct BrowserList: UIViewRepresentable {
         context.coordinator.apply(items, mode: mode)
     }
 
+    /// Says when it has been laid out: the one moment the remembered place can be gone
+    /// to before anything is seen, with the list's size and its content's known.
+    final class ListView: UICollectionView {
+        var onLayout: (() -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?()
+        }
+    }
+
     @MainActor
     final class Coordinator: NSObject, UICollectionViewDelegate {
         var canDelete: (BrowserItem) -> Bool
@@ -75,9 +99,10 @@ struct BrowserList: UIViewRepresentable {
         private var dataSource: UICollectionViewDiffableDataSource<Int, BrowserItem>?
         private var hasAppliedItems = false
         private let place: URL
-        // Whether the remembered scroll position is still to be gone back to: once,
-        // when the first items are there.
-        private var restoresScroll = true
+        // Where the list was left, to be gone back to: held to through every layout
+        // (the content's height settles over several, and so do the insets) until the
+        // list is scrolled by hand.
+        private var remembered: CGFloat?
 
         private enum Grid {
             /// The narrowest a tile may get before a column is dropped.
@@ -101,6 +126,7 @@ struct BrowserList: UIViewRepresentable {
             actions: @escaping (BrowserItem) -> [BrowserAction]
         ) {
             self.place = place
+            remembered = BrowserMemory.offsets[place].flatMap { $0 > 0 ? $0 : nil }
             self.mode = mode
             self.canDelete = canDelete
             self.onSelect = onSelect
@@ -167,10 +193,10 @@ struct BrowserList: UIViewRepresentable {
 
             guard mode != self.mode, let collectionView else {
                 // The first population should not animate in.
-                dataSource?.apply(snapshot, animatingDifferences: hasAppliedItems) { [weak self] in
-                    if !items.isEmpty { self?.restoreScroll() }
-                }
+                dataSource?.apply(snapshot, animatingDifferences: hasAppliedItems)
                 hasAppliedItems = true
+                // Now, where the list already has its size; else when it is laid out.
+                restoreScroll()
                 return
             }
             // The two layouts use different cell classes, so every cell is rebuilt.
@@ -183,22 +209,32 @@ struct BrowserList: UIViewRepresentable {
 
         // MARK: Scroll position
 
-        private func restoreScroll() {
-            guard restoresScroll, let collectionView else { return }
-            restoresScroll = false
-            guard let offset = BrowserScrollMemory.offsets[place], offset > 0 else { return }
-            collectionView.layoutIfNeeded()
+        func restoreScroll() {
+            guard let remembered, let collectionView, collectionView.bounds.height > 0,
+                  collectionView.numberOfSections > 0, collectionView.numberOfItems(inSection: 0) > 0 else { return }
             let top = -collectionView.adjustedContentInset.top
             let furthest = max(
                 top, collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
             )
-            collectionView.setContentOffset(CGPoint(x: 0, y: min(top + offset, furthest)), animated: false)
+            let target = min(top + remembered, furthest)
+            guard abs(collectionView.contentOffset.y - target) > 0.5 else { return }
+            collectionView.setContentOffset(CGPoint(x: 0, y: target), animated: false)
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            remembered = nil
+        }
+
+        func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+            remembered = nil
+            return true
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            // Not before the list is where it was: its start would be taken for the place.
-            guard !restoresScroll else { return }
-            BrowserScrollMemory.offsets[place] = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+            // Not while the list is being put where it was: its start, or a place short
+            // of the one remembered, would be taken for where it was left.
+            guard remembered == nil else { return }
+            BrowserMemory.offsets[place] = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         }
 
         // MARK: Layout

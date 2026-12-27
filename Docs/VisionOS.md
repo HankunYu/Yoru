@@ -1376,6 +1376,28 @@ anything, the confirmation, other languages, the headset.
   screen, as large as the window. Seen in the simulator: the message stays.
 - **Not checked:** the notice's buttons as an attachment, and the look on the headset.
 
+### Where a folder's list stands when it is made anew (user, 2026-12-27)
+
+- **Seen:** back from the player the browser stood at its top first, then moved to
+  where it had been left; a folder left for the one above it and entered again
+  waited and then moved to the remembered place too. Neither is wanted.
+- **Cause:** a list made anew read its folder first (a wait on a server) and went to
+  the remembered place only once the items were shown; and the place was remembered
+  for every folder, however it was come to.
+- **Now** (`BrowserMemory`): what each folder showed is kept beside how far it was
+  scrolled. A list made anew for a folder that was not left (the window closed for a
+  playback) shows the kept items at once and is put at its place in the list's own
+  layout, before anything is seen, and held there through the layouts that follow
+  until it is scrolled by hand; the folder is read again behind it. A folder entered
+  from the one above it forgets what is kept and starts from its top.
+- **Checked in the simulator** (a recording, a folder of ninety files, the place set
+  to 900 pt): the browser's first frame after a playback is at the place, with no
+  wait and no frame at the top.
+- **A better way, not taken now:** the browser's window hidden by the system instead
+  of closed (pushing the player's window), so that its views live on and nothing has
+  to be put back. It changes how the two windows open and close, where the hangs
+  were; to be weighed on its own.
+
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 
 The user asked whether 180°/360° playback could change resolution by where the eyes

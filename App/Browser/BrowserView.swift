@@ -319,7 +319,15 @@ struct BrowserView: View {
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             importFiles(result)
         }
-        .onAppear { reload() }
+        .onAppear {
+            // What the folder showed before its list was made anew stands until the
+            // folder has been read again.
+            if items.isEmpty, let kept = BrowserMemory.listings[directory], !kept.isEmpty {
+                items = kept
+                isLoading = false
+            }
+            reload()
+        }
         // Files may have been added or removed through the Files app meanwhile. Not while
         // the player covers the browser: nobody sees the listing, and on a server whose
         // connection just dropped it keeps the player from reconnecting until it times out.
@@ -392,6 +400,7 @@ struct BrowserView: View {
                 }
                 guard !Task.isCancelled else { return }
                 items = loaded.sorted(by: sortOrder)
+                BrowserMemory.listings[directory] = items
                 failure = nil
                 if BlurayDisc.isDisc(loaded) {
                     if disc == nil {
@@ -424,6 +433,8 @@ struct BrowserView: View {
                 selection?.insert(item.url)
             }
         } else if item.isDirectory {
+            // Entered from above, a folder starts from its top.
+            BrowserMemory.forget(item.url)
             path.append(item)
         } else if item.mediaKind.isPlayable {
             // Previous and next lead through what is listed: the folder, or the results.
