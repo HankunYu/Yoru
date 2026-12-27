@@ -920,7 +920,10 @@ final class PlayerModel {
     func set(_ number: PlayerNumber, to value: Double) {
         // Shown at once rather than when mpv echoes it, so a dragged slider does not lag.
         numbers[number] = value
-        player?.setProperty(number.rawValue, String(value))
+        // A whole number without its fraction: an option of whole numbers (the rotation)
+        // takes "90" and not "90.0".
+        let text = value == value.rounded() && abs(value) < 1e9 ? String(Int(value)) : String(value)
+        player?.setProperty(number.rawValue, text)
     }
 
     func clear(_ number: PlayerNumber) {

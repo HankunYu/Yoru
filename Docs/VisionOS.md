@@ -1182,6 +1182,12 @@ in the choosing pages. The bar gets no button for it.
   not offered, and what a flat file before it was set to is taken back when such a
   picture comes (`leaveFrameAsItIs`): neither is reset between files otherwise. Not
   looked at in the simulator, where the page cannot be reached without a pinch.
+- **The rotation did nothing** (the user, on the headset): the model sent mpv every
+  number with a fraction, and `video-rotate` takes "90", not "90.0", so the change was
+  refused without a word, on iOS as well. Whole numbers go without the fraction now.
+  Seen in the simulator: set while playing, the frame's size comes anew and the
+  picture stands turned. A picture of two eyes turned is split along the wrong side;
+  nothing is done about that.
 
 Checked in the simulator by pictures of each face (fisheye file: first face, both
 pages further in, adjusted with the restore button, restored; flat file in the window)
