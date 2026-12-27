@@ -91,12 +91,13 @@ struct GazeButtonStyle: ButtonStyle {
 /// background has, so that the light and the row are one outline.
 struct GazeRowStyle: ButtonStyle {
     let cornerRadius: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         configuration.label
-            .modifier(GazeHighlight(shape: shape, scale: 1.02, followsGaze: true, pace: 0.7))
+            .modifier(GazeHighlight(shape: shape, scale: 1.02, followsGaze: true, pace: 0.7, isOn: isEnabled))
             .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.55 : 1)
+            .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.55 : 1)
     }
 }

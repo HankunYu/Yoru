@@ -181,7 +181,7 @@ struct SpherePose: Codable, Equatable, Sendable {
 /// the frame's size: two files of the same size and layout can differ in packing alone.
 /// So it is the user's choice, remembered for the file. Until they choose it is a guess:
 /// from what the file declares of itself, then the tags in its name, then how a frame
-/// of it looks.
+/// of it looks. Its parts (`PresentationPart`) are guessed and chosen each by itself.
 ///
 /// Where the picture is shown, in a window or around the viewer, is not part of this.
 struct Presentation: Codable, Equatable, Sendable {
@@ -202,6 +202,68 @@ struct Presentation: Codable, Equatable, Sendable {
         case .mono: nil
         case .sideBySide: swapsEyes ? "sbs2r" : "sbs2l"
         case .overUnder: swapsEyes ? "ab2r" : "ab2l"
+        }
+    }
+}
+
+/// The parts of a presentation that are found out, and chosen, apart from each other.
+enum PresentationPart: String, Codable, CaseIterable, Sendable {
+    /// The surface, what it is set to and how it is turned.
+    case projection
+    /// How the eyes are packed: the layout, the packing and which eye comes first.
+    case layout
+}
+
+/// What a part of a presentation rests on.
+enum PresentationSource: Equatable, Sendable {
+    /// What the file declares of itself.
+    case declaration
+    /// The tags in the file's name.
+    case name
+    /// The look of a frame, or its proportions.
+    case picture
+    /// Nothing spoke of it: an ordinary picture is assumed.
+    case nothing
+    /// The user's choice.
+    case choice
+}
+
+extension Presentation {
+    /// This with the given parts taken from another.
+    func taking(_ parts: Set<PresentationPart>, from other: Presentation) -> Presentation {
+        var result = self
+        if parts.contains(.projection) {
+            result.projection = other.projection
+            result.pose = other.pose
+        }
+        if parts.contains(.layout) {
+            result.layout = other.layout
+            result.packing = other.packing
+            result.swapsEyes = other.swapsEyes
+        }
+        return result
+    }
+
+    /// The parts in which this is not as another.
+    func parts(differingFrom other: Presentation) -> Set<PresentationPart> {
+        var parts: Set<PresentationPart> = []
+        if projection != other.projection || pose != other.pose { parts.insert(.projection) }
+        if layout != other.layout || packing != other.packing || swapsEyes != other.swapsEyes { parts.insert(.layout) }
+        return parts
+    }
+}
+
+/// What a file is taken for without the user's word, and what each part of that
+/// rests on.
+struct PresentationReading: Equatable, Sendable {
+    var presentation = Presentation()
+    var projectionSource = PresentationSource.nothing
+    var layoutSource = PresentationSource.nothing
+
+    func source(of part: PresentationPart) -> PresentationSource {
+        switch part {
+        case .projection: projectionSource
+        case .layout: layoutSource
         }
     }
 }
@@ -348,8 +410,22 @@ extension Presentation {
         forFileNamed name: String, declaration: PictureDeclaration = PictureDeclaration(),
         frameWidth: Int = 0, frameHeight: Int = 0, sample: FrameSample? = nil
     ) -> Presentation {
+        reading(
+            ofFileNamed: name, declaration: declaration, frameWidth: frameWidth, frameHeight: frameHeight, sample: sample
+        ).presentation
+    }
+
+    /// The same, with what each part rests on.
+    static func reading(
+        ofFileNamed name: String, declaration: PictureDeclaration = PictureDeclaration(),
+        frameWidth: Int = 0, frameHeight: Int = 0, sample: FrameSample? = nil
+    ) -> PresentationReading {
         let hints = NameHints(fileNamed: name)
         var result = Presentation()
+        var layoutSource = PresentationSource.nothing
+        func read(_ projectionSource: PresentationSource) -> PresentationReading {
+            PresentationReading(presentation: result, projectionSource: projectionSource, layoutSource: layoutSource)
+        }
 
         // How the eyes are packed. A file that calls itself one picture is believed
         // over nothing, and not over a name that says two: such a mark is often only
@@ -364,17 +440,22 @@ extension Presentation {
         var layoutIsKnown = true
         if let declared {
             (result.layout, result.swapsEyes) = declared
+            layoutSource = .declaration
         } else if let layout = hints.layout {
             result.layout = layout
             result.swapsEyes = hints.swapsEyes ?? false
+            layoutSource = .name
         } else if declaration.stereoMode == "mono" {
             result.layout = .mono
+            layoutSource = .declaration
         } else if let sample {
             let sideBySide = sample.likeness(of: .sideBySide), overUnder = sample.likeness(of: .overUnder)
             if sideBySide >= likeHalves, sideBySide - overUnder >= likenessLead {
                 result.layout = .sideBySide
+                layoutSource = .picture
             } else if overUnder >= likeHalves, overUnder - sideBySide >= likenessLead {
                 result.layout = .overUnder
+                layoutSource = .picture
             }
         } else {
             layoutIsKnown = false
@@ -426,13 +507,13 @@ extension Presentation {
         }
         if projectionIsKnown {
             if result.isImmersive { result.pose = declaration.pose }
-            return result
+            return read(.declaration)
         }
         if let projection = hints.projection {
             result.projection = projection
-            return result
+            return read(.name)
         }
-        guard hasSize, layoutIsKnown else { return result }
+        guard hasSize, layoutIsKnown else { return read(.nothing) }
         // By the proportions: an equirectangular picture is twice as wide as high all
         // around, square for half.
         switch result.layout {
@@ -458,7 +539,7 @@ extension Presentation {
                 result.packing = .half
             }
         }
-        return result
+        return read(result.isImmersive ? .picture : .nothing)
     }
 
     /// Whether a file declares a surface that is not drawn yet, and which.
@@ -481,16 +562,36 @@ enum PresentationStore {
     private struct Entry: Codable {
         var location: String
         var presentation: Presentation
+        /// The parts the user chose; nil in what an earlier version wrote, which
+        /// remembered the whole.
+        var parts: Set<PresentationPart>?
     }
 
-    static func presentation(forLocation location: String, in defaults: UserDefaults = .standard) -> Presentation? {
-        entries(in: defaults).last { $0.location == location }?.presentation
+    /// What the user chose for a file: the parts they set, in a whole presentation
+    /// whose other parts are only what the file was taken for then.
+    struct Choice: Equatable {
+        var presentation: Presentation
+        var parts: Set<PresentationPart>
     }
 
-    static func save(_ presentation: Presentation, forLocation location: String, in defaults: UserDefaults = .standard) {
+    static func choice(forLocation location: String, in defaults: UserDefaults = .standard) -> Choice? {
+        guard let entry = entries(in: defaults).last(where: { $0.location == location }) else { return nil }
+        return Choice(presentation: entry.presentation, parts: entry.parts ?? Set(PresentationPart.allCases))
+    }
+
+    static func save(_ choice: Choice, forLocation location: String, in defaults: UserDefaults = .standard) {
         var entries = entries(in: defaults).filter { $0.location != location }
-        entries.append(Entry(location: location, presentation: presentation))
-        if let data = try? JSONEncoder().encode(Array(entries.suffix(capacity))) {
+        entries.append(Entry(location: location, presentation: choice.presentation, parts: choice.parts))
+        write(Array(entries.suffix(capacity)), in: defaults)
+    }
+
+    /// Lets go of what was chosen for a file.
+    static func forget(location: String, in defaults: UserDefaults = .standard) {
+        write(entries(in: defaults).filter { $0.location != location }, in: defaults)
+    }
+
+    private static func write(_ entries: [Entry], in defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(entries) {
             defaults.set(data, forKey: key)
         }
     }

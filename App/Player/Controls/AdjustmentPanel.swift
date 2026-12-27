@@ -188,7 +188,7 @@ struct AdjustmentPanel: View {
             VStack(spacing: PanelMetrics.rowSpacing) {
                 switch tab {
                 #if os(visionOS)
-                case .space: VStack(spacing: 4) { PictureChoices() }
+                case .space: SpacePage()
                 #endif
                 case .subtitles: SubtitleAdjustments(model: model)
                 case .audio: AudioAdjustments(model: model)

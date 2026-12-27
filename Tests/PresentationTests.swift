@@ -190,19 +190,60 @@ struct PresentationTests {
          {"location":"/b.mp4","presentation":{"projection":"octahedron","layout":"mono","packing":"full","swapsEyes":false}}]
         """#
         defaults.set(Data(stored.utf8), forKey: "presentations")
-        #expect(PresentationStore.presentation(forLocation: "/a.mp4", in: defaults)?.projection == .equirectangular180)
-        #expect(PresentationStore.presentation(forLocation: "/b.mp4", in: defaults) == nil)
+        let read = PresentationStore.choice(forLocation: "/a.mp4", in: defaults)
+        #expect(read?.presentation.projection == .equirectangular180)
+        // What was written before parts were told apart was a choice of the whole.
+        #expect(read?.parts == [.projection, .layout])
+        #expect(PresentationStore.choice(forLocation: "/b.mp4", in: defaults) == nil)
     }
 
     @Test func aChoiceIsKeptForItsFile() throws {
         let defaults = try #require(UserDefaults(suiteName: "PresentationTests.\(UUID().uuidString)"))
         var choice = Presentation(projection: .equirectangular180, layout: .sideBySide)
-        PresentationStore.save(choice, forLocation: "/a.mp4", in: defaults)
-        PresentationStore.save(Presentation(), forLocation: "/b.mp4", in: defaults)
+        PresentationStore.save(.init(presentation: choice, parts: [.projection]), forLocation: "/a.mp4", in: defaults)
+        PresentationStore.save(.init(presentation: Presentation(), parts: [.layout]), forLocation: "/b.mp4", in: defaults)
         choice.swapsEyes = true
-        PresentationStore.save(choice, forLocation: "/a.mp4", in: defaults)
-        #expect(PresentationStore.presentation(forLocation: "/a.mp4", in: defaults) == choice)
-        #expect(PresentationStore.presentation(forLocation: "/c.mp4", in: defaults) == nil)
+        PresentationStore.save(.init(presentation: choice, parts: [.projection, .layout]), forLocation: "/a.mp4", in: defaults)
+        #expect(PresentationStore.choice(forLocation: "/a.mp4", in: defaults) == .init(presentation: choice, parts: [.projection, .layout]))
+        #expect(PresentationStore.choice(forLocation: "/b.mp4", in: defaults)?.parts == [.layout])
+        #expect(PresentationStore.choice(forLocation: "/c.mp4", in: defaults) == nil)
+        PresentationStore.forget(location: "/a.mp4", in: defaults)
+        #expect(PresentationStore.choice(forLocation: "/a.mp4", in: defaults) == nil)
+        #expect(PresentationStore.choice(forLocation: "/b.mp4", in: defaults) != nil)
+    }
+
+    @Test func eachPartSaysWhatItRestsOn() {
+        // The file's word for the surface, the name's for the eyes.
+        let mixed = Presentation.reading(ofFileNamed: "Trip_LR.mp4", declaration: PictureDeclaration(projection: "fisheye", horizontalFieldOfView: 190))
+        #expect(mixed.projectionSource == .declaration)
+        #expect(mixed.layoutSource == .name)
+        let named = Presentation.reading(ofFileNamed: "Trip_180_SBS.mp4")
+        #expect(named.projectionSource == .name)
+        #expect(named.layoutSource == .name)
+        // Nothing said and nothing to see: an ordinary picture, resting on nothing.
+        let plain = Presentation.reading(ofFileNamed: "Film.mkv", frameWidth: 1920, frameHeight: 1080)
+        #expect(plain.presentation == Presentation())
+        #expect(plain.projectionSource == .nothing)
+        #expect(plain.layoutSource == .nothing)
+        // By its proportions alone.
+        let shaped = Presentation.reading(ofFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: "sbs2l"), frameWidth: 8192, frameHeight: 4096)
+        #expect(shaped.presentation.projection == .equirectangular180)
+        #expect(shaped.projectionSource == .picture)
+        #expect(shaped.layoutSource == .declaration)
+    }
+
+    @Test func aChosenPartStandsWhileTheOtherFollowsTheFile() {
+        let read = Presentation(projection: .fisheye(fieldOfView: 190), layout: .sideBySide, packing: .half)
+        var shown = read
+        shown.projection = .fisheye(fieldOfView: 195)
+        #expect(shown.parts(differingFrom: read) == [.projection])
+        #expect(read.parts(differingFrom: read).isEmpty)
+        // The file turns out to be over and under: the eyes follow, the surface stays.
+        let later = Presentation(projection: .equirectangular180, layout: .overUnder)
+        let merged = later.taking([.projection], from: shown)
+        #expect(merged.projection == .fisheye(fieldOfView: 195))
+        #expect(merged.layout == .overUnder)
+        #expect(merged.packing == .full)
     }
 
     @Test func mpvIsToldTheLayout() {

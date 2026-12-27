@@ -527,7 +527,7 @@ the list at the end is what the headset still has to show.
   and the like; a number alone means nothing), or for a name that says nothing from the
   file itself (see "Found on the headset" below). Where the picture is shown, window or
   space, is a separate state and is not stored. A 180° or 360° picture goes to the
-  space by itself; a flat one goes there when asked ("Show Around Me"), in the room or
+  space by itself; a flat one goes there when asked ("Show Around Me", later "Watch in the Space"), in the room or
   in the dark.
 - With the picture in the space the window is the controls and nothing else: no
   attachment floats in the space. It is the model's "controls have their own area"
@@ -1080,8 +1080,8 @@ them, and the file's metadata read before its name is believed.
   recentering and tilt.
 
 **What a file is taken for** (`Presentation.suggested`), each part from the best that
-speaks of it: the user's choice (remembered whole, as before); then what the file
-declares; then the tags in its name; then the look of a frame and its proportions.
+speaks of it: the user's choice (by part since the Space page was redone, see below);
+then what the file declares; then the tags in its name; then the look of a frame and its proportions.
 
 - The declaration comes from the fork's patch 0011, which passes on what the container
   says as properties of the video track: `demux-stereo-mode`, `demux-projection` (with
@@ -1130,6 +1130,55 @@ upright ahead, a yaw of 90 degrees bringing the left of the picture ahead.
   MV-HEVC, other cube arrangements (6×1, cross).
 - The fork's libraries were rebuilt in place again; patch 0011 is in the fork's tree
   and has not gone through the build script.
+
+### The Space page redone, and choices kept by part (user, with Codex, 2026-12-27)
+
+The page was one list of some seventeen rows under a fisheye file, two screens long:
+six projections, what the file's frames are (found out by itself, seldom changed) and
+what is done while watching (recentering, levelling: used often) in one column, the
+often used at its end. The user chose, of three drawn, the one that shows the format
+as a summary and puts choosing a page further in; Codex agreed and asked for drawings
+in the choosing pages. The bar gets no button for it.
+
+- **Its first face** (`SpacePage`): "Viewing" with what there is to do, then "Video
+  Format" as two rows, each a line drawing of what it is, its name with what it rests
+  on, the value large, and the way in. A surrounding picture: recentering and levelling
+  as two wide buttons (unusable while the space is not open), hand gestures as a
+  switch. A flat picture in the window: only "Watch in the Space" (it was "Show Around
+  Me", which sounded like the film being bent around the viewer). A flat one in the
+  space: that switch, the two buttons, dark surroundings, hand gestures.
+- **Further in**: the six projections as tiles in two rows that never move, with what
+  the chosen one is set to under them (a fisheye's fields of view, the plain cubemap's
+  turned faces); the three layouts as tiles, then each eye whole or half as a choice
+  of two, then the eyes' order as a switch that says which eye is where. Choosing
+  shows at once and the page stays, to try one after another.
+- **Nothing told by color** (the user is color-weak): the one chosen has a brighter
+  plate, a rim, a tick in its corner and heavier writing, all four, and being looked
+  at is the app's own highlight, which is none of those. A switch says its state in
+  words before it. Something to do has a symbol and a verb and no tick; a way in has
+  a chevron.
+- **What each part rests on** (`PresentationReading`): the projection and the stereo
+  layout each say "From the File", "From the File Name", "From the Picture", "Default"
+  (nothing spoke of it) or "Adjusted" (the user's), and "Reading…" while the file is
+  still looked into.
+- **Choices by part** (`PresentationPart`): what the user changes is theirs from then
+  on, the surface (with its settings and its turn) and the eyes' packing (layout,
+  half or whole, order) each by itself; the other part goes on following the file. So
+  a file is now looked into even with a choice remembered, unless both parts are
+  chosen. What an earlier version remembered counts as both. This is what Codex asked
+  for with the projections and was left out then.
+- **"Restore Automatic"** shows only where something is chosen, and lets go of all of
+  it for the file; a file whose every part was chosen is looked into then.
+- Two faults of the list went with it: choosing the projection already chosen set a
+  fisheye back to 180°, and the file's own field of view left the choices once another
+  was picked. The kind the file is taken for now comes back with the file's settings,
+  and its field of view stays among the choices, named beside them.
+
+Checked in the simulator by pictures of each face (fisheye file: first face, both
+pages further in, adjusted with the restore button, restored; flat file in the window)
+and by the tests of the reading and the store. Not seen on the headset; the pages
+further in were opened by a temporary switch, not by a pinch, and nothing in them was
+pinched there. The flat picture in the space was not looked at.
 
 ### Sizing by gaze or head direction (looked into by Codex, 2026-12-26)
 

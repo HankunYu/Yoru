@@ -84,9 +84,16 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var dropCounts: [String: Int] = [:]
     @ObservationIgnored private var dropWatch = DroppedFrameWatch()
     @ObservationIgnored private var playsFast = false
-    // The file whose presentation is so far only the default: neither the user nor its
-    // name said anything, and it has not been looked into yet.
-    @ObservationIgnored private var unprobed: UUID?
+    /// What the current file is taken for without the user's word, and what that
+    /// rests on: its name at first, the file itself once it has been looked into.
+    private(set) var reading = PresentationReading()
+    /// The parts of the presentation the user chose for this file.
+    private(set) var chosenParts: Set<PresentationPart> = []
+    /// The file that is still to be looked into, or is being: until then its
+    /// presentation rests on its name alone.
+    private(set) var unprobed: UUID?
+    // Whether the current file was looked into at all.
+    @ObservationIgnored private var wasProbed = false
     /// The surface the file declares, where it is one that cannot be drawn yet.
     private(set) var undrawnProjection: String?
     @ObservationIgnored private var scenes: SceneActions?
@@ -149,13 +156,36 @@ final class PlaybackCoordinator {
         arrangeWindows()
     }
 
-    /// Shows the frames another way; remembered for the file.
+    /// Shows the frames another way. The parts that change are the user's choice from
+    /// then on, remembered for the file, whatever the file turns out to look like; the
+    /// others go on following what is found out of it.
     func setPresentation(_ presentation: Presentation) {
-        guard presentation != self.presentation, let current else { return }
-        // The user's word stands, whatever the file turns out to look like.
-        unprobed = nil
-        PresentationStore.save(presentation, forLocation: current.location)
+        let parts = presentation.parts(differingFrom: self.presentation)
+        guard !parts.isEmpty, let current else { return }
+        chosenParts.formUnion(parts)
+        PresentationStore.save(.init(presentation: presentation, parts: chosenParts), forLocation: current.location)
         show(presentation)
+    }
+
+    /// What a part of the presentation rests on.
+    func source(of part: PresentationPart) -> PresentationSource {
+        chosenParts.contains(part) ? .choice : reading.source(of: part)
+    }
+
+    /// Whether the current file is still being looked into.
+    var isReadingFile: Bool { unprobed != nil && unprobed == current?.id }
+
+    /// Lets go of what the user chose for the file, and shows it as it is taken for
+    /// by itself.
+    func restoreAutomaticPresentation() {
+        guard !chosenParts.isEmpty, let current else { return }
+        chosenParts = []
+        PresentationStore.forget(location: current.location)
+        show(reading.presentation)
+        // A file whose every part was chosen was never looked into.
+        guard !wasProbed, unprobed == nil else { return }
+        unprobed = current.id
+        Task { await probe(current, decodesLargePictures: false) }
     }
 
     private func show(_ presentation: Presentation) {
@@ -684,13 +714,17 @@ final class PlaybackCoordinator {
     }
 
     private func adoptPresentation(of target: PlaybackTarget) {
-        let remembered = PresentationStore.presentation(forLocation: target.location)
-        presentation = remembered ?? Presentation.suggested(forFileNamed: Self.name(of: target))
+        let choice = PresentationStore.choice(forLocation: target.location)
+        reading = Presentation.reading(ofFileNamed: Self.name(of: target))
+        chosenParts = choice?.parts ?? []
+        presentation = reading.presentation.taking(chosenParts, from: choice?.presentation ?? reading.presentation)
         output.presentation = presentation
         undrawnProjection = nil
+        wasProbed = false
         // What the name says stands until the file has been looked into: the file's own
-        // word comes before it. Only the user's choice is not looked behind.
-        unprobed = remembered == nil ? target.id : nil
+        // word comes before it. Only where the user chose it all is there nothing to
+        // look for.
+        unprobed = chosenParts.count == PresentationPart.allCases.count ? nil : target.id
     }
 
     private static func name(of target: PlaybackTarget) -> String {
@@ -698,8 +732,8 @@ final class PlaybackCoordinator {
         return name.removingPercentEncoding ?? name
     }
 
-    /// Looks into a file nothing is known of yet, and shows it as it seems to be. Not
-    /// remembered: only the user's choice is.
+    /// Looks into a file and shows it as it seems to be, but for the parts the user
+    /// chose. Not remembered: only the user's choice is.
     private func probe(_ target: PlaybackTarget, decodesLargePictures: Bool) async {
         guard unprobed == target.id else { return }
         // A name that tells it all needs no frame, only the file's word against it.
@@ -711,12 +745,14 @@ final class PlaybackCoordinator {
         guard unprobed == target.id, current?.id == target.id else { return }
         unprobed = nil
         guard let evidence else { return }
+        wasProbed = true
         undrawnProjection = Presentation.undrawnProjection(in: evidence.declaration)
-        let suggestion = Presentation.suggested(
-            forFileNamed: Self.name(of: target), declaration: evidence.declaration,
+        reading = Presentation.reading(
+            ofFileNamed: Self.name(of: target), declaration: evidence.declaration,
             frameWidth: evidence.frameWidth, frameHeight: evidence.frameHeight, sample: evidence.sample
         )
-        Log.scene("Looked into the file: declares \(String(describing: evidence.declaration)), shown as \(String(describing: suggestion))")
+        Log.scene("Looked into the file: declares \(String(describing: evidence.declaration)), read as \(String(describing: reading)), chosen \(chosenParts.map(\.rawValue).sorted())")
+        let suggestion = reading.presentation.taking(chosenParts, from: presentation)
         guard suggestion != presentation else { return }
         show(suggestion)
     }
