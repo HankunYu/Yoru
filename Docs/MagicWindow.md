@@ -49,8 +49,39 @@ On an iPhone (iPhone19,4, 1878×2669 screen), nothing touched by hand.
 - Reading mpv's properties on the main thread once a second made gaps of 30 ms and
   more; they are read elsewhere now.
 
-Not checked: the feel of dragging, pinching and following the device (needs a hand);
-going to the background and back (one run lost its decoder session after ten seconds,
-most likely for that, not looked into); a real HDR file and how bright it comes out;
-colors against the direct output (the test file's matrix is not declared, so its
-values prove nothing); heat over minutes; an older phone and iOS 18; an iPad.
+## Device check, steps 2 and 3 (2026-12-28)
+
+- **The feel is right** (the user, by hand): dragging, pinching and following the
+  device.
+- **An SDR picture comes out as it is in the file** through the 8-bit texture: patches
+  of a file declared BT.709 read 64, 128, 191, 255 for grey and 255/0/0, 0/255/0,
+  0/0/255 for the primaries, to within one step. That is what the direct output gives.
+  (`-probeAfter` prints the values of the texture mpv wrote.)
+- **An SDR file does not belong in the float texture**: there mpv lifts black to 0.008
+  and half grey comes out at 0.256, not 0.214. So the float texture is for HDR files
+  only, the 8-bit one for the rest.
+- **An HDR10 file in the float texture is tone mapped by mpv to the headroom given**
+  (8 here): grey of 50, 100, 203, 400, 1000 and 4000 nits in a file whose peak is 4000
+  reads 0.22, 0.37, 0.70, 1.29, 2.53, 5.37 with 1 as white. Not the direct output's way,
+  where the system fits a PQ picture to the display; how the two compare to the eye is
+  not known.
+- **Colors outside BT.709 are cut off in the float texture**: BT.2020 red at 203 nits
+  reads 1.00/0.008/0.008. The frame target has no word for the primaries and mpv takes
+  BT.709; the direct output keeps them. Open: a primaries field in the fork's interface
+  (Display P3), which visionOS would use as well.
+- **From iOS 26 a layer has to state the range it prefers** (`preferredDynamicRange`,
+  `contentsHeadroom`, as the app's `MetalLayer` does). With it and without it the
+  screen's current headroom read 1.00 during these runs at a brightness of 0.25 to
+  0.30, with values up to 5.4 drawn: whether the screen showed them brighter than
+  white is not known, nobody looked.
+- **In the background the video has to be off**, as in the app (`vid=no`, back to
+  `auto` on return). Without it the system takes the decoder's session
+  (`invalid session, -12903`), mpv goes on in software, an 8K file reaches 3 GiB and
+  the app is killed. That was the lost session of step 1. With it, twice to the
+  background and back: 25 of 25 frames a second with the hardware decoder again about
+  three seconds after returning, and the new video output takes the frame target by
+  itself.
+
+Not checked: heat over minutes (the run for it was cut short after 50 seconds, at
+thermal state 0, when the app went to the background); whether an HDR picture is shown brighter than white, and how it compares
+with the direct output (needs eyes on the screen); an older phone and iOS 18; an iPad.

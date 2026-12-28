@@ -39,6 +39,7 @@ final class WindowRenderer: NSObject {
     /// What takes the camera's heading at the moment the device began to lead to zero.
     private var headingCorrection: Float?
     private var snapshotName: String?
+    private var probeGrid: (columns: Int, rows: Int)?
 
     // -- set on the main thread
     var textures: FrameTextures?
@@ -76,7 +77,14 @@ final class WindowRenderer: NSObject {
     func setExtendedRange(_ isExtended: Bool) {
         layer.pixelFormat = isExtended ? .rgba16Float : .bgra8Unorm_srgb
         layer.colorspace = CGColorSpace(name: isExtended ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB)
+        // The flag is the request up to iOS 25; from iOS 26 a layer states the range it
+        // prefers and how far above white its drawables go (as the app's MetalLayer does).
         layer.wantsExtendedDynamicRangeContent = isExtended
+        if #available(iOS 26, *) {
+            let headroom = min(UIScreen.main.potentialEDRHeadroom, 8)
+            layer.preferredDynamicRange = isExtended ? .high : .standard
+            layer.contentsHeadroom = isExtended && headroom > 1 ? headroom : 0
+        }
     }
 
     /// What is drawn: the surface of a projection or a flat screen, and the eye's part
@@ -126,6 +134,12 @@ final class WindowRenderer: NSObject {
     /// Copies the next drawn frame into Documents under this name (8-bit layer only).
     func snapshot(named name: String) {
         snapshotName = name
+    }
+
+    /// Reads the next frame as mpv wrote it and prints the middle of each cell of a grid:
+    /// the texture's own values, bytes for the 8-bit one.
+    func probe(columns: Int, rows: Int) {
+        probeGrid = (columns, rows)
     }
 
     // MARK: - The device's attitude
@@ -222,6 +236,10 @@ final class WindowRenderer: NSObject {
         }
         encoder.endEncoding()
 
+        if let grid = probeGrid, let read, let taken = copyOut(read.texture, with: commands) {
+            probeGrid = nil
+            commands.addCompletedHandler { _ in Self.report(taken, columns: grid.columns, rows: grid.rows) }
+        }
         var copy: MTLTexture?
         if let name = snapshotName, layer.pixelFormat == .bgra8Unorm_srgb {
             snapshotName = nil
@@ -265,6 +283,34 @@ final class WindowRenderer: NSObject {
         blit.copy(from: texture, to: copy)
         blit.endEncoding()
         return copy
+    }
+
+    private static func report(_ texture: MTLTexture, columns: Int, rows: Int) {
+        let side = 8
+        let isFloat = texture.pixelFormat == .rgba16Float
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let x = (2 * column + 1) * texture.width / (2 * columns) - side / 2
+                let y = (2 * row + 1) * texture.height / (2 * rows) - side / 2
+                let region = MTLRegionMake2D(x, y, side, side)
+                var sum = SIMD3<Double>(repeating: 0)
+                if isFloat {
+                    var values = [Float16](repeating: 0, count: side * side * 4)
+                    texture.getBytes(&values, bytesPerRow: side * 8, from: region, mipmapLevel: 0)
+                    for pixel in 0..<side * side {
+                        sum += SIMD3(Double(values[pixel * 4]), Double(values[pixel * 4 + 1]), Double(values[pixel * 4 + 2]))
+                    }
+                } else {
+                    var values = [UInt8](repeating: 0, count: side * side * 4)
+                    texture.getBytes(&values, bytesPerRow: side * 4, from: region, mipmapLevel: 0)
+                    for pixel in 0..<side * side {
+                        sum += SIMD3(Double(values[pixel * 4 + 2]), Double(values[pixel * 4 + 1]), Double(values[pixel * 4]))
+                    }
+                }
+                sum /= Double(side * side)
+                print(String(format: "PROBE %d %d %.4f %.4f %.4f", row, column, sum.x, sum.y, sum.z))
+            }
+        }
     }
 
     private static func write(_ texture: MTLTexture, named name: String) {

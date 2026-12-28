@@ -35,6 +35,15 @@ final class ProbeModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.report() }
         }
+        // As the app does: no video while in the background. The system takes the
+        // decoder's session away there, and mpv would go on decoding in software.
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.source?.run("set vid no") }
+        }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.source?.run("set vid auto") }
+        }
         applyLaunchArguments()
     }
 
@@ -44,7 +53,7 @@ final class ProbeModel: ObservableObject {
     }
 
     /// For runs started from the Mac: `-file name -kind … -layout … -hdr YES -spin 30
-    /// -pauseAfter 8 -snapshotAfter 5 -megapixels 8`.
+    /// -pauseAfter 8 -snapshotAfter 5 -megapixels 8 -probeAfter 5 -probeColumns 8 -probeRows 1`.
     private func applyLaunchArguments() {
         let defaults = UserDefaults.standard
         isExtendedRange = defaults.bool(forKey: "hdr")
@@ -62,6 +71,14 @@ final class ProbeModel: ObservableObject {
         let snapshot = defaults.double(forKey: "snapshotAfter")
         if snapshot > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + snapshot) { [weak self] in self?.snapshot() }
+        }
+        let probe = defaults.double(forKey: "probeAfter")
+        if probe > 0 {
+            let columns = max(defaults.integer(forKey: "probeColumns"), 1)
+            let rows = max(defaults.integer(forKey: "probeRows"), 1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + probe) { [weak self] in
+                self?.renderer?.probe(columns: columns, rows: rows)
+            }
         }
     }
 
@@ -167,9 +184,10 @@ final class ProbeModel: ObservableObject {
             String(format: "video %d/s, write %.1f ms, starved %d, failed %d", written.written,
                    written.written > 0 ? written.writeSeconds / Double(written.written) * 1000 : 0, written.starved, written.failed),
             textures?.description ?? "no textures",
-            String(format: "memory %d MiB, left %d MiB, thermal %d, EDR %.2f of %.2f", Self.footprint() / 1_048_576,
-                   os_proc_available_memory() / 1_048_576, ProcessInfo.processInfo.thermalState.rawValue,
-                   screen.currentEDRHeadroom, screen.potentialEDRHeadroom),
+            String(format: "memory %d MiB, left %d MiB, thermal %d, EDR %.2f of %.2f, brightness %.2f, low power %d",
+                   Self.footprint() / 1_048_576, os_proc_available_memory() / 1_048_576,
+                   ProcessInfo.processInfo.thermalState.rawValue, screen.currentEDRHeadroom, screen.potentialEDRHeadroom,
+                   screen.brightness, ProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0),
         ]
         let source = source
         // Off the main thread: reading a property waits for mpv's core.
