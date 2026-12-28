@@ -53,6 +53,7 @@ struct ContentView: View {
             }
             HStack {
                 Toggle("HDR", isOn: $model.isExtendedRange).fixedSize()
+                Toggle("P3", isOn: $model.isWide).fixedSize()
                 Toggle("Device", isOn: Binding(get: { model.followsDevice }, set: { model.setFollowsDevice($0) })).fixedSize()
                 Picker("Size", selection: $model.megapixelLimit) {
                     Text("own size").tag(0)
@@ -65,6 +66,8 @@ struct ContentView: View {
                 Button("−10 s") { model.seek(-10) }
                 Button("+10 s") { model.seek(10) }
                 Button("Reset view") { model.resetView() }
+                Button("Center here") { model.centerHere() }
+                Button("90°") { model.renderer?.fieldOfView = 90 }
                 Button("Snapshot") { model.snapshot() }
             }
         }
@@ -76,6 +79,7 @@ struct ContentView: View {
         .onChange(of: model.layout) { model.applyPresentation() }
         .onChange(of: model.megapixelLimit) { model.applyPresentation() }
         .onChange(of: model.isExtendedRange) { model.restart() }
+        .onChange(of: model.isWide) { model.restart() }
     }
 }
 
@@ -126,7 +130,7 @@ final class MetalView: UIView {
         // The picture follows the finger: a point of it stays under it.
         let perPoint = renderer.fieldOfView * .pi / 180 / Float(max(bounds.width, bounds.height))
         renderer.yaw += Float(moved.x) * perPoint
-        if !renderer.followsDevice {
+        if renderer.canTilt {
             renderer.pitch = min(.pi / 2, max(-.pi / 2, renderer.pitch + Float(moved.y) * perPoint))
         }
     }

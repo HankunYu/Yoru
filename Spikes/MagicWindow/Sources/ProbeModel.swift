@@ -10,6 +10,8 @@ final class ProbeModel: ObservableObject {
     @Published var kind = ProjectionKind.flat
     @Published var layout = StereoLayout.mono
     @Published var isExtendedRange = false
+    /// With HDR: Display P3's primaries for the textures and the layer, not BT.709's.
+    @Published var isWide = false
     @Published var followsDevice = false
     @Published var isPaused = false
     /// The most pixels of a frame's texture, in millions; 0 for the frame's own size.
@@ -23,6 +25,10 @@ final class ProbeModel: ObservableObject {
     private var timer: Timer?
     private var run = 0
     private var snapshots = 0
+    /// Options for mpv given at launch, as `name=value,name=value`.
+    private var extraOptions: [(String, String)] = []
+    private var keepsVideoInBackground = false
+    private var isRestartPending = false
 
     private var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
@@ -39,7 +45,10 @@ final class ProbeModel: ObservableObject {
         // decoder's session away there, and mpv would go on decoding in software.
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.source?.run("set vid no") }
+            MainActor.assumeIsolated {
+                guard let self, !self.keepsVideoInBackground else { return }
+                self.source?.run("set vid no")
+            }
         }
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.source?.run("set vid auto") }
@@ -53,10 +62,17 @@ final class ProbeModel: ObservableObject {
     }
 
     /// For runs started from the Mac: `-file name -kind … -layout … -hdr YES -spin 30
-    /// -pauseAfter 8 -snapshotAfter 5 -megapixels 8 -probeAfter 5 -probeColumns 8 -probeRows 1`.
+    /// -pauseAfter 8 -snapshotAfter 5 -megapixels 8 -probeAfter 5 -probeColumns 8 -probeRows 1 -wide YES -mpv name=value,name=value
+    /// -keepVideoInBackground YES`.
     private func applyLaunchArguments() {
         let defaults = UserDefaults.standard
         isExtendedRange = defaults.bool(forKey: "hdr")
+        isWide = defaults.bool(forKey: "wide")
+        keepsVideoInBackground = defaults.bool(forKey: "keepVideoInBackground")
+        extraOptions = (defaults.string(forKey: "mpv") ?? "").split(separator: ",").compactMap { pair in
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            return parts.count == 2 ? (String(parts[0]), String(parts[1])) : nil
+        }
         megapixelLimit = defaults.integer(forKey: "megapixels")
         renderer?.spin = defaults.float(forKey: "spin")
         guard let name = defaults.string(forKey: "file"), files.contains(name) else { return }
@@ -93,7 +109,11 @@ final class ProbeModel: ObservableObject {
         let suggested = Presentation.suggested(forFileNamed: name)
         kind = ProjectionKind.allCases.first { Projection($0) == suggested.projection } ?? .flat
         layout = suggested.layout
-        renderer.setExtendedRange(isExtendedRange)
+        let isWide = isExtendedRange && isWide
+        renderer.setExtendedRange(isExtendedRange, isWide: isWide)
+        // The frame target says nothing of primaries and mpv takes BT.709; this names
+        // them from outside. The hint is off so that the named ones are kept.
+        let options = (isWide ? [("target-colorspace-hint", "no"), ("target-prim", "display-p3")] : []) + extraOptions
         renderer.textures = nil
         let old = source
         source = nil
@@ -102,25 +122,28 @@ final class ProbeModel: ObservableObject {
         let textures = FrameTextures(device: renderer.device, count: 2)
         Task.detached {
             old?.stop()
-            let source = MPVSource(url: url, textures: textures) { width, height in
+            let source = MPVSource(url: url, textures: textures, options: options) { width, height in
                 Task { @MainActor [weak self] in self?.frameSized(width: width, height: height, run: run) }
             }
             await MainActor.run { [weak self] in
                 guard let self, self.run == run, let source else {
-                    source?.stop()
+                    // Not here: stopping waits for the player, and the player may wait
+                    // for the main thread.
+                    Task.detached { source?.stop() }
                     return
                 }
                 textures.retry = { [weak source] in source?.targetChanged() }
                 self.textures = textures
                 self.source = source
                 renderer.textures = textures
-                if let size = self.frameSize { self.frameSized(width: size.width, height: size.height, run: run) }
+                if self.frameSize != nil { self.applyPresentation() }
             }
         }
     }
 
     private func frameSized(width: Int, height: Int, run: Int) {
-        guard run == self.run else { return }
+        // The parameters change for more than the size; the textures stay for those.
+        guard run == self.run, frameSize?.width != width || frameSize?.height != height else { return }
         frameSize = (width, height)
         applyPresentation()
     }
@@ -143,8 +166,15 @@ final class ProbeModel: ObservableObject {
         source?.targetChanged()
     }
 
+    /// Starts the file again, once for all that asked in the same turn of the main thread.
     func restart() {
-        if let file { play(file) }
+        guard !isRestartPending else { return }
+        isRestartPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isRestartPending = false
+            if let file = self.file { self.play(file) }
+        }
     }
 
     func togglePause() {
@@ -164,8 +194,11 @@ final class ProbeModel: ObservableObject {
     func resetView() {
         renderer?.yaw = 0
         renderer?.pitch = 0
-        renderer?.fieldOfView = 90
         if followsDevice { setFollowsDevice(true) }
+    }
+
+    func centerHere() {
+        renderer?.centerHere()
     }
 
     func snapshot() {

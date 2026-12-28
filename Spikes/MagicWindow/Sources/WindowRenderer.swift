@@ -36,8 +36,17 @@ final class WindowRenderer: NSObject {
     private let statsLock = NSLock()
     private var stats = Stats()
     private let motion = CMMotionManager()
-    /// What takes the camera's heading at the moment the device began to lead to zero.
-    private var headingCorrection: Float?
+    /// What stands between the device's attitude and the camera's.
+    private enum Basis {
+        /// Not taken yet: the next attitude decides.
+        case pending
+        /// The world's up stays up; only the heading the device had is taken out.
+        case level(heading: Float)
+        /// The attitude the device had is straight ahead and upright, wherever it pointed.
+        case relative(simd_float4x4)
+    }
+
+    private var basis = Basis.pending
     private var snapshotName: String?
     private var probeGrid: (columns: Int, rows: Int)?
 
@@ -73,10 +82,12 @@ final class WindowRenderer: NSObject {
         setExtendedRange(false)
     }
 
-    /// The layer in sRGB, or in linear values that go above white.
-    func setExtendedRange(_ isExtended: Bool) {
+    /// The layer in sRGB, or in linear values that go above white, in sRGB's primaries or
+    /// Display P3's.
+    func setExtendedRange(_ isExtended: Bool, isWide: Bool = false) {
         layer.pixelFormat = isExtended ? .rgba16Float : .bgra8Unorm_srgb
-        layer.colorspace = CGColorSpace(name: isExtended ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB)
+        let space = isExtended ? (isWide ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.extendedLinearSRGB) : CGColorSpace.sRGB
+        layer.colorspace = CGColorSpace(name: space)
         // The flag is the request up to iOS 25; from iOS 26 a layer states the range it
         // prefers and how far above white its drawables go (as the app's MetalLayer does).
         layer.wantsExtendedDynamicRangeContent = isExtended
@@ -145,24 +156,43 @@ final class WindowRenderer: NSObject {
     // MARK: - The device's attitude
 
     var followsDevice: Bool { motion.isDeviceMotionActive }
+    /// Whether a drag may tilt the view: not while the world's up is kept.
+    var canTilt: Bool {
+        guard followsDevice else { return true }
+        if case .relative = basis { return true }
+        return false
+    }
 
+    /// Follows the device with the world's up kept, or stops and stays where the view is.
     func setFollowsDevice(_ follows: Bool) {
         if follows, motion.isDeviceMotionAvailable {
-            headingCorrection = nil
+            basis = .pending
+            pitch = 0
+            guard !motion.isDeviceMotionActive else { return }
             motion.deviceMotionUpdateInterval = 1.0 / 120
             motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
         } else {
+            // The drag's angles take over what was seen, less the roll.
+            let ahead = cameraRotation() * SIMD4<Float>(0, 0, -1, 0)
             motion.stopDeviceMotionUpdates()
-            pitch = 0
+            yaw = atan2(-ahead.x, -ahead.z)
+            pitch = asin(max(-1, min(1, ahead.y)))
         }
     }
 
-    /// The camera's turn in the world: -z ahead, +y up.
-    private func cameraRotation() -> simd_float4x4 {
-        let dragged = rotation(yaw, axis: [0, 1, 0])
-        guard let attitude = motion.deviceMotion?.attitude.quaternion else {
-            return dragged * rotation(pitch, axis: [1, 0, 0])
-        }
+    /// Where the device points now becomes straight ahead and upright, lying down
+    /// included.
+    func centerHere() {
+        yaw = 0
+        pitch = 0
+        guard let attitude = deviceAttitude() else { return }
+        basis = .relative(attitude.transpose)
+    }
+
+    /// The device's attitude as a camera's turn in a world whose y is up, the screen's own
+    /// turn on the device included.
+    private func deviceAttitude() -> simd_float4x4? {
+        guard let attitude = motion.deviceMotion?.attitude.quaternion else { return nil }
         // The device's axes in a frame whose z is up, to one whose y is up.
         let upright = rotation(-.pi / 2, axis: [1, 0, 0])
         let device = simd_float4x4(simd_quatf(ix: Float(attitude.x), iy: Float(attitude.y), iz: Float(attitude.z), r: Float(attitude.w)))
@@ -173,12 +203,24 @@ final class WindowRenderer: NSObject {
         case .portraitUpsideDown: .pi
         default: 0
         }
-        let camera = upright * device * rotation(turned, axis: [0, 0, 1])
-        if headingCorrection == nil {
-            let ahead = camera * SIMD4<Float>(0, 0, -1, 0)
-            headingCorrection = atan2(ahead.x, -ahead.z)
+        return upright * device * rotation(turned, axis: [0, 0, 1])
+    }
+
+    /// The camera's turn in the world: -z ahead, +y up.
+    private func cameraRotation() -> simd_float4x4 {
+        let dragged = rotation(yaw, axis: [0, 1, 0]) * rotation(pitch, axis: [1, 0, 0])
+        guard let attitude = deviceAttitude() else { return dragged }
+        if case .pending = basis {
+            let ahead = attitude * SIMD4<Float>(0, 0, -1, 0)
+            // Pointing at the sky or the floor there is no heading to take: the attitude
+            // as a whole is the start then.
+            basis = abs(ahead.y) > 0.9 ? .relative(attitude.transpose) : .level(heading: atan2(ahead.x, -ahead.z))
         }
-        return dragged * rotation(headingCorrection ?? 0, axis: [0, 1, 0]) * camera
+        switch basis {
+        case .pending: return dragged
+        case .level(let heading): return dragged * rotation(heading, axis: [0, 1, 0]) * attitude
+        case .relative(let start): return dragged * start * attitude
+        }
     }
 
     private func rotation(_ angle: Float, axis: SIMD3<Float>) -> simd_float4x4 {
@@ -212,14 +254,15 @@ final class WindowRenderer: NSObject {
         let size = layer.drawableSize
         guard size.width > 0, size.height > 0, let drawable = layer.nextDrawable(),
               let commands = queue.makeCommandBuffer() else { return }
-        let read = textures?.beginRead()
-
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        // Taken only now: from here on the command buffer is committed, and its end
+        // gives the frame back.
+        let read = textures?.beginRead()
         if let read, let geometry, let vertices, let indices, let pipeline = pipeline(for: layer.pixelFormat) {
             var uniforms = Uniforms(
                 transform: transform(viewAspect: Float(size.width / size.height)),

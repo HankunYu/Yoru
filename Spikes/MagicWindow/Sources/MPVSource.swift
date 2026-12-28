@@ -17,11 +17,14 @@ final class MPVSource: @unchecked Sendable {
         self.onVideoSize = onVideoSize
         let base = [
             ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk-texture"),
-            ("hwdec", "videotoolbox"), ("loop-file", "inf"), ("mute", "yes"),
+            // No going on in software when the hardware decoder is lost: a large picture
+            // does not fit in memory that way.
+            ("hwdec", "videotoolbox"), ("vd-lavc-software-fallback", "no"), ("loop-file", "inf"), ("mute", "yes"),
             ("msg-level", "all=warn,vo=v,vd=v"),
         ]
         for (name, value) in base + options {
-            mpv_set_option_string(handle, name, value)
+            let status = mpv_set_option_string(handle, name, value)
+            if status < 0 { print("MagicWindow: option \(name)=\(value) refused, \(status)") }
         }
         mpv_request_log_messages(handle, "v")
         guard mpv_initialize(handle) >= 0 else {

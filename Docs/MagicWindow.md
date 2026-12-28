@@ -82,5 +82,56 @@ On an iPhone (iPhone19,4, 1878×2669 screen), nothing touched by hand.
   three seconds after returning, and the new video output takes the frame target by
   itself.
 
+## Device check, after Codex's review (2026-12-28)
+
+Codex read the code and the notes (`codex-ios360-2`); what was taken from it is in
+"For the app" below. Tried in the spike first:
+
+- **Display P3 as the target keeps what BT.709 cuts off**, with what mpv has already:
+  `target-colorspace-hint=no`, `target-prim=display-p3`, the layer in
+  `extendedLinearDisplayP3`. A file of patches given in linear P3 (a green and a red
+  outside BT.709 and inside P3, greys, a skin tone inside BT.709): with P3 the small
+  parts of the green read 0.084 like the grey of the same level, with BT.709 0.019 and
+  0.059; grey and skin agree between the two. The frame target still says BT.709, so a
+  field for the primaries in the fork's interface is the real change.
+- **How bright an HDR picture comes out depends on mpv's tone mapping, not only on the
+  file.** White of 203 nits in a file whose peak is 203 reads 1.44 (grey of half that
+  0.77); with `tone-mapping=clip` 1.00 and 0.50; with `target-contrast=inf` 0.97 and
+  0.48; with `hdr-compute-peak=no` 1.24. The 4000 nit file with `target-contrast=inf`:
+  203 nits reads 0.42 (0.70 without). Which of these looks like the direct output is
+  open, and has to be settled with eyes on both.
+- **`target-contrast=inf` takes the lifted black away**: an SDR file in the float
+  texture reads 0 for black and 0.19 for half grey (2.4 as the exponent) with it.
+- **Centering on the whole attitude** ("Center here"): where the device points becomes
+  straight ahead and upright, for watching lying down; a drag tilts as well there.
+  Following starts level, with the heading taken out, unless the device points at the
+  sky or the floor. Turning following off keeps the view. Written, not tried by hand.
+- **No decoding in software** (`vd-lavc-software-fallback=no`) for a picture that only
+  fits with the hardware decoder.
+- A frame taken for drawing is taken only once nothing can fail before the command
+  buffer is committed; a player that was overtaken is stopped off the main thread
+  (three starts in a row hung the spike); textures stay when the frame's parameters
+  change without its size (a file changed them every frame).
+
+## For the app (not built)
+
+- Output: an HDR file into float textures with P3, everything else into 8-bit ones.
+  The headroom comes from the window's own screen, one place decides it.
+- A file with no mark and no evidence: a local one may be sampled once within a time
+  limit; a remote one starts flat, and is offered the switch once it is seen to be a
+  surrounding picture (a second opening of a remote file has not been measured).
+- Subtitles: plain text at a fixed place on the screen from `sub-text`. The user's
+  switch and the app's own keeping them off the surface are two things: `sub-visibility`
+  is saved with the file's position. Codex's proposal is an option in the fork by which
+  the output leaves subtitles to the host. A picture subtitle (PGS) is said to be
+  unsupported, not dropped silently.
+- Following the device is on by default, and the user's turning it off is kept.
+- Memory: an estimate of its own for the texture output, by decoder (hardware or not)
+  and by the textures' format; a change of format must not hold the old and the new
+  textures at once (1 GiB for 8K float).
+- Shared with visionOS: the C bridge of the frame target and its format; the two
+  keepers of textures stay apart. visionOS stays with BT.709 until it is shown that
+  RealityKit takes P3 for a texture fed by a drawable queue.
+
 Not checked: heat over minutes (the run for it was cut short after 50 seconds, at
 thermal state 0, when the app went to the background); how an HDR picture compares with the direct output to the eye; an older phone and iOS 18; an iPad.
