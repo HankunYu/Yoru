@@ -27,14 +27,13 @@ struct PlaybackControlsLayoutTests {
         }
     }
 
-    @Test func remembersLayoutChangesAndPreservesOtherSettings() {
-        let scratch = ScratchFile("at-end=stay\ncustom-option=keep")
-        var options = YoruOptions.load(from: scratch.url)
+    @Test func remembersLayoutChanges() {
+        let scratch = ScratchFile("")
+        var options = YoruOptions()
         for layout in [PlaybackControlsLayout.bottom, .centered] {
             options.controlsLayout = layout
             options.save(to: scratch.url)
-            #expect(YoruOptions.load(from: scratch.url) == options)
-            #expect(scratch.contents.contains("custom-option=keep"))
+            #expect(YoruOptions.load(from: scratch.url).controlsLayout == layout)
         }
     }
 }

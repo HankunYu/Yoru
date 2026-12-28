@@ -561,19 +561,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         // Empty, and so without a size to take touches with, unless there is a notice.
         let notice = host(PlayerNoticeCard(model: model))
         let topBar = host(PlayerTopBar(model: model))
+        let transport = model.controlsLayout == .centered ? host(PlayerTransport(model: model, layout: .centered)) : nil
         let seekPanel = host(PlayerBottomBar(model: model))
-        controlHosts = [topBar, seekPanel]
-
-        view.addLayoutGuide(controlsGuide)
-        let guide = controlsGuide
-        if model.controlsLayout == .centered {
-            let transport = host(PlayerTransport(model: model))
-            controlHosts.append(transport)
-            NSLayoutConstraint.activate([
-                transport.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                transport.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
-            ])
-        }
+        controlHosts = [topBar, transport, seekPanel].compactMap { $0 }
         let splitPanel = host(
             SplitControlPanel(
                 model: model,
@@ -595,6 +585,8 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         adjustmentPanel.addGestureRecognizer(dismissPan)
         self.adjustmentPanel = adjustmentPanel
 
+        view.addLayoutGuide(controlsGuide)
+        let guide = controlsGuide
         let guideTop = guide.topAnchor.constraint(equalTo: view.topAnchor)
         let guideBottom = guide.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         controlsGuideTop = guideTop
@@ -630,6 +622,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
             topBar.topAnchor.constraint(equalTo: guide.topAnchor),
 
+            transport?.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            transport?.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+
             splitPanel.topAnchor.constraint(equalTo: guide.topAnchor),
             splitPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
             splitPanel.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
@@ -642,7 +637,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
             seekPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
 
-        ])
+        ].compactMap { $0 })
     }
 
     override func viewDidLayoutSubviews() {
