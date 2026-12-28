@@ -876,7 +876,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         if let surface {
             let presentation = picture.presentation
             lines.append("surface: \(PresentationNames.name(of: presentation.projection)), \(presentation.layout.rawValue), view \(Int(surface.renderer.fieldOfView))°")
+            if let report = surface.report { lines.append(report) }
         }
+        lines.append(pace.report)
         if let monitor = postureMonitor {
             lines.append("posture: \(monitor.posture)")
         }

@@ -18,7 +18,10 @@ final class PaceKeeper {
 
     private var counts: [String: Int] = [:]
     private var watch = DroppedFrameWatch()
-    private var playsFast = false
+    private(set) var playsFast = false
+
+    /// For the diagnostics.
+    var report: String { playsFast ? "processing: FAST settings (frames were dropped)" : "processing: usual settings" }
 
     /// A new player: its dropped frames are counted from here.
     func attach(to player: MPVPlayer) {

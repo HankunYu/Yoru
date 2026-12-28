@@ -69,6 +69,8 @@ final class SurfaceOutput {
     /// The textures could not be made.
     var onFailure: (() -> Void)?
 
+    /// For the diagnostics: the size the picture is drawn at.
+    private(set) var report: String?
     private var frame: PictureFrame?
     // The file's frame as it is with nothing cut away: the first one seen of a file.
     private var wholeFrame: PictureFrame?
@@ -182,6 +184,9 @@ final class SurfaceOutput {
             geometry.eyeAspect = eyeAspect
         }
         textures.configure(width: geometry.targetWidth, height: geometry.targetHeight, format: format)
+        report = PictureGeometry.report(
+            targetWidth: geometry.targetWidth, targetHeight: geometry.targetHeight, of: frame, isFloat: isExtended
+        ) + (isEyeAlone ? ", one eye" : "")
         renderer.screenHeadroom = headroom
         renderer.show(presentation, geometry: geometry)
         if format != self.format {

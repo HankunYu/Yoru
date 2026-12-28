@@ -33,6 +33,8 @@ final class TextureOutput {
     @ObservationIgnored private var frame: Frame?
     // The most pixels this file's textures may have, decided when its first frame is out.
     @ObservationIgnored private var pixelLimit: Int?
+    /// For the diagnostics: the size the picture is drawn at.
+    @ObservationIgnored private(set) var report: String?
     @ObservationIgnored private var target: Target?
     @ObservationIgnored private var queueBytes = 0
 
@@ -117,6 +119,9 @@ final class TextureOutput {
                 host.configure(drawables: queue, width: wanted.width, height: wanted.height, format: format)
                 queueBytes = wanted.width * wanted.height * format.bytesPerPixel * Self.textureCount
                 target = wanted
+                report = PictureGeometry.report(
+                    targetWidth: wanted.width, targetHeight: wanted.height, of: frame, isFloat: format.isExtendedRange
+                )
                 onTargetChange?()
                 Log.player.info("Frame target \(wanted.width)×\(wanted.height), \(format.isExtendedRange ? "float" : "8 bit", privacy: .public), frame \(frame.width)×\(frame.height)")
             }

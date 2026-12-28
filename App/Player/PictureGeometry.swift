@@ -82,6 +82,17 @@ struct PictureGeometry: Equatable, Sendable {
         rightOffset = right + inset
     }
 
+    /// For the diagnostics: the size mpv draws at, and how much of the frame's own size
+    /// that is where it had to be made smaller to fit the memory.
+    static func report(targetWidth: Int, targetHeight: Int, of frame: PictureFrame, isFloat: Bool) -> String {
+        let depth = isFloat ? "float" : "8 bit"
+        guard targetWidth < frame.width || targetHeight < frame.height else {
+            return "drawn at \(targetWidth)×\(targetHeight), \(depth), full size"
+        }
+        let share = Int((Double(targetWidth) / Double(frame.width) * 100).rounded())
+        return "drawn at \(targetWidth)×\(targetHeight), \(depth), REDUCED to \(share)% of \(frame.width)×\(frame.height)"
+    }
+
     /// A flat screen of this picture's shape that fits in the given box.
     func screenSize(maxWidth: Float, maxHeight: Float) -> SIMD2<Float> {
         eyeAspect >= maxWidth / maxHeight

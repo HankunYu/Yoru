@@ -16,7 +16,7 @@ struct PlayerWindowView: View {
             // a picture made to surround the viewer was seen flat in the window for
             // that moment, still running (the user).
             if isInWindow, coordinator.isActive {
-                WindowPicture(output: coordinator.output, screen: screen, model: model)
+                WindowPicture(output: coordinator.output, screen: screen, model: model, outputLines: { [coordinator] in coordinator.diagnosticLines })
                     .modifier(PictureGestures(coordinator: coordinator, surface: screen))
             } else if let model {
                 SpaceControls(model: model, coordinator: coordinator)
@@ -71,7 +71,7 @@ struct PlayerWindowView: View {
             attachmentAnchor: .scene(.top), contentAlignment: .top
         ) {
             if let model {
-                PlayerDiagnostics(model: model, environmentLines: { [] })
+                PlayerDiagnostics(model: model, environmentLines: { coordinator.diagnosticLines })
                     .frame(width: PlayerBar.width)
                     .padding(.top, 20)
             }
@@ -100,10 +100,12 @@ private extension PlayerWindowView {
 /// for half a minute: gone within a second while the model still had it).
 private struct PictureMessages: View {
     let model: PlayerModel
+    /// What the diagnostics say of the output.
+    let outputLines: () -> [String]
 
     var body: some View {
         ZStack {
-            PlayerBackdrop(model: model, environmentLines: { [] }, darkensBehindControls: false)
+            PlayerBackdrop(model: model, environmentLines: outputLines, darkensBehindControls: false)
                 .allowsHitTesting(false)
             PlayerNoticeCard(model: model)
         }
@@ -179,6 +181,8 @@ private struct WindowPicture: View {
     let output: TextureOutput
     let screen: WindowScreen
     let model: PlayerModel?
+    /// What the diagnostics say of the output.
+    let outputLines: () -> [String]
 
     private static let messages = "messages"
     // How far in front of the screen the messages stand, in meters.
@@ -210,7 +214,7 @@ private struct WindowPicture: View {
                     if let model {
                         // As large as the window: an attachment is only as large as
                         // what it holds.
-                        PictureMessages(model: model)
+                        PictureMessages(model: model, outputLines: outputLines)
                             .frame(width: proxy.size.width, height: proxy.size.height)
                     }
                 }

@@ -610,6 +610,11 @@ final class PlaybackCoordinator {
         place = .window
     }
 
+    /// What the diagnostics say of the output: the size drawn at and the settings.
+    var diagnosticLines: [String] {
+        [output.report, pace.report].compactMap { $0 }
+    }
+
     private func intercept(_ event: MPVEvent) -> Bool {
         if pace.handle(event, of: session?.player) { return true }
         switch event {
