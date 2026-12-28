@@ -157,6 +157,14 @@ Built as decided above; what is in the code:
   (`targetPixelLimit`), old ones are given back before new ones are made. A picture
   beyond 4K is not decoded in software (`vd-lavc-software-fallback=no`).
 - **Background**: the video track goes off as for the layer, and the display link stops.
+- **Only the eye shown is drawn by mpv**: once a file's frame is known, `SurfaceOutput`
+  sets `video-crop` to the half that holds the eye on the screen, and the textures are
+  that half. Nothing is made for the whole frame at a file's start. Measured on the Duo
+  with the spike (8192×4096 side by side, 8 bit): textures 256 MiB to 128 MiB, the
+  app's memory 1868 MiB to 1622 MiB, the frame rate the same (25 of 25). A turned frame
+  is drawn whole. The estimate that refuses a file still counts whole textures.
+- **A file that drops frames** is played with the cheaper `yoru-fast` settings, as on
+  the headset (`PaceKeeper`, shared).
 - Shared with visionOS: `FrameTarget` and its C bridge, `FilePresentation`,
   `PictureFrame`, `PresentationNames`. The two keepers of textures stay apart. visionOS
   stays with BT.709.
@@ -164,8 +172,9 @@ Built as decided above; what is in the code:
 Seen in the simulator: a 180° side-by-side and a 360° top-bottom chart, named so, come
 up on their surfaces, one eye, upright, straight ahead in the middle; a flat file plays
 as before. Not seen yet: anything on a phone (the gestures, the panel, the change of
-output while playing, HDR, a file on a server, subtitles), and 8-bit values with
-`target-colorspace-hint=no` (the spike's run for it found the phone locked).
+output while playing, HDR, a file on a server, subtitles, a file that drops frames).
+8-bit values with `target-colorspace-hint=no` were probed in the spike on the Duo and
+are as exact as without it (64, 128, 191, 255).
 
 Not checked: heat over minutes (the run for it was cut short after 50 seconds, at
 thermal state 0, when the app went to the background); how an HDR picture compares with the direct output to the eye; an older phone and iOS 18; an iPad.

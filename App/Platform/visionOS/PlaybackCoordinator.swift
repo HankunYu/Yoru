@@ -86,9 +86,7 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var spaceLoss: Task<Void, Never>?
     @ObservationIgnored private var handWatch: Task<Void, Never>?
     @ObservationIgnored private var stereoTag: String?
-    @ObservationIgnored private var dropCounts: [String: Int] = [:]
-    @ObservationIgnored private var dropWatch = DroppedFrameWatch()
-    @ObservationIgnored private var playsFast = false
+    @ObservationIgnored private let pace = PaceKeeper()
     var reading: PresentationReading { picture.reading }
     var chosenParts: Set<PresentationPart> { picture.chosenParts }
     var undrawnProjection: String? { picture.undrawnProjection }
@@ -114,7 +112,6 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var spaceChange: Task<Void, Never>?
 
     private static let stereoFilter = "@yoru-stereo"
-    private static let dropCounters = ["frame-drop-count", "decoder-frame-drop-count"]
 
     init() {
         stage = SpaceStage(tracking: tracking)
@@ -565,23 +562,15 @@ final class PlaybackCoordinator {
             }
             guard !Task.isCancelled, self.session === session else { return }
             stereoTag = nil
-            dropCounts = [:]
-            dropWatch.reset(at: CACurrentMediaTime())
-            playsFast = false
-            var options = [("gpu-context", "moltenvk-texture")]
-            if let profiles = Bundle.main.path(forResource: "Quality", ofType: "conf") {
-                options.append(("include", profiles))
-            }
+            let options = [("gpu-context", "moltenvk-texture")] + PaceKeeper.options
             let speed = carriedSpeed
             carriedSpeed = nil
-            session.start(output: .textures(output.host), options: options, resuming: snapshot) { player in
+            session.start(output: .textures(output.host), options: options, resuming: snapshot) { [pace] player in
                 if let speed { player.setProperty("speed", String(speed)) }
                 TouchBindings.load(into: player)
                 // What reaches the video output: after the filters, with crop and pixel aspect.
                 player.observe("video-out-params", format: .node)
-                for counter in Self.dropCounters {
-                    player.observe(counter, format: .int)
-                }
+                pace.attach(to: player)
             }
             applyStereoTag()
         }
@@ -622,16 +611,11 @@ final class PlaybackCoordinator {
     }
 
     private func intercept(_ event: MPVEvent) -> Bool {
+        if pace.handle(event, of: session?.player) { return true }
         switch event {
         case .propertyChanged("video-out-params", let value):
             if let frame = PictureFrame(videoOutParams: value) {
                 output.frameChanged(frame)
-            }
-            return true
-        case .propertyChanged(let name, let value) where Self.dropCounters.contains(name):
-            dropCounts[name] = value.intValue ?? 0
-            if dropWatch.record(total: dropCounts.values.reduce(0, +), at: CACurrentMediaTime()) {
-                stepQualityDown()
             }
             return true
         case .playbackRestart:
@@ -639,7 +623,6 @@ final class PlaybackCoordinator {
                 Log.scene("The file plays, \(Self.milliseconds(since: asked)) ms after it was asked for")
                 self.asked = nil
             }
-            dropWatch.settle(at: CACurrentMediaTime())
             return false
         default:
             return false
@@ -681,25 +664,11 @@ final class PlaybackCoordinator {
         Log.scene("Changing to another file of the folder in the running player: its picture is known, playback \(playback)")
         current = target
         output.fileChanged()
-        dropWatch.reset(at: CACurrentMediaTime())
-        if playsFast {
-            session.player?.command("apply-profile", "yoru-fast", "restore")
-            playsFast = false
-        }
+        pace.fileChanged(in: session.player)
         applyStereoTag()
         leaveFrameAsItIs()
         if presentation.isImmersive { place = .space }
         return false
-    }
-
-    /// A file that drops frames is played with cheaper processing before anything is
-    /// done to its size: on the headset an 8192×8192 video was measured to reach its
-    /// full rate that way, and not by drawing it smaller with the default scaler.
-    private func stepQualityDown() {
-        guard !playsFast, let player = session?.player else { return }
-        playsFast = true
-        player.command("apply-profile", "yoru-fast")
-        Log.player.info("Frames are being dropped: playing this file with the fast settings")
     }
 
     private func adoptPresentation(of target: PlaybackTarget) {

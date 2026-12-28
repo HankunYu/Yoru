@@ -63,10 +63,17 @@ final class SurfaceOutput {
     /// The textures are of another kind than before: mpv is to be told the primaries
     /// to render to, as its `target-prim`.
     var onPrimariesChange: ((String) -> Void)?
+    /// Another part of the decoded frame is to be drawn by mpv, as its `video-crop`;
+    /// empty for the whole.
+    var onCropChange: ((String) -> Void)?
     /// The textures could not be made.
     var onFailure: (() -> Void)?
 
     private var frame: PictureFrame?
+    // The file's frame as it is with nothing cut away: the first one seen of a file.
+    private var wholeFrame: PictureFrame?
+    // What mpv was last told to cut out.
+    private var crop = ""
     // The most pixels this file's textures may have, decided when its first frame is out.
     private var pixelLimit: Int?
     private var format: FrameTargetFormat?
@@ -96,7 +103,12 @@ final class SurfaceOutput {
     /// Another file is being loaded into the same player: its size is decided anew.
     func fileChanged() {
         frame = nil
+        wholeFrame = nil
         pixelLimit = nil
+        if !crop.isEmpty {
+            crop = ""
+            onCropChange?("")
+        }
     }
 
     /// Gives the textures back. The player that drew into them is to be gone.
@@ -104,12 +116,41 @@ final class SurfaceOutput {
         renderer.isRunning = false
         textures.unconfigure()
         frame = nil
+        wholeFrame = nil
+        crop = ""
         pixelLimit = nil
         format = nil
     }
 
+    /// The part of the decoded frame that holds the eye shown, as mpv's `video-crop`;
+    /// empty where the whole frame is that eye. Only one eye is ever on the screen, so
+    /// mpv need not draw the other: half the texture and half the work.
+    private static func crop(for presentation: Presentation, in frame: PictureFrame) -> String {
+        // A turned frame has its halves along the other side; it is drawn whole.
+        guard presentation.layout != .mono, frame.width == frame.decodedWidth || frame.height == frame.decodedHeight,
+              frame.decodedWidth >= 4, frame.decodedHeight >= 4 else { return "" }
+        let width = frame.decodedWidth, height = frame.decodedHeight
+        // The left eye is the left half, or the upper one.
+        let second = presentation.swapsEyes
+        return presentation.layout == .sideBySide
+            ? "\(width / 2)x\(height)+\(second ? width / 2 : 0)+0"
+            : "\(width)x\(height / 2)+0+\(second ? height / 2 : 0)"
+    }
+
     private func layOut() {
         guard let frame else { return }
+        if wholeFrame == nil { wholeFrame = frame }
+        guard let wholeFrame else { return }
+        let wanted = Self.crop(for: presentation, in: wholeFrame)
+        if wanted != crop {
+            crop = wanted
+            onCropChange?(wanted)
+        }
+        // The frame that comes after the cut is the eye alone. Until it does, the whole
+        // frame is what there is: nothing is made for it at a file's start, so that the
+        // larger textures are never there.
+        let isEyeAlone = !crop.isEmpty && frame != wholeFrame
+        if !crop.isEmpty, !isEyeAlone, textures.byteCount == 0 { return }
         // HDR only where the screen shows it; elsewhere mpv brings the picture down to
         // white itself. An SDR picture stays in 8 bits: in float textures mpv was
         // measured to lift its black.
@@ -125,9 +166,21 @@ final class SurfaceOutput {
                 bytesPerPixel: format.bytesPerPixel, textureCount: FrameTextures.count
             )
         }
-        let geometry = PictureGeometry(
+        var geometry = PictureGeometry(
             frameWidth: frame.width, frameHeight: frame.height, presentation: presentation, maxPixels: pixelLimit ?? .max
         )
+        if isEyeAlone {
+            // The whole texture is the eye, in the shape the whole frame gives it.
+            var alone = presentation
+            alone.layout = .mono
+            let eyeAspect = PictureGeometry(
+                frameWidth: wholeFrame.width, frameHeight: wholeFrame.height, presentation: presentation
+            ).eyeAspect
+            geometry = PictureGeometry(
+                frameWidth: frame.width, frameHeight: frame.height, presentation: alone, maxPixels: pixelLimit ?? .max
+            )
+            geometry.eyeAspect = eyeAspect
+        }
         textures.configure(width: geometry.targetWidth, height: geometry.targetHeight, format: format)
         renderer.screenHeadroom = headroom
         renderer.show(presentation, geometry: geometry)

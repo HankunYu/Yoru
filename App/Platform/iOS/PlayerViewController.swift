@@ -40,6 +40,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     private let picture = FilePresentation()
     /// What a surrounding picture is drawn in; nil while the player draws to the layer.
     private var surface: SurfaceOutput?
+    private let pace = PaceKeeper()
     // Between asking for a player and having it: the file is looked into, or the last
     // player is on its way out.
     private var isStarting = false
@@ -206,7 +207,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         model.memoryPlan = surface != nil ? .surface : .standard
         session.onTargetRequest = { [weak self] target in self?.takeOver(target) ?? false }
         session.interceptEvent = { [weak self] event in self?.intercept(event) ?? false }
-        let options = surface != nil ? Self.surfaceOptions : layerOptions
+        let options = (surface != nil ? Self.surfaceOptions : layerOptions) + PaceKeeper.options
         let output = surface.map { MPVVideoOutput.textures($0.textures) } ?? .layer(playerView.metalLayer)
         session.start(output: output, options: options, resuming: snapshot) { [weak self] player in
             guard let self else { return }
@@ -214,10 +215,12 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             TouchBindings.load(into: player)
             // Cached so the background handler can restore it without a synchronous read.
             player.observe("vid", format: .string)
+            pace.attach(to: player)
             if let surface {
                 // What reaches the video output: after the filters, with crop and pixel aspect.
                 player.observe("video-out-params", format: .node)
                 surface.onPrimariesChange = { [weak player] in player?.setProperty("target-prim", $0) }
+                surface.onCropChange = { [weak player] in player?.setProperty("video-crop", $0) }
                 surface.onFailure = { [weak self] in self?.surfaceFailed() }
                 model.leaveFrameAsItIs()
             } else {
@@ -345,6 +348,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             return true
         }
         picture.skipReading()
+        pace.fileChanged(in: player)
         surface?.fileChanged()
         surface?.presentation = picture.presentation
         if surface != nil { model.leaveFrameAsItIs() }
@@ -352,6 +356,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     }
 
     private func intercept(_ event: MPVEvent) -> Bool {
+        if pace.handle(event, of: player) { return true }
         switch event {
         case .propertyChanged(name: "vid", let value):
             currentVideoTrack = value.stringValue
