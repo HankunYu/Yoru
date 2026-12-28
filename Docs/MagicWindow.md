@@ -174,6 +174,8 @@ Built as decided above; what is in the code:
   `framedrop=decoder` showed 39 with the sound kept, on a file with three B frames
   between reference frames; `vd-lavc-skipframe=nonref` a steady 15; `decoder+vo` 10. A
   file of reference frames only (IPPP) gains nothing from any of these.
+  In the app, on the 8192×4096 59.94 video from the server that had stuttered, the user
+  found it better and without a fault (2026-12-28); no figures were taken.
 - Shared with visionOS: `FrameTarget` and its C bridge, `FilePresentation`,
   `PictureFrame`, `PresentationNames`. The two keepers of textures stay apart. visionOS
   stays with BT.709.
