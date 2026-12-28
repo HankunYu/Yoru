@@ -1,0 +1,51 @@
+# Device check for 180°/360° pictures on iOS (Docs/MagicWindow.md): mpv draws into plain
+# Metal textures through the fork's frame target interface, and a small Metal renderer
+# shows them flat or on the projection's surface, seen through a camera that turns.
+name: MagicWindow
+options:
+  bundleIdPrefix: com.hankunyu
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  MPVKit:
+    path: ../../../MPVKit
+settings:
+  base:
+    DEVELOPMENT_TEAM: 47GJJ2S5J8
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  MagicWindow:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      # The app's own surfaces and picture geometry, so that what is checked is what
+      # the app would draw.
+      - path: ../../App/Player/SurfaceMesh.swift
+      - path: ../../App/Player/Presentation.swift
+      - path: ../../App/Player/PictureGeometry.swift
+    dependencies:
+      - package: MPVKit
+        product: MPVKit-GPL
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hankunyu.YoruMagicWindow
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Magic Window
+        # Test files go into Documents, from the Files app or from the Mac.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CADisableMinimumFrameDurationOnPhone: true
