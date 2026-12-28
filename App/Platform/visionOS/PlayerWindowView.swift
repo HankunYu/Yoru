@@ -55,6 +55,7 @@ struct PlayerWindowView: View {
                     : CGSize(width: 440, height: 520)
                 SidePanel(model: model)
                     .environment(coordinator)
+                    .environment(coordinator.picture)
                     .frame(width: size.width, height: size.height)
                     .frame(width: PlayerBar.width, alignment: .trailing)
                     // Clear of the bar, which hangs under the window's edge or lies

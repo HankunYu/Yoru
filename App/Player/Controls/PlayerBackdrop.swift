@@ -110,3 +110,34 @@ private struct OSDPill: View {
         .surface(in: .capsule)
     }
 }
+
+/// The subtitles as the app shows them itself, where mpv would draw them bent onto a
+/// surface (`PlayerModel.hostsSubtitles`): plain text at the foot of the picture, the
+/// second subtitle at its head. Their own styling and pictures are not shown.
+struct HostedSubtitles: View {
+    let model: PlayerModel
+
+    var body: some View {
+        if model.hostsSubtitles, model.flag(.subtitlesVisible) {
+            VStack {
+                line(model.secondarySubtitleText)
+                Spacer(minLength: 0)
+                line(model.subtitleText)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private func line(_ text: String) -> some View {
+        if !text.isEmpty {
+            Text(verbatim: text)
+                .font(.system(size: 20 * model.number(.subtitleScale), weight: .semibold))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+                .shadow(color: .black, radius: 1.5)
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+        }
+    }
+}

@@ -44,6 +44,15 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
         case ended
     }
 
+    /// What a drag and a pinch do where the picture is one to look around in: they
+    /// turn and widen the view, and are not keys.
+    struct ViewControl {
+        /// Points moved since the last call.
+        var drag: (CGPoint) -> Void
+        /// The pinch's scale since it began; `hasBegun` with the first of a pinch.
+        var pinch: (_ scale: CGFloat, _ hasBegun: Bool) -> Void
+    }
+
     private enum PanAxis {
         case horizontal
         case vertical(isLeftHalf: Bool)
@@ -65,6 +74,8 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
     /// Touches that start elsewhere (the controls' half of a half-folded display) are
     /// ignored; that area reports its own vertical drags through `verticalDrag`.
     var pictureRegion: CGRect?
+    /// Set while a drag and a pinch on the picture move the view of it.
+    var viewControl: ViewControl?
     private var panAxis: PanAxis?
     private var panResidual: CGFloat = 0
     private var pinchReference: CGFloat = 1
@@ -127,6 +138,13 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         guard let view else { return }
+        if let viewControl, panAxis == nil {
+            if recognizer.state == .changed {
+                viewControl.drag(recognizer.translation(in: view))
+            }
+            recognizer.setTranslation(.zero, in: view)
+            return
+        }
         switch recognizer.state {
         case .began:
             // The axis is locked for the whole gesture by its initial direction.
@@ -177,6 +195,12 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+        if let viewControl {
+            if recognizer.state == .began || recognizer.state == .changed {
+                viewControl.pinch(recognizer.scale, recognizer.state == .began)
+            }
+            return
+        }
         switch recognizer.state {
         case .began:
             pinchReference = 1

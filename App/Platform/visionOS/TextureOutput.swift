@@ -8,16 +8,7 @@ import RealityKit
 /// around them, shows this one material; the textures are sized by the frame alone.
 @MainActor @Observable
 final class TextureOutput {
-    /// A video's frame, as far as drawing it goes.
-    struct Frame: Equatable {
-        /// As displayed: cropped, with the pixel aspect applied, turned.
-        var width: Int
-        var height: Int
-        /// As decoded, which is what takes the memory.
-        var decodedWidth: Int
-        var decodedHeight: Int
-        var isHDR: Bool
-    }
+    typealias Frame = PictureFrame
 
     @ObservationIgnored let host = FrameTargetHost()
     /// Where the picture goes; nil while there is none.
@@ -34,6 +25,8 @@ final class TextureOutput {
     /// How far above white an HDR picture goes. The headset was measured to show up to
     /// about twice white; what is written above that is cut off.
     private static let headroom: Float = 2
+    /// The textures a drawable queue was measured to hold.
+    private static let textureCount = 3
 
     @ObservationIgnored private var texture: TextureResource?
     @ObservationIgnored private var template: ShaderGraphMaterial?
@@ -106,7 +99,8 @@ final class TextureOutput {
             let available = os_proc_available_memory()
             pixelLimit = PlaybackMemory.targetPixelLimit(
                 available: available > 0 ? Int64(available + queueBytes) : 0,
-                frameWidth: frame.decodedWidth, frameHeight: frame.decodedHeight, bytesPerPixel: format.bytesPerPixel
+                frameWidth: frame.decodedWidth, frameHeight: frame.decodedHeight, bytesPerPixel: format.bytesPerPixel,
+                textureCount: Self.textureCount
             )
         }
         let geometry = PictureGeometry(
@@ -121,7 +115,7 @@ final class TextureOutput {
                 ))
                 texture.replace(withDrawables: queue)
                 host.configure(drawables: queue, width: wanted.width, height: wanted.height, format: format)
-                queueBytes = wanted.width * wanted.height * format.bytesPerPixel * PlaybackMemory.targetTextureCount
+                queueBytes = wanted.width * wanted.height * format.bytesPerPixel * Self.textureCount
                 target = wanted
                 onTargetChange?()
                 Log.player.info("Frame target \(wanted.width)×\(wanted.height), \(format.isExtendedRange ? "float" : "8 bit", privacy: .public), frame \(frame.width)×\(frame.height)")

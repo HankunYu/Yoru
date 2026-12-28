@@ -1,5 +1,30 @@
 import simd
 
+/// A video's frame, as far as drawing it into textures of the app's own goes.
+struct PictureFrame: Equatable, Sendable {
+    /// As displayed: cropped, with the pixel aspect applied, turned.
+    var width: Int
+    var height: Int
+    /// As decoded, which is what takes the memory.
+    var decodedWidth: Int
+    var decodedHeight: Int
+    var isHDR: Bool
+
+    /// From mpv's `video-out-params`: what reaches the video output, after the filters.
+    init?(videoOutParams value: MPVValue) {
+        guard let width = value["dw"]?.intValue, let height = value["dh"]?.intValue, width > 0, height > 0 else {
+            return nil
+        }
+        let isTurned = (value["rotate"]?.intValue ?? 0) % 180 != 0
+        let gamma = value["gamma"]?.stringValue
+        self.width = isTurned ? height : width
+        self.height = isTurned ? width : height
+        decodedWidth = value["w"]?.intValue ?? width
+        decodedHeight = value["h"]?.intValue ?? height
+        isHDR = gamma == "pq" || gamma == "hlg"
+    }
+}
+
 /// Where a picture goes, worked out once from what the frame is and how it is packed.
 /// The size of the textures mpv draws into, the part of them each eye samples and the
 /// shape of a flat screen all come from here; nothing else decides a proportion.

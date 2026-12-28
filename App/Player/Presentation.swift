@@ -344,6 +344,31 @@ struct PictureDeclaration: Codable, Equatable, Sendable {
     var isEmpty: Bool { self == PictureDeclaration() }
 }
 
+extension PictureDeclaration {
+    /// What the container says of a video track's picture, from the `demux-…`
+    /// properties Yoru's libmpv has for the track. Nil where it says nothing.
+    ///
+    /// - Parameters: Each reads one property of the track by its name, as text, as a
+    ///   number or as a whole number.
+    init?(string: (String) -> String?, double: (String) -> Double?, int: (String) -> Int?) {
+        self.init()
+        stereoMode = string("demux-stereo-mode")
+        projection = string("demux-projection")
+        horizontalFieldOfView = double("demux-horizontal-fov")
+        cubeLayout = int("demux-projection-layout")
+        cubePadding = int("demux-projection-padding")
+        if let left = double("demux-projection-bound-left"), let top = double("demux-projection-bound-top"),
+           let right = double("demux-projection-bound-right"), let bottom = double("demux-projection-bound-bottom") {
+            region = SphereRegion(left: left, top: top, right: right, bottom: bottom)
+        }
+        if let yaw = double("demux-projection-yaw"), let pitch = double("demux-projection-pitch"),
+           let roll = double("demux-projection-roll") {
+            pose = SpherePose(yaw: yaw, pitch: pitch, roll: roll)
+        }
+        if isEmpty { return nil }
+    }
+}
+
 /// A whole frame squeezed into a small square of brightness values, rows from the top:
 /// enough to tell whether its two halves show the same thing.
 struct FrameSample: Equatable, Sendable, Codable {

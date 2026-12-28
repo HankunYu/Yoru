@@ -291,6 +291,33 @@ final class PlayerModel {
     /// fails. The first, as what follows tends to be its consequence ("Failed to open").
     @ObservationIgnored private var firstMPVError: String?
 
+    /// Whether the app shows the subtitles itself, as text over the picture, and mpv
+    /// draws none: where the picture is drawn on a surface, which would bend them. Set
+    /// before a player is attached. The switch for showing them is then the app's own
+    /// and lasts as long as the player: `sub-visibility` is kept off for mpv (by the
+    /// session, for each file), and saved with no file.
+    var hostsSubtitles = false {
+        didSet {
+            guard hostsSubtitles != oldValue else { return }
+            flags[.subtitlesVisible] = nil
+            subtitleText = ""
+            secondarySubtitleText = ""
+        }
+    }
+    /// The lines to show now, while the app shows the subtitles itself.
+    private(set) var subtitleText = ""
+    private(set) var secondarySubtitleText = ""
+    /// Whether the subtitle chosen is a picture (a disc's), which the app cannot show
+    /// as text.
+    var hostedSubtitleIsPicture: Bool {
+        guard hostsSubtitles, let codec = subtitleTracks.first(where: \.isSelected)?.codec else { return false }
+        return ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"].contains(codec)
+    }
+    /// What playing takes of memory, by the way the picture is drawn.
+    @ObservationIgnored var memoryPlan = PlaybackMemory.Plan.standard
+    /// Looks straight ahead again, where the picture is one to look around in.
+    @ObservationIgnored var resetView: (() -> Void)?
+
     /// Called for `script-message yoru brightness <delta>`; returns the new 0...1 level.
     var adjustBrightness: ((Double) -> Double)?
     /// Called for `script-message yoru volume <delta>`; the new level arrives through
@@ -416,6 +443,10 @@ final class PlayerModel {
             player.observe(text.rawValue, format: .string)
         }
         player.observe("secondary-sid", format: .string)
+        if hostsSubtitles {
+            player.observe("sub-text", format: .string)
+            player.observe("secondary-sub-text", format: .string)
+        }
         player.observe("chapter-list", format: .node)
         player.observe("chapter", format: .int)
         for name in Self.diagnosticProperties + Self.infoProperties {
@@ -537,6 +568,8 @@ final class PlayerModel {
         holdsPosition = false
         canSaveResumePosition = true
         firstMPVError = nil
+        subtitleText = ""
+        secondarySubtitleText = ""
         setConnection(.connected)
         updateSpeedSampling()
     }
@@ -782,7 +815,7 @@ final class PlayerModel {
             $0["type"]?.stringValue == "video" && $0["selected"]?.flagValue == true && $0["image"]?.flagValue != true
         }), let width = video["demux-w"]?.intValue, let height = video["demux-h"]?.intValue else { return }
         let format = video["format-name"]?.stringValue
-        guard !PlaybackMemory.fits(width: width, height: height, pixelFormat: format, limit: PlaybackMemory.limit) else { return }
+        guard !PlaybackMemory.fits(width: width, height: height, pixelFormat: format, limit: PlaybackMemory.limit, plan: memoryPlan) else { return }
         player?.command("stop")
         isLoading = false
         report(error: String(localized: "This video's resolution needs more memory than this device can give, so it can't be played (´；ω；`)"))
@@ -937,7 +970,17 @@ final class PlayerModel {
 
     func set(_ flag: PlayerFlag, to value: Bool) {
         flags[flag] = value
+        // The app's own switch while it shows the subtitles itself.
+        if flag == .subtitlesVisible, hostsSubtitles { return }
         player?.setProperty(flag.rawValue, value ? "yes" : "no")
+    }
+
+    /// A picture around the viewer has its shape from its projection, and the settings
+    /// that fit or turn a frame are not offered for it: what an earlier, flat file was
+    /// set to must not reach it either.
+    func leaveFrameAsItIs() {
+        if aspectMode != .fit { setAspectMode(.fit) }
+        if number(.rotation) != 0 { set(.rotation, to: 0) }
     }
 
     func selectSecondarySubtitle(_ track: MediaTrack?) {
@@ -1262,6 +1305,10 @@ final class PlayerModel {
             chooseInitialSubtitle()
         case "secondary-sid":
             secondarySubtitleID = value.stringValue.flatMap(Int.init)
+        case "sub-text":
+            subtitleText = value.stringValue ?? ""
+        case "secondary-sub-text":
+            secondarySubtitleText = value.stringValue ?? ""
         case "chapter-list":
             chapters = (value.arrayValue ?? []).enumerated().compactMap { index, chapter in
                 guard let time = chapter["time"]?.doubleValue else { return nil }
@@ -1287,6 +1334,14 @@ final class PlayerModel {
                     }
                 }
             } else if let flag = PlayerFlag(rawValue: name) {
+                if flag == .subtitlesVisible, hostsSubtitles {
+                    // Off for mpv all along. Turned on, it was a key of the user's:
+                    // that switches the app's own, and mpv goes on drawing none.
+                    guard value.flagValue == true else { return }
+                    flags[flag] = !self.flag(flag)
+                    player?.setProperty(name, "no")
+                    return
+                }
                 flags[flag] = value.flagValue
             } else if let text = PlayerText(rawValue: name) {
                 texts[text] = value.stringValue

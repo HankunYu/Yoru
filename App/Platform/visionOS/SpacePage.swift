@@ -60,7 +60,7 @@ struct SpacePage: View {
             .padding(.top, 8)
             FormatSummary(
                 glyph: .projection(presentation.projection), title: "Projection",
-                source: source(of: .projection), value: Self.name(of: presentation.projection)
+                source: PresentationNames.source(of: .projection, in: coordinator.picture), value: PresentationNames.name(of: presentation.projection)
             ) { detail = .projection }
             if let undrawn = coordinator.undrawnProjection, coordinator.source(of: .projection) != .choice {
                 Label("This file says its projection is “\(undrawn)”, which Yoru cannot show yet.", systemImage: "exclamationmark.triangle")
@@ -70,77 +70,9 @@ struct SpacePage: View {
             }
             FormatSummary(
                 glyph: .layout(presentation.layout, swapsEyes: presentation.swapsEyes), title: "Stereo Layout",
-                source: source(of: .layout), value: Self.name(of: presentation)
+                source: PresentationNames.source(of: .layout, in: coordinator.picture), value: PresentationNames.summary(of: presentation)
             ) { detail = .layout }
         }
-    }
-
-    /// What a part rests on, in a word; while the file is still being looked into,
-    /// that it is.
-    private func source(of part: PresentationPart) -> String {
-        let source = coordinator.source(of: part)
-        if source != .choice, coordinator.isReadingFile { return String(localized: "Reading…") }
-        return switch source {
-        case .declaration: String(localized: "From the File")
-        case .name: String(localized: "From the File Name")
-        case .picture: String(localized: "From the Picture")
-        case .nothing: String(localized: "Default")
-        case .choice: String(localized: "Adjusted")
-        }
-    }
-
-    static func name(of kind: ProjectionKind) -> String {
-        switch kind {
-        case .flat: String(localized: "Flat")
-        case .equirectangular180: String(localized: "180° Equirectangular")
-        case .equirectangular360: String(localized: "360° Equirectangular")
-        case .fisheye: String(localized: "Fisheye")
-        case .cubemap: String(localized: "360° Cubemap")
-        case .equiAngularCubemap: String(localized: "360° Equi-Angular Cubemap (EAC)")
-        }
-    }
-
-    /// A projection with what it is set to.
-    static func name(of projection: Projection) -> String {
-        switch projection {
-        case .fisheye(let fieldOfView):
-            "\(name(of: .fisheye)) \(fieldOfView.formatted())°"
-        case .equirectangular(let region) where projection.kind == nil:
-            // A part of the sphere that only a file declares.
-            String(localized: "\(Int(region.longitudeSpan.rounded()))° Equirectangular")
-        default:
-            projection.kind.map(name(of:)) ?? ""
-        }
-    }
-
-    static func name(of layout: StereoLayout) -> String {
-        switch layout {
-        case .mono: String(localized: "Mono (2D)")
-        case .sideBySide: String(localized: "Side by Side (SBS)")
-        case .overUnder: String(localized: "Top-Bottom (TB)")
-        }
-    }
-
-    /// Which eye comes first, said for the layout it is in.
-    static func eyeOrder(of presentation: Presentation) -> String {
-        switch (presentation.layout, presentation.swapsEyes) {
-        case (.overUnder, true): String(localized: "Right Eye on Top")
-        case (.overUnder, false): String(localized: "Left Eye on Top")
-        case (_, true): String(localized: "Right Eye on the Left")
-        case (_, false): String(localized: "Left Eye on the Left")
-        }
-    }
-
-    /// The layout with what else is set of it, the eyes' order only where it is not
-    /// the usual.
-    private static func name(of presentation: Presentation) -> String {
-        guard presentation.layout != .mono else { return name(of: .mono) }
-        var parts = [name(of: presentation.layout)]
-        if presentation.packing == .half {
-            parts.append(presentation.layout == .sideBySide ? String(localized: "Half Width") : String(localized: "Half Height"))
-        }
-        if presentation.swapsEyes { parts.append(eyeOrder(of: presentation)) }
-        return parts.joined(separator: " · ")
     }
 }
 
@@ -163,7 +95,7 @@ private struct ProjectionChoices: View {
                     ) {
                         choose(kind)
                     }
-                    .accessibilityLabel(SpacePage.name(of: kind))
+                    .accessibilityLabel(PresentationNames.name(of: kind))
                 }
             }
             switch projection {
@@ -192,19 +124,14 @@ private struct ProjectionChoices: View {
                 )
             case .cubemap:
                 // The whole name of what its tile says in short.
-                SpaceHeading(name: SpacePage.name(of: .equiAngularCubemap))
+                SpaceHeading(name: PresentationNames.name(of: .equiAngularCubemap))
             default:
                 EmptyView()
             }
         }
     }
 
-    /// The field of view the file is taken to have by itself, if it is a fisheye's.
-    private var declaredField: Double? {
-        guard coordinator.reading.projectionSource != .nothing,
-              case .fisheye(let fieldOfView) = coordinator.reading.presentation.projection else { return nil }
-        return fieldOfView
-    }
+    private var declaredField: Double? { coordinator.picture.readFisheyeField }
 
     /// The fields of view on offer, with the file's own and the one chosen among them.
     private func fields(with current: Double) -> [Double] {
@@ -212,25 +139,19 @@ private struct ProjectionChoices: View {
             .reduce(into: []) { if $0.last != $1 { $0.append($1) } }
     }
 
-    /// Choosing the kind already shown changes nothing of what it is set to; choosing
-    /// the kind the file is taken for brings back the file's own settings.
     private func choose(_ kind: ProjectionKind) {
-        guard coordinator.presentation.projection.kind != kind else { return }
-        let read = coordinator.reading.presentation.projection
-        update { $0.projection = read.kind == kind ? read : Projection(kind) }
+        coordinator.picture.choose(kind)
     }
 
     private func update(_ change: (inout Presentation) -> Void) {
-        var presentation = coordinator.presentation
-        change(&presentation)
-        coordinator.setPresentation(presentation)
+        coordinator.picture.update(change)
     }
 
     private static func shortName(of kind: ProjectionKind) -> String {
         switch kind {
         case .cubemap: String(localized: "Cubemap")
         case .equiAngularCubemap: String(localized: "EAC")
-        default: SpacePage.name(of: kind)
+        default: PresentationNames.name(of: kind)
         }
     }
 }
@@ -248,7 +169,7 @@ private struct LayoutChoices: View {
             HStack(spacing: 12) {
                 ForEach(StereoLayout.allCases) { layout in
                     SpaceTile(
-                        glyph: .layout(layout, swapsEyes: presentation.swapsEyes), title: SpacePage.name(of: layout),
+                        glyph: .layout(layout, swapsEyes: presentation.swapsEyes), title: PresentationNames.name(of: layout),
                         isChosen: presentation.layout == layout, glyphScale: 1.3
                     ) {
                         update { $0.layout = layout }
@@ -273,7 +194,7 @@ private struct LayoutChoices: View {
                     }
                 }
                 SpaceToggle(
-                    title: "Swap Eyes", detail: SpacePage.eyeOrder(of: presentation),
+                    title: "Swap Eyes", detail: PresentationNames.eyeOrder(of: presentation),
                     isOn: Binding(get: { presentation.swapsEyes }, set: { swaps in update { $0.swapsEyes = swaps } })
                 )
             }
@@ -281,9 +202,7 @@ private struct LayoutChoices: View {
     }
 
     private func update(_ change: (inout Presentation) -> Void) {
-        var presentation = coordinator.presentation
-        change(&presentation)
-        coordinator.setPresentation(presentation)
+        coordinator.picture.update(change)
     }
 }
 

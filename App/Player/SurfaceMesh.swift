@@ -147,3 +147,14 @@ struct SurfaceMesh: Equatable, Sendable {
         }
     }
 }
+
+extension SpherePose {
+    /// The file's turn of its sphere as a turn of the surface: yaw brings what is ahead
+    /// to the right, pitch brings it up, roll tips it to the right, applied roll first.
+    var surfaceTurn: simd_quatf {
+        func turn(_ degrees: Double, _ axis: SIMD3<Float>) -> simd_quatf {
+            simd_quatf(angle: Float(degrees * .pi / 180), axis: axis)
+        }
+        return turn(-yaw, [0, 1, 0]) * turn(pitch, [1, 0, 0]) * turn(-roll, [0, 0, 1])
+    }
+}

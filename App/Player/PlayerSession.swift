@@ -178,6 +178,13 @@ final class PlayerSession {
         }
     }
 
+    /// Makes `target` the file the next player starts with. Only between players: one
+    /// that runs is given another file by the model's own moves through the folder.
+    func retarget(_ target: PlaybackTarget) {
+        guard player == nil else { return }
+        self.target = target
+    }
+
     /// Where the playback stands now; nil while nothing is loaded.
     func snapshot() -> PlaybackSnapshot? {
         guard player != nil, !model.isIdle else { return nil }
@@ -240,6 +247,10 @@ final class PlayerSession {
         }
         if let title = target.title {
             options.append("force-media-title=%\(title.utf8.count)%\(title)")
+        }
+        if model.hostsSubtitles {
+            // The app shows them: off for mpv whatever was saved with the file.
+            options += ["sub-visibility=no", "secondary-sub-visibility=no"]
         }
         // Last, so they win over what was said above and, in mpv, over the saved position.
         options += snapshot?.fileOptions ?? []

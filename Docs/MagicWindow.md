@@ -111,24 +111,61 @@ Codex read the code and the notes (`codex-ios360-2`); what was taken from it is 
   (three starts in a row hung the spike); textures stay when the frame's parameters
   change without its size (a file changed them every frame).
 
-## For the app (not built)
+## In the app (2026-12-28)
 
-- Output: an HDR file into float textures with P3, everything else into 8-bit ones.
-  The headroom comes from the window's own screen, one place decides it.
-- A file with no mark and no evidence: a local one may be sampled once within a time
-  limit; a remote one starts flat, and is offered the switch once it is seen to be a
-  surrounding picture (a second opening of a remote file has not been measured).
-- Subtitles: plain text at a fixed place on the screen from `sub-text`. The user's
-  switch and the app's own keeping them off the surface are two things: `sub-visibility`
-  is saved with the file's position. Codex's proposal is an option in the fork by which
-  the output leaves subtitles to the host. A picture subtitle (PGS) is said to be
-  unsupported, not dropped silently.
-- Memory: an estimate of its own for the texture output, by decoder (hardware or not)
-  and by the textures' format; a change of format must not hold the old and the new
-  textures at once (1 GiB for 8K float).
-- Shared with visionOS: the C bridge of the frame target and its format; the two
-  keepers of textures stay apart. visionOS stays with BT.709 until it is shown that
-  RealityKit takes P3 for a texture fed by a drawable queue.
+Built as decided above; what is in the code:
+
+- **Output chosen with the player.** `PlayerViewController` holds a `FilePresentation`
+  (shared with visionOS). A flat picture goes straight to the layer as before
+  (`gpu-context=moltenvk`). A surrounding one goes into `SurfaceOutput`: `FrameTextures`
+  (two textures, a `FrameTarget` like the headset's keeper) and `SurfaceRenderer`, which
+  draws one eye on `SurfaceMesh` in a `SurfaceView` over the player's view, at the
+  display's pace and only when a frame or the view changed. mpv runs with
+  `gpu-context=moltenvk-texture` and `target-colorspace-hint=no`.
+- **From one to the other the player starts again** at the same position, in the same
+  session (`restartPlayer`): when the user chooses another projection in the panel,
+  when a file of the folder needs the other output, and when a file on a server turns
+  out to declare a surrounding picture.
+- **What a file is taken for before it plays**: what is kept of it, else its name; a
+  file on the device with neither is looked into first (the probe has its own time
+  limit). A file on a server is not opened twice for that: it starts by its name, and
+  what its container declares is read from the running player's `track-list`. If that
+  makes it a surrounding picture the player starts again on a surface, at once and
+  without asking (the decision above said "offered"; at that moment the file is at its
+  start, and nothing is lost by it).
+- **Formats**: an HDR picture on a screen with headroom goes into float textures, with
+  `target-prim=display-p3` and the layer in `extendedLinearDisplayP3`; everything else
+  into 8-bit sRGB ones. mpv's tone mapping is left as it is by default: which setting
+  matches the direct output is still open.
+- **The view**: a drag turns and tilts, a pinch widens or narrows (30° to 120° across
+  the longer side). Scrubbing, volume, brightness and fill by gesture are not there on a
+  surface; taps, the double tap and the hold are. "Look Straight Ahead" is in the panel.
+  The device's own turning is not followed.
+- **The panel's Picture page** has the format on iOS: projection, field of view of a
+  fisheye, stereo layout, swapped eyes, where each comes from, and the way back to
+  automatic. Aspect and rotation are not offered for a surrounding picture.
+- **Subtitles** are the app's on a surface (`PlayerModel.hostsSubtitles`,
+  `HostedSubtitles`): plain text from `sub-text` at the foot of the picture, the second
+  subtitle at its head. mpv has `sub-visibility=no` from the start and for each file,
+  and `sub-visibility` is left out of what is saved with a file there; the switch in the
+  panel is the app's own and lasts as long as the player. Styling is lost, and a
+  subtitle made of pictures (PGS, VobSub, DVB) cannot be shown: the panel says so. An
+  option in the fork by which the output leaves subtitles to the host would be the
+  clean way, and is not made.
+- **Memory**: `PlaybackMemory.Plan.surface` (16 frames held, two textures) decides
+  whether a file is refused; the textures are sized down to what is left
+  (`targetPixelLimit`), old ones are given back before new ones are made. A picture
+  beyond 4K is not decoded in software (`vd-lavc-software-fallback=no`).
+- **Background**: the video track goes off as for the layer, and the display link stops.
+- Shared with visionOS: `FrameTarget` and its C bridge, `FilePresentation`,
+  `PictureFrame`, `PresentationNames`. The two keepers of textures stay apart. visionOS
+  stays with BT.709.
+
+Seen in the simulator: a 180° side-by-side and a 360° top-bottom chart, named so, come
+up on their surfaces, one eye, upright, straight ahead in the middle; a flat file plays
+as before. Not seen yet: anything on a phone (the gestures, the panel, the change of
+output while playing, HDR, a file on a server, subtitles), and 8-bit values with
+`target-colorspace-hint=no` (the spike's run for it found the phone locked).
 
 Not checked: heat over minutes (the run for it was cut short after 50 seconds, at
 thermal state 0, when the app went to the background); how an HDR picture compares with the direct output to the eye; an older phone and iOS 18; an iPad.

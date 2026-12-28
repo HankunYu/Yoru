@@ -330,6 +330,14 @@ private struct SubtitleAdjustments: View {
             .buttonStyle(PanelButtonStyle())
         Toggle("Show Subtitles", isOn: model.binding(.subtitlesVisible))
             .tint(Theme.accent)
+        if model.hostsSubtitles {
+            Text(model.hostedSubtitleIsPicture
+                ? "This subtitle is made of pictures, which can't be shown on a 180° or 360° video. Choose a text subtitle."
+                : "On a 180° or 360° video subtitles are shown as plain text, without their own styling.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.6))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
         #if os(visionOS)
         // A menu is the system's, with the system's highlight: the tracks stand in the
         // page itself.
@@ -451,16 +459,16 @@ private struct PictureAdjustments: View {
         (.brightness, "Brightness"), (.contrast, "Contrast"), (.saturation, "Saturation"), (.gamma, "Gamma"),
     ]
 
-    #if os(visionOS)
-    @Environment(PlaybackCoordinator.self) private var coordinator
+    @Environment(FilePresentation.self) private var picture
     // A picture around the viewer has its shape from its projection: stretching or
     // turning its frame only breaks it.
-    private var hasShapeToSet: Bool { !coordinator.presentation.isImmersive }
-    #else
-    private let hasShapeToSet = true
-    #endif
+    private var hasShapeToSet: Bool { !picture.presentation.isImmersive }
 
     var body: some View {
+        #if !os(visionOS)
+        // On visionOS the page of the space has these.
+        VideoFormat(model: model)
+        #endif
         if hasShapeToSet { shape }
         rest
     }
@@ -529,6 +537,99 @@ private struct PictureAdjustments: View {
         ShaderAdjustments(model: model)
     }
 }
+
+#if !os(visionOS)
+/// What the frames are: the surface a surrounding picture belongs on, and how a pair of
+/// eyes is packed. A 180° or 360° picture is looked around in by dragging; one eye of a
+/// pair is shown.
+private struct VideoFormat: View {
+    let model: PlayerModel
+    @Environment(FilePresentation.self) private var picture
+
+    var body: some View {
+        let presentation = picture.presentation
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Video Format")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                // Only where there is something of the user's to let go of.
+                if !picture.chosenParts.isEmpty {
+                    Button("Restore Automatic") { picture.restoreAutomatic() }
+                        .font(.caption.weight(.semibold))
+                        .tint(.white)
+                }
+            }
+            Row(title: "Projection", detail: PresentationNames.source(of: .projection, in: picture)) {
+                Picker("Projection", selection: Binding(
+                    get: { presentation.projection.kind ?? .equirectangular180 }, set: { picture.choose($0) }
+                )) {
+                    ForEach(ProjectionKind.allCases) { kind in
+                        Text(verbatim: PresentationNames.name(of: kind)).tag(kind)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(.white)
+            }
+            if let undrawn = picture.undrawnProjection, picture.source(of: .projection) != .choice {
+                Text("This file says its projection is “\(undrawn)”, which Yoru cannot show yet.")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            if presentation.isImmersive {
+                if case .fisheye(let fieldOfView) = presentation.projection {
+                    Row(title: "Field of View") {
+                        Picker("Field of View", selection: Binding(
+                            get: { fieldOfView }, set: { field in picture.update { $0.projection = .fisheye(fieldOfView: field) } }
+                        )) {
+                            ForEach(fields(with: fieldOfView), id: \.self) { field in
+                                Text(verbatim: "\(field.formatted())°").tag(field)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(.white)
+                    }
+                }
+                Row(title: "Stereo Layout", detail: PresentationNames.source(of: .layout, in: picture)) {
+                    Picker("Stereo Layout", selection: Binding(
+                        get: { presentation.layout }, set: { layout in picture.update { $0.layout = layout } }
+                    )) {
+                        ForEach(StereoLayout.allCases) { layout in
+                            Text(verbatim: PresentationNames.name(of: layout)).tag(layout)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(.white)
+                }
+                if presentation.layout != .mono {
+                    Toggle(isOn: Binding(
+                        get: { presentation.swapsEyes }, set: { swaps in picture.update { $0.swapsEyes = swaps } }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Swap Eyes")
+                            Text(verbatim: PresentationNames.eyeOrder(of: presentation))
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.6))
+                        }
+                    }
+                    .tint(Theme.accent)
+                }
+                Button("Look Straight Ahead") { model.resetView?() }
+                    .buttonStyle(PanelButtonStyle())
+                Text("Drag to look around, pinch to widen or narrow the view.")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+        }
+    }
+
+    /// The fields of view on offer, with the file's own and the one chosen among them.
+    private func fields(with current: Double) -> [Double] {
+        (Projection.fisheyeFields + [picture.readFisheyeField, current].compactMap { $0 }).sorted()
+            .reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    }
+}
+#endif
 
 /// The user's own shaders and color tables, from the config directory's shaders folder.
 private struct ShaderAdjustments: View {
@@ -833,12 +934,21 @@ private struct SliderRow: View {
 /// A titled row with a control at its trailing edge.
 private struct Row<Content: View>: View {
     let title: LocalizedStringKey
+    /// A word under the title: where its value comes from, say.
+    var detail: String?
     @ViewBuilder let content: Content
 
     var body: some View {
         HStack {
-            Text(title)
-                .font(.subheadline.weight(.medium))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                if let detail {
+                    Text(verbatim: detail)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
             Spacer(minLength: 12)
             content
         }

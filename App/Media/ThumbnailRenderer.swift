@@ -301,24 +301,10 @@ enum ThumbnailRenderer {
     /// What the container says of a track's picture: the `demux-…` properties Yoru's
     /// libmpv has for it. Nil where it says nothing.
     private static func declaration(_ handle: OpaquePointer, _ track: String) -> PictureDeclaration? {
-        var result = PictureDeclaration()
-        result.stereoMode = string(handle, "\(track)/demux-stereo-mode")
-        result.projection = string(handle, "\(track)/demux-projection")
-        result.horizontalFieldOfView = double(handle, "\(track)/demux-horizontal-fov")
-        result.cubeLayout = int(handle, "\(track)/demux-projection-layout")
-        result.cubePadding = int(handle, "\(track)/demux-projection-padding")
-        if let left = double(handle, "\(track)/demux-projection-bound-left"),
-           let top = double(handle, "\(track)/demux-projection-bound-top"),
-           let right = double(handle, "\(track)/demux-projection-bound-right"),
-           let bottom = double(handle, "\(track)/demux-projection-bound-bottom") {
-            result.region = SphereRegion(left: left, top: top, right: right, bottom: bottom)
-        }
-        if let yaw = double(handle, "\(track)/demux-projection-yaw"),
-           let pitch = double(handle, "\(track)/demux-projection-pitch"),
-           let roll = double(handle, "\(track)/demux-projection-roll") {
-            result.pose = SpherePose(yaw: yaw, pitch: pitch, roll: roll)
-        }
-        return result.isEmpty ? nil : result
+        PictureDeclaration(
+            string: { string(handle, "\(track)/\($0)") }, double: { double(handle, "\(track)/\($0)") },
+            int: { int(handle, "\(track)/\($0)") }
+        )
     }
 
     // MARK: - Private

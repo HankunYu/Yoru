@@ -120,6 +120,29 @@ final class FilePresentation {
         show(presentation)
     }
 
+    /// Changes what the frames are shown as, as the user's choice.
+    func update(_ change: (inout Presentation) -> Void) {
+        var changed = presentation
+        change(&changed)
+        choose(changed)
+    }
+
+    /// Shows the frames on another kind of surface. Choosing the kind already shown
+    /// changes nothing of what it is set to; choosing the kind the file is taken for
+    /// brings back the file's own settings.
+    func choose(_ kind: ProjectionKind) {
+        guard presentation.projection.kind != kind else { return }
+        let read = reading.presentation.projection
+        update { $0.projection = read.kind == kind ? read : Projection(kind) }
+    }
+
+    /// The field of view the file is taken to have by itself, if it is a fisheye's.
+    var readFisheyeField: Double? {
+        guard reading.projectionSource != .nothing,
+              case .fisheye(let fieldOfView) = reading.presentation.projection else { return nil }
+        return fieldOfView
+    }
+
     /// Lets go of what the user chose for the file, and shows it as it is taken for
     /// by itself.
     func restoreAutomatic() {

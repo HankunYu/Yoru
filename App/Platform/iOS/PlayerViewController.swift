@@ -35,6 +35,16 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     private var savedVideoTrack = "auto"
     private var currentVideoTrack: String?
     private var edrHeadroom: CGFloat = 1
+    /// How the file's frames are to be shown: flat, straight to the layer, or on a
+    /// surface to look around in.
+    private let picture = FilePresentation()
+    /// What a surrounding picture is drawn in; nil while the player draws to the layer.
+    private var surface: SurfaceOutput?
+    // Between asking for a player and having it: the file is looked into, or the last
+    // player is on its way out.
+    private var isStarting = false
+    private var isClosed = false
+    private var fieldOfViewAtPinchStart = SurfaceRenderer.defaultFieldOfView
 
     init(target: PlaybackTarget, onClose: @escaping () -> Void) {
         session = PlayerSession(target: target, onClose: onClose)
@@ -140,8 +150,8 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         super.viewIsAppearing(animated)
         // Started here rather than in viewDidLoad: the EDR capability depends on the screen
         // the view is actually on.
-        if player == nil {
-            startPlayer()
+        if player == nil, !isStarting, !isClosed {
+            open()
         }
     }
 
@@ -154,13 +164,78 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
     // MARK: - Player lifecycle
 
-    private func startPlayer() {
+    /// Finds out what the file's picture is, as far as that is to be known before it
+    /// plays, and starts the player for it: the output is chosen with the player.
+    ///
+    /// What is kept of the file decides at once. Failing that a file on the device is
+    /// looked into first, within the probe's patience. One on a server is not: opening
+    /// it a second time has a price nobody measured, so it starts by its name, and what
+    /// it declares is read from the player itself (`readDeclaration`).
+    private func open() {
+        isStarting = true
+        picture.onChange = { [weak self] old in self?.presentationChanged(from: old) }
+        model.resetView = { [weak self] in self?.surface?.renderer.resetView() }
+        picture.adopt(session.target)
+        guard !picture.adoptKeptEvidence(), Self.isOnDevice(session.target) else {
+            picture.skipReading()
+            startPlayer()
+            return
+        }
+        model.beginLoading(isServedByApp: false)
+        Task { [weak self] in
+            await self?.picture.read(decodesLargePictures: true)
+            guard let self, !isClosed else { return }
+            startPlayer()
+        }
+    }
+
+    private static func isOnDevice(_ target: PlaybackTarget) -> Bool {
+        guard let scheme = URL(string: target.location)?.scheme else { return true }
+        return scheme == "file"
+    }
+
+    private func startPlayer(resuming snapshot: PlaybackSnapshot? = nil, speed: Double? = nil) {
         // The player view must have its size before mpv is told to load anything: mpv's
         // Vulkan context refuses to configure a surface of unknown size, and a file that
         // decodes its first frame before the size arrives then fails to show any video.
         view.layoutIfNeeded()
         edrHeadroom = view.window?.windowScene?.screen.potentialEDRHeadroom ?? 1
         playerView.metalLayer.potentialHeadroom = edrHeadroom
+        chooseOutput()
+        model.hostsSubtitles = surface != nil
+        model.memoryPlan = surface != nil ? .surface : .standard
+        session.onTargetRequest = { [weak self] target in self?.takeOver(target) ?? false }
+        session.interceptEvent = { [weak self] event in self?.intercept(event) ?? false }
+        let options = surface != nil ? Self.surfaceOptions : layerOptions
+        let output = surface.map { MPVVideoOutput.textures($0.textures) } ?? .layer(playerView.metalLayer)
+        session.start(output: output, options: options, resuming: snapshot) { [weak self] player in
+            guard let self else { return }
+            if let speed { player.setProperty("speed", String(speed)) }
+            TouchBindings.load(into: player)
+            // Cached so the background handler can restore it without a synchronous read.
+            player.observe("vid", format: .string)
+            if let surface {
+                // What reaches the video output: after the filters, with crop and pixel aspect.
+                player.observe("video-out-params", format: .node)
+                surface.onPrimariesChange = { [weak player] in player?.setProperty("target-prim", $0) }
+                surface.onFailure = { [weak self] in self?.surfaceFailed() }
+                model.leaveFrameAsItIs()
+            } else {
+                syncSurfaceSize(of: player)
+                // The layer decides the peak the output is described with; mpv renders to it.
+                playerView.metalLayer.onOutputPeakChange = { [weak player] peak in
+                    player?.setProperty("target-peak", peak.map { String(Int($0)) } ?? "auto")
+                }
+            }
+        }
+        isStarting = false
+        // A new player has no margins yet.
+        appliedMargins = VideoMargins()
+        updateSplit()
+    }
+
+    /// What mpv is started with to draw straight to the layer.
+    private var layerOptions: [(name: String, value: String)] {
         var options: [(name: String, value: String)] = [
             ("gpu-context", "moltenvk"),
             // In HDR output, subtitles at the white of the interface rather than mpv's
@@ -173,29 +248,161 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         if edrHeadroom > 1 {
             options.append(("target-colorspace-hint", "yes"))
         }
-        session.interceptEvent = { [weak self] event in
-            guard case .propertyChanged(name: "vid", let value) = event else { return false }
-            self?.currentVideoTrack = value.stringValue
-            return true
+        return options
+    }
+
+    /// What mpv is started with to draw into the textures of a surface.
+    private static let surfaceOptions: [(name: String, value: String)] = [
+        ("gpu-context", "moltenvk-texture"),
+        // The textures say what they take but for their primaries, which are named
+        // from outside (`SurfaceOutput`); with the hint on, mpv would not keep them.
+        ("target-colorspace-hint", "no"),
+        // The app shows the subtitles itself, as text (`PlayerModel.hostsSubtitles`):
+        // off for mpv from the start, and not saved with a file as its user's choice.
+        ("sub-visibility", "no"),
+        ("secondary-sub-visibility", "no"),
+        ("watch-later-options", "start,aid,sid,sub-delay,audio-delay"),
+    ]
+
+    /// Puts the surface's view over the player's, or takes it away, for what the picture
+    /// is taken to be now.
+    private func chooseOutput() {
+        let wantsSurface = picture.presentation.isImmersive
+        guard wantsSurface != (surface != nil) else {
+            surface?.presentation = picture.presentation
+            return
         }
-        session.start(output: .layer(playerView.metalLayer), options: options) { [weak self] player in
-            guard let self else { return }
-            syncSurfaceSize(of: player)
-            TouchBindings.load(into: player)
-            // Cached so the background handler can restore it without a synchronous read.
-            player.observe("vid", format: .string)
-            // The layer decides the peak the output is described with; mpv renders to it.
-            playerView.metalLayer.onOutputPeakChange = { [weak player] peak in
-                player?.setProperty("target-peak", peak.map { String(Int($0)) } ?? "auto")
+        if wantsSurface, let made = SurfaceOutput() {
+            made.presentation = picture.presentation
+            made.view.frame = playerView.frame
+            view.insertSubview(made.view, aboveSubview: playerView)
+            made.renderer.isRunning = UIApplication.shared.applicationState != .background
+            surface = made
+        } else {
+            surface?.release()
+            surface?.view.removeFromSuperview()
+            surface = nil
+        }
+        touchInput?.viewControl = surface.map { surface in
+            TouchInput.ViewControl(
+                drag: { [weak self, weak surface] moved in
+                    guard let self else { return }
+                    surface?.renderer.drag(by: moved, extent: max(playerView.bounds.width, playerView.bounds.height))
+                },
+                pinch: { [weak self, weak surface] scale, hasBegun in
+                    guard let self, let renderer = surface?.renderer else { return }
+                    if hasBegun { fieldOfViewAtPinchStart = renderer.fieldOfView }
+                    renderer.setFieldOfView(fieldOfViewAtPinchStart / Float(scale))
+                }
+            )
+        }
+    }
+
+    /// Ends the player and starts another where it stood: the one way to another
+    /// output, and to a file that has to be looked into before it is shown.
+    private func restartPlayer(resuming snapshot: PlaybackSnapshot?, speed: Double? = nil) {
+        guard !isStarting, !isClosed else { return }
+        isStarting = true
+        session.stop { [weak self] in
+            guard let self, !isClosed else { return }
+            // Given back before the next player's are made.
+            surface?.release()
+            Task { [weak self] in
+                // A file that was not looked into yet is, now that no player holds the
+                // memory a large picture takes.
+                await self?.picture.read(decodesLargePictures: true)
+                guard let self, !isClosed else { return }
+                startPlayer(resuming: snapshot, speed: speed)
             }
         }
     }
 
+    /// The file is to be shown another way than it was: by the user's choice, or by
+    /// what was found out of it.
+    private func presentationChanged(from old: Presentation) {
+        // Before the first player there is nothing to change: it starts as the picture is.
+        guard player != nil, !isStarting else { return }
+        if picture.presentation.isImmersive != (surface != nil) {
+            restartPlayer(resuming: session.snapshot())
+        } else if let surface {
+            surface.presentation = picture.presentation
+        }
+    }
+
+    /// Another file of the folder is to take the place of the one playing. Says whether
+    /// that is taken over here, with a player of its own; if not, the session loads the
+    /// file into the player that runs. The running player will do where the file's
+    /// picture is known and belongs on the same output.
+    private func takeOver(_ target: PlaybackTarget) -> Bool {
+        guard player != nil, !isStarting else { return true }
+        picture.adopt(target)
+        let isKnown = picture.adoptKeptEvidence() || !Self.isOnDevice(target)
+        if !isKnown || picture.presentation.isImmersive != (surface != nil) {
+            if isKnown { picture.skipReading() }
+            let speed = model.speed
+            session.retarget(target)
+            restartPlayer(resuming: nil, speed: speed)
+            return true
+        }
+        picture.skipReading()
+        surface?.fileChanged()
+        surface?.presentation = picture.presentation
+        if surface != nil { model.leaveFrameAsItIs() }
+        return false
+    }
+
+    private func intercept(_ event: MPVEvent) -> Bool {
+        switch event {
+        case .propertyChanged(name: "vid", let value):
+            currentVideoTrack = value.stringValue
+            return true
+        case .propertyChanged(name: "video-out-params", let value):
+            if let frame = PictureFrame(videoOutParams: value) {
+                surface?.frameChanged(frame)
+                // A large picture only fits with the hardware decoder: should that fail,
+                // mpv is not to go on in software (measured: 8K reached 3 GiB that way
+                // and the app was ended). 3 failures in a row is mpv's own default.
+                let isLarge = frame.decodedWidth * frame.decodedHeight > 3840 * 2160
+                player?.setProperty("vd-lavc-software-fallback", isLarge ? "no" : "3")
+            }
+            return true
+        case .propertyChanged(name: "track-list", let value):
+            readDeclaration(in: value.arrayValue ?? [])
+            return false
+        default:
+            return false
+        }
+    }
+
+    /// What the file says of its picture, where it was not looked into before it
+    /// played: a file on a server. If that makes it a surrounding picture, the player
+    /// starts again on a surface, which at this point is the file's start.
+    private func readDeclaration(in tracks: [MPVValue]) {
+        guard let video = tracks.first(where: {
+            $0["type"]?.stringValue == "video" && $0["selected"]?.flagValue == true && $0["albumart"]?.flagValue != true
+        }) else { return }
+        let declaration = PictureDeclaration(
+            string: { video[$0]?.stringValue }, double: { video[$0]?.doubleValue }, int: { video[$0]?.intValue }
+        )
+        picture.take(
+            declaration ?? PictureDeclaration(),
+            frameWidth: video["demux-w"]?.intValue ?? 0, frameHeight: video["demux-h"]?.intValue ?? 0
+        )
+    }
+
+    private func surfaceFailed() {
+        player?.command("stop")
+        model.report(error: String(localized: "This video's resolution needs more memory than this device can give, so it can't be played (´；ω；`)"))
+    }
+
     private func stopPlayer() {
+        isClosed = true
         systemVolume?.invalidate()
         systemVolume = nil
         OrientationLock.set(.all, in: view.window?.windowScene)
-        session.stop()
+        let surface = surface
+        session.stop { surface?.release() }
+        picture.forget()
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -204,7 +411,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     /// Tells mpv the layer's pixel size; this is what makes it resize its swapchain and
     /// repaint, including while paused.
     private func syncSurfaceSize() {
-        guard let player else { return }
+        guard let player, surface == nil else { return }
         syncSurfaceSize(of: player)
     }
 
@@ -261,12 +468,16 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         Self.update(backdropBottom, to: -(bounds.maxY - video.maxY))
 
         let height = max(bounds.height, 1)
-        let margins = VideoMargins(top: video.minY / height, bottom: (bounds.maxY - video.maxY) / height)
+        // A surface's view has the picture's part of the display to itself, and mpv
+        // fills its textures whole.
+        let margins = surface != nil
+            ? VideoMargins() : VideoMargins(top: video.minY / height, bottom: (bounds.maxY - video.maxY) / height)
         if margins != appliedMargins, let player {
             appliedMargins = margins
             player.setProperty("video-margin-ratio-top", String(Double(margins.top)))
             player.setProperty("video-margin-ratio-bottom", String(Double(margins.bottom)))
         }
+        if let surface, surface.view.frame != video { surface.view.frame = video }
         touchInput?.pictureRegion = videoRegion
         model.setDedicatedControlArea(controlRegion != nil)
     }
@@ -284,11 +495,13 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         // be thrown away anyway.
         savedVideoTrack = currentVideoTrack ?? "auto"
         player.setProperty("vid", "no")
+        surface?.renderer.isRunning = false
         saveResumePosition()
     }
 
     @objc private func appWillEnterForeground() {
         player?.setProperty("vid", savedVideoTrack)
+        surface?.renderer.isRunning = true
     }
 
     /// Keeps the screen on while a file plays: mpv's rendering is not user activity, so
@@ -312,6 +525,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         playerView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(playerView)
 
+        // Under everything else of the interface, over the picture.
+        let subtitles = host(HostedSubtitles(model: model), fillsItsFrame: true)
+        subtitles.isUserInteractionEnabled = false
         let backdrop = host(PlayerBackdrop(model: model) { [weak self] in self?.environmentDiagnostics() ?? [] })
         backdrop.isUserInteractionEnabled = false
         // Empty, and so without a size to take touches with, unless there is a notice.
@@ -365,6 +581,11 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             playerView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             playerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             playerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            subtitles.topAnchor.constraint(equalTo: backdrop.topAnchor),
+            subtitles.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor),
+            subtitles.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            subtitles.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
             backdropTop,
             backdropBottom,
@@ -594,7 +815,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
     /// - Parameter fillsItsFrame: The view is sized by its constraints rather than by its content.
     private func host(_ content: some View, fillsItsFrame: Bool = false) -> UIView {
-        let controller = UIHostingController(rootView: content)
+        let controller = UIHostingController(rootView: content.environment(picture))
         controller.sizingOptions = fillsItsFrame ? [] : .intrinsicContentSize
         controller.safeAreaRegions = []
         controller.view.backgroundColor = .clear
@@ -646,6 +867,10 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         lines.append("layer: \(colorSpace) wantsEDR=\(layer.wantsExtendedDynamicRangeContent)")
         if let screen = view.window?.windowScene?.screen {
             lines.append(String(format: "screen EDR: current=%.2f potential=%.2f", screen.currentEDRHeadroom, screen.potentialEDRHeadroom))
+        }
+        if let surface {
+            let presentation = picture.presentation
+            lines.append("surface: \(PresentationNames.name(of: presentation.projection)), \(presentation.layout.rawValue), view \(Int(surface.renderer.fieldOfView))°")
         }
         if let monitor = postureMonitor {
             lines.append("posture: \(monitor.posture)")

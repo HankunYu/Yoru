@@ -624,7 +624,7 @@ final class PlaybackCoordinator {
     private func intercept(_ event: MPVEvent) -> Bool {
         switch event {
         case .propertyChanged("video-out-params", let value):
-            if let frame = Self.frame(from: value) {
+            if let frame = PictureFrame(videoOutParams: value) {
                 output.frameChanged(frame)
             }
             return true
@@ -644,19 +644,6 @@ final class PlaybackCoordinator {
         default:
             return false
         }
-    }
-
-    private static func frame(from value: MPVValue) -> TextureOutput.Frame? {
-        guard let width = value["dw"]?.intValue, let height = value["dh"]?.intValue, width > 0, height > 0 else {
-            return nil
-        }
-        let isTurned = (value["rotate"]?.intValue ?? 0) % 180 != 0
-        let gamma = value["gamma"]?.stringValue
-        return TextureOutput.Frame(
-            width: isTurned ? height : width, height: isTurned ? width : height,
-            decodedWidth: value["w"]?.intValue ?? width, decodedHeight: value["h"]?.intValue ?? height,
-            isHDR: gamma == "pq" || gamma == "hlg"
-        )
     }
 
     /// Another file of the folder is to take the place of the one playing. Says whether
@@ -728,9 +715,8 @@ final class PlaybackCoordinator {
     /// that fit or turn a frame are not offered for it: what an earlier, flat file was
     /// set to must not reach it either.
     private func leaveFrameAsItIs() {
-        guard presentation.isImmersive, let model else { return }
-        if model.aspectMode != .fit { model.setAspectMode(.fit) }
-        if model.number(.rotation) != 0 { model.set(.rotation, to: 0) }
+        guard presentation.isImmersive else { return }
+        model?.leaveFrameAsItIs()
     }
 
     /// Tells mpv the layout the material applies, so that it draws subtitles and its

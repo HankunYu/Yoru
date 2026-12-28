@@ -98,20 +98,10 @@ final class SpaceStage: PictureSurface {
                 surface?.scale = [size.x, size.y, 1]
                 surface?.position = [0, 0, -Self.screenDistance]
             }
-            surface?.orientation = projection == .flat ? simd_quatf() : Self.orientation(of: pose)
+            surface?.orientation = projection == .flat ? simd_quatf() : pose?.surfaceTurn ?? simd_quatf()
         } catch {
             Log.player.error("Making the picture's surface failed: \(error, privacy: .public)")
         }
-    }
-
-    /// A file's turn of its sphere as a turn of the surface: yaw brings what is ahead
-    /// to the right, pitch brings it up, roll tips it to the right, applied roll first.
-    static func orientation(of pose: SpherePose?) -> simd_quatf {
-        guard let pose else { return simd_quatf() }
-        func turn(_ degrees: Double, _ axis: SIMD3<Float>) -> simd_quatf {
-            simd_quatf(angle: Float(degrees * .pi / 180), axis: axis)
-        }
-        return turn(-pose.yaw, [0, 1, 0]) * turn(pose.pitch, [1, 0, 0]) * turn(-pose.roll, [0, 0, 1])
     }
 
     /// Takes the picture away. Where it stood stays: the next one stands there too.

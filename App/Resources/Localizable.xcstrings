@@ -9560,6 +9560,118 @@
           }
         }
       }
+    },
+    "Drag to look around, pinch to widen or narrow the view.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动可环顾四周,双指捏合可调整视野宽窄。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖曳可環顧四周,雙指捏合可調整視野寬窄。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラッグで見回し、ピンチで視野の広さを変えられます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "드래그하여 둘러보고, 핀치하여 시야를 넓히거나 좁힙니다."
+          }
+        }
+      }
+    },
+    "Look Straight Ahead": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到正前方"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到正前方"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正面に戻す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정면으로 돌아가기"
+          }
+        }
+      }
+    },
+    "On a 180° or 360° video subtitles are shown as plain text, without their own styling.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 180° 或 360° 视频上,字幕以纯文本显示,不带自身样式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 180° 或 360° 影片上,字幕以純文字顯示,不帶自身樣式。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "180° や 360° の動画では、字幕は独自のスタイルなしのテキストで表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "180° 또는 360° 동영상에서는 자막이 자체 스타일 없이 일반 텍스트로 표시됩니다."
+          }
+        }
+      }
+    },
+    "This subtitle is made of pictures, which can't be shown on a 180° or 360° video. Choose a text subtitle.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条字幕是图形字幕,无法在 180° 或 360° 视频上显示。请选择文本字幕。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這條字幕是圖形字幕,無法在 180° 或 360° 影片上顯示。請選擇文字字幕。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この字幕は画像でできているため、180° や 360° の動画には表示できません。テキスト字幕を選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 자막은 이미지로 되어 있어 180° 또는 360° 동영상에 표시할 수 없습니다. 텍스트 자막을 선택하세요."
+          }
+        }
+      }
     }
   }
 }

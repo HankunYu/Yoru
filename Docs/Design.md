@@ -725,3 +725,22 @@ no view or controller checks a version itself:
   out whatever is waiting there. A name already taken keeps both files (`Film 2.mkv`).
   The folder itself is left out of every listing.
 
+
+## 180° and 360° pictures on iOS
+
+A picture made to surround the viewer is looked at as through a window: one eye of it,
+drawn on the projection's surface by a small Metal renderer, turned by a drag and widened
+by a pinch. The device's own turning is not followed (it was wrong on the Duo). The
+measurements, the decisions and what is built are in [MagicWindow.md](MagicWindow.md).
+
+- **Two outputs, chosen with the player**: a flat picture goes straight to the layer
+  (HDR as before); a surrounding one into textures the app owns (`SurfaceOutput`). Going
+  from one to the other starts the player again at the same position.
+- **Shared with visionOS**: `FrameTarget` (the textures mpv draws into), `FilePresentation`
+  (what a file's picture is taken for, and the user's say in it), `PictureFrame`,
+  `PresentationNames`, the projections and `SurfaceMesh`.
+- **The panel's Picture page** carries the format on iOS; on visionOS the page of the
+  space does.
+- **Subtitles on a surface are the app's**: plain text over the picture
+  (`PlayerModel.hostsSubtitles`). Their styling is lost and picture subtitles cannot be
+  shown, which the panel says.
