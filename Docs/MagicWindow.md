@@ -72,8 +72,8 @@ On an iPhone (iPhone19,4, 1878×2669 screen), nothing touched by hand.
 - **From iOS 26 a layer has to state the range it prefers** (`preferredDynamicRange`,
   `contentsHeadroom`, as the app's `MetalLayer` does). With it and without it the
   screen's current headroom read 1.00 during these runs at a brightness of 0.25 to
-  0.30, with values up to 5.4 drawn: whether the screen showed them brighter than
-  white is not known, nobody looked.
+  0.30, with values up to 5.4 drawn, so that reading says nothing; the user saw the
+  brightest patch of the HDR10 file brighter than the interface's white.
 - **In the background the video has to be off**, as in the app (`vid=no`, back to
   `auto` on return). Without it the system takes the decoder's session
   (`invalid session, -12903`), mpv goes on in software, an 8K file reaches 3 GiB and
@@ -83,5 +83,4 @@ On an iPhone (iPhone19,4, 1878×2669 screen), nothing touched by hand.
   itself.
 
 Not checked: heat over minutes (the run for it was cut short after 50 seconds, at
-thermal state 0, when the app went to the background); whether an HDR picture is shown brighter than white, and how it compares
-with the direct output (needs eyes on the screen); an older phone and iOS 18; an iPad.
+thermal state 0, when the app went to the background); how an HDR picture compares with the direct output to the eye; an older phone and iOS 18; an iPad.
