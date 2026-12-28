@@ -27,6 +27,11 @@ struct PlaybackControlsLayoutTests {
         }
     }
 
+    @Test func readsBottomLayoutFromConfig() {
+        let scratch = ScratchFile("controls-layout=bottom\n")
+        #expect(YoruOptions.load(from: scratch.url).controlsLayout == .bottom)
+    }
+
     @Test func remembersLayoutChanges() {
         let scratch = ScratchFile("")
         var options = YoruOptions()

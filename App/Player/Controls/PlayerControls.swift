@@ -139,8 +139,10 @@ struct PlayerBottomBar: View {
 
     var body: some View {
         let transport = model.controlsLayout == .bottom ? PlayerTransport(model: model, layout: .bottom) : nil
-        // On a narrow display the quick panel would leave the seek bar too little room.
-        // Move the buttons above it, keeping the seek bar at the bottom edge.
+        // Side by side where there is room; on a narrow display (an iPhone held upright)
+        // the quick panel would leave the seek bar no length, so it goes on a row of its own
+        // above the seek bar, which stays at the bottom edge.
+        // The optional transport shares that row with the quick panel when it fits.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 transport
