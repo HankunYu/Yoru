@@ -39,8 +39,9 @@ final class PlaybackCoordinator {
     private(set) var place = Place.window {
         didSet { if place != oldValue { arrangeSpace() } }
     }
-    /// How the current file's frames are to be shown.
-    private(set) var presentation = Presentation()
+    /// How the current file's frames are to be shown, and what that rests on.
+    let picture = FilePresentation()
+    var presentation: Presentation { picture.presentation }
     /// Whether a flat screen in the space stands in the dark or in the viewer's room.
     var darkensSurroundings = UserDefaults.standard.bool(forKey: "darkensSurroundings") {
         didSet { UserDefaults.standard.set(darkensSurroundings, forKey: "darkensSurroundings") }
@@ -88,18 +89,9 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var dropCounts: [String: Int] = [:]
     @ObservationIgnored private var dropWatch = DroppedFrameWatch()
     @ObservationIgnored private var playsFast = false
-    /// What the current file is taken for without the user's word, and what that
-    /// rests on: its name at first, the file itself once it has been looked into.
-    private(set) var reading = PresentationReading()
-    /// The parts of the presentation the user chose for this file.
-    private(set) var chosenParts: Set<PresentationPart> = []
-    /// The file that is still to be looked into, or is being: until then its
-    /// presentation rests on its name alone.
-    private(set) var unprobed: UUID?
-    // Whether the current file was looked into at all.
-    @ObservationIgnored private var wasProbed = false
-    /// The surface the file declares, where it is one that cannot be drawn yet.
-    private(set) var undrawnProjection: String?
+    var reading: PresentationReading { picture.reading }
+    var chosenParts: Set<PresentationPart> { picture.chosenParts }
+    var undrawnProjection: String? { picture.undrawnProjection }
     @ObservationIgnored private var scenes: SceneActions?
     // The windows the system shows now.
     @ObservationIgnored private var liveWindows: Set<Window> = []
@@ -127,6 +119,7 @@ final class PlaybackCoordinator {
     init() {
         stage = SpaceStage(tracking: tracking)
         output.onTargetChange = { [weak self] in self?.session?.player?.outputTexturesChanged() }
+        picture.onChange = { [weak self] old in self?.presentationChanged(from: old) }
     }
 
     // MARK: - Playing
@@ -160,41 +153,27 @@ final class PlaybackCoordinator {
         arrangeWindows()
     }
 
-    /// Shows the frames another way. The parts that change are the user's choice from
-    /// then on, remembered for the file, whatever the file turns out to look like; the
-    /// others go on following what is found out of it.
+    /// Shows the frames another way; see `FilePresentation.choose`.
     func setPresentation(_ presentation: Presentation) {
-        let parts = presentation.parts(differingFrom: self.presentation)
-        guard !parts.isEmpty, let current else { return }
-        chosenParts.formUnion(parts)
-        PresentationStore.save(.init(presentation: presentation, parts: chosenParts), forLocation: current.location)
-        show(presentation)
+        picture.choose(presentation)
     }
 
     /// What a part of the presentation rests on.
     func source(of part: PresentationPart) -> PresentationSource {
-        chosenParts.contains(part) ? .choice : reading.source(of: part)
+        picture.source(of: part)
     }
 
     /// Whether the current file is still being looked into.
-    var isReadingFile: Bool { unprobed != nil && unprobed == current?.id }
+    var isReadingFile: Bool { picture.isUnread }
 
     /// Lets go of what the user chose for the file, and shows it as it is taken for
     /// by itself.
     func restoreAutomaticPresentation() {
-        guard !chosenParts.isEmpty, let current else { return }
-        chosenParts = []
-        PresentationStore.forget(location: current.location)
-        show(reading.presentation)
-        // A file whose every part was chosen was never looked into.
-        guard !wasProbed, unprobed == nil else { return }
-        unprobed = current.id
-        Task { await probe(current, decodesLargePictures: false) }
+        picture.restoreAutomatic()
     }
 
-    private func show(_ presentation: Presentation) {
-        let wasImmersive = self.presentation.isImmersive
-        self.presentation = presentation
+    /// The file is to be shown another way than it was.
+    private func presentationChanged(from old: Presentation) {
         output.presentation = presentation
         applyStereoTag()
         leaveFrameAsItIs()
@@ -202,7 +181,7 @@ final class PlaybackCoordinator {
         // And one made flat comes back to the window, where a flat picture starts out.
         if presentation.isImmersive {
             place = .space
-        } else if wasImmersive {
+        } else if old.isImmersive {
             place = .window
         }
     }
@@ -576,7 +555,7 @@ final class PlaybackCoordinator {
             if let asked { Log.scene("The last player is gone, \(Self.milliseconds(since: asked)) ms after the file was asked for") }
             // Before anything is shown, so that the picture starts out where it belongs;
             // and before mpv is there, which leaves the decoder the memory.
-            await probe(current, decodesLargePictures: true)
+            await picture.read(decodesLargePictures: true)
             guard !Task.isCancelled, self.session === session else { return }
             do {
                 try await output.prepare()
@@ -634,7 +613,7 @@ final class PlaybackCoordinator {
         }
         self.opened = nil
         current = nil
-        unprobed = nil
+        picture.forget()
         onClose = nil
         suspended = nil
         carriedSpeed = nil
@@ -701,11 +680,7 @@ final class PlaybackCoordinator {
         guard let session, session === self.session, isActive else { return true }
         asked = CACurrentMediaTime()
         adoptPresentation(of: target)
-        if unprobed != nil, let kept = keptEvidence(for: target) {
-            unprobed = nil
-            apply(kept, to: target)
-        }
-        guard unprobed == nil else {
+        guard picture.adoptKeptEvidence() else {
             Log.scene("Changing to another file of the folder in a player of its own: it has to be looked into, playback \(playback)")
             carriedSpeed = session.model.speed
             suspended = nil
@@ -741,86 +716,8 @@ final class PlaybackCoordinator {
     }
 
     private func adoptPresentation(of target: PlaybackTarget) {
-        let choice = PresentationStore.choice(forLocation: target.location)
-        reading = Presentation.reading(ofFileNamed: Self.name(of: target))
-        chosenParts = choice?.parts ?? []
-        presentation = reading.presentation.taking(chosenParts, from: choice?.presentation ?? reading.presentation)
+        picture.adopt(target)
         output.presentation = presentation
-        undrawnProjection = nil
-        wasProbed = false
-        // What the name says stands until the file has been looked into: the file's own
-        // word comes before it. Only where the user chose it all is there nothing to
-        // look for.
-        unprobed = chosenParts.count == PresentationPart.allCases.count ? nil : target.id
-    }
-
-    private static func name(of target: PlaybackTarget) -> String {
-        let name = target.title ?? URL(string: target.location)?.lastPathComponent ?? target.location
-        return name.removingPercentEncoding ?? name
-    }
-
-    /// Finds out how a file's picture is laid out and shows it so, but for the parts
-    /// the user chose: from what is kept of the file, or else by looking into it. What
-    /// is found by looking is kept for the next time.
-    private func probe(_ target: PlaybackTarget, decodesLargePictures: Bool) async {
-        guard unprobed == target.id else { return }
-        let started = CACurrentMediaTime()
-        var evidence = keptEvidence(for: target)
-        let wasKept = evidence != nil
-        if evidence == nil {
-            evidence = await PresentationProbe.evidence(
-                for: PlaybackLocation(location: target.location, forcesCache: target.forcesCache),
-                wantsFrame: Self.wantsFrame(of: target), decodesLargePictures: decodesLargePictures
-            )
-            if let evidence, Self.suffices(evidence, for: target), let item = Self.item(of: target) {
-                MediaPreviewStore.shared.keep(evidence, for: item)
-            }
-        }
-        guard unprobed == target.id, current?.id == target.id else { return }
-        unprobed = nil
-        Log.scene("The file's picture \(wasKept ? "was known" : evidence == nil ? "could not be looked into" : "was looked into"), \(Self.milliseconds(since: started)) ms")
-        guard let evidence else { return }
-        apply(evidence, to: target)
-    }
-
-    /// Shows the file as the evidence has it, but for the parts the user chose. Not
-    /// remembered as a choice: only what the user chooses is.
-    private func apply(_ evidence: PictureEvidence, to target: PlaybackTarget) {
-        wasProbed = true
-        undrawnProjection = Presentation.undrawnProjection(in: evidence.declaration)
-        reading = Presentation.reading(
-            ofFileNamed: Self.name(of: target), declaration: evidence.declaration,
-            frameWidth: evidence.frameWidth, frameHeight: evidence.frameHeight, sample: evidence.sample
-        )
-        Log.scene("The file declares \(String(describing: evidence.declaration)), read as \(String(describing: reading)), chosen \(chosenParts.map(\.rawValue).sorted())")
-        let suggestion = reading.presentation.taking(chosenParts, from: presentation)
-        guard suggestion != presentation else { return }
-        show(suggestion)
-    }
-
-    /// What is kept of the file's picture, if it is all that looking into the file
-    /// would give.
-    private func keptEvidence(for target: PlaybackTarget) -> PictureEvidence? {
-        guard let item = Self.item(of: target), let kept = MediaPreviewStore.shared.evidence(for: item),
-              Self.suffices(kept, for: target) else { return nil }
-        return kept
-    }
-
-    /// A name that tells it all needs no frame, only the file's word against it.
-    private static func wantsFrame(of target: PlaybackTarget) -> Bool {
-        let hints = NameHints(fileNamed: name(of: target))
-        return hints.layout == nil || hints.projection == nil
-    }
-
-    private static func suffices(_ evidence: PictureEvidence, for target: PlaybackTarget) -> Bool {
-        evidence.sample != nil || !wantsFrame(of: target)
-    }
-
-    /// The browser's item the file came from: what tells one version of a file from
-    /// another, by size and date. Nil for a file that was not picked in the browser,
-    /// of which nothing is kept.
-    private static func item(of target: PlaybackTarget) -> BrowserItem? {
-        target.queue?.items.first { $0.url == target.itemURL }
     }
 
     private static func milliseconds(since start: CFTimeInterval) -> Int {

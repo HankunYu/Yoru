@@ -56,11 +56,9 @@ final class MPVPlayer: @unchecked Sendable {
         case .layer(let layer):
             var layerPointer = Int64(Int(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
             try Self.check(mpv_set_option(handle, "wid", MPV_FORMAT_INT64, &layerPointer), "wid")
-        #if os(visionOS)
         case .textures:
             // Registered once mpv is initialized, below.
             break
-        #endif
         }
         for (name, value) in options {
             try Self.check(mpv_set_option_string(handle, name, value), "option \(name)")
@@ -77,14 +75,12 @@ final class MPVPlayer: @unchecked Sendable {
 
         // On any failure above or here, deinit runs `destroy()` and releases the handle.
         try Self.check(mpv_initialize(handle), "mpv_initialize")
-        #if os(visionOS)
-        if case .textures(let host) = output {
+        if case .textures(let textures) = output {
             // Before anything is loaded: a video output takes the target registered when
             // it starts.
-            var target = host.makeTarget()
+            var target = textures.makeMPVTarget()
             try Self.check(mpv_set_frame_target(handle, &target), "frame target")
         }
-        #endif
         let continuation = continuation
         self.streamProtocols = streamProtocols.map { scheme, opener in
             MPVStreamProtocol.register(
@@ -92,11 +88,9 @@ final class MPVPlayer: @unchecked Sendable {
                 onStatus: { continuation.yield(.streamStatus($0)) }, on: handle
             )
         }
-        #if os(visionOS)
-        if case .textures(let host) = output {
-            host.retry = { [weak self] in self?.outputTexturesChanged() }
+        if case .textures(let textures) = output {
+            textures.retry = { [weak self] in self?.outputTexturesChanged() }
         }
-        #endif
     }
 
     deinit {
@@ -128,9 +122,7 @@ final class MPVPlayer: @unchecked Sendable {
 
     /// The output has textures to draw to now, or other ones than before.
     func outputTexturesChanged() {
-        #if os(visionOS)
         _ = withHandle { mpv_frame_target_changed($0) }
-        #endif
     }
 
     // MARK: - Commands and properties

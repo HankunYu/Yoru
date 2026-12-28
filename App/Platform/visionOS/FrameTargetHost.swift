@@ -4,22 +4,9 @@ import Metal
 import RealityKit
 
 /// What mpv draws to on visionOS: a queue of textures RealityKit shows, handed out one
-/// frame at a time through the fork's frame target interface (`mpv/frame_target.h`).
-///
-/// mpv calls in from its video output thread and keeps the host alive until it has let go
-/// of it, which can be after the player was told to stop. Nothing here waits for the main
-/// thread.
-final class FrameTargetHost: @unchecked Sendable {
-    /// What the textures are and how the picture is to be written into them.
-    struct Format: Equatable, Sendable {
-        /// Linear values in 16-bit float, with room above white; or sRGB in 8 bits.
-        var isExtendedRange: Bool
-        /// How far above white the display goes, for an extended range target.
-        var headroom: Float
-
-        var pixelFormat: MTLPixelFormat { isExtendedRange ? .rgba16Float : .bgra8Unorm_srgb }
-        var bytesPerPixel: Int { isExtendedRange ? 8 : 4 }
-    }
+/// frame at a time (`FrameTarget`).
+final class FrameTargetHost: FrameTarget, @unchecked Sendable {
+    typealias Format = FrameTargetFormat
 
     private let lock = NSLock()
     // -- protected by lock
@@ -71,65 +58,29 @@ final class FrameTargetHost: @unchecked Sendable {
         }
     }
 
-    /// The struct for `mpv_set_frame_target`, holding a reference mpv gives back through
-    /// `release`.
-    func makeTarget() -> mpv_frame_target {
-        mpv_frame_target(
-            ctx: Unmanaged.passRetained(self).toOpaque(),
-            describe: { context, description in
-                Unmanaged<FrameTargetHost>.fromOpaque(context!).takeUnretainedValue().describe(&description!.pointee)
-            },
-            acquire: { context, generation, texture, token in
-                Unmanaged<FrameTargetHost>.fromOpaque(context!).takeUnretainedValue()
-                    .acquire(generation: generation, texture: texture!, token: token!)
-            },
-            complete: { context, token, presented in
-                Unmanaged<FrameTargetHost>.fromOpaque(context!).takeUnretainedValue()
-                    .complete(token: token, isPresented: presented != 0)
-            },
-            release: { context in
-                Unmanaged<FrameTargetHost>.fromOpaque(context!).release()
-            }
-        )
+    func describe() -> FrameTargetDescription {
+        lock.withLock { FrameTargetDescription(width: width, height: height, format: format, generation: generation) }
     }
 
-    private func describe(_ result: inout mpv_frame_target_desc) {
-        let format = lock.withLock {
-            result.width = Int32(width)
-            result.height = Int32(height)
-            result.generation = generation
-            return self.format
-        }
-        result.format = format.isExtendedRange ? MPV_FRAME_TARGET_FORMAT_RGBA16F : MPV_FRAME_TARGET_FORMAT_BGRA8
-        // A float texture is sampled as it is, so it takes linear values; an sRGB one
-        // takes encoded values and decodes them when sampled.
-        result.transfer = format.isExtendedRange ? MPV_FRAME_TARGET_TRANSFER_LINEAR : MPV_FRAME_TARGET_TRANSFER_SRGB
-        result.headroom = format.isExtendedRange ? format.headroom : 1
-    }
-
-    private func acquire(
-        generation: UInt64, texture: UnsafeMutablePointer<UnsafeMutableRawPointer?>, token: UnsafeMutablePointer<UInt64>
-    ) -> mpv_frame_target_status {
+    func acquire(generation: UInt64) -> FrameTargetAcquisition {
         let (queue, current) = lock.withLock { (drawables, self.generation) }
-        guard let queue else { return MPV_FRAME_TARGET_UNAVAILABLE }
-        guard generation == current else { return MPV_FRAME_TARGET_RECONFIGURE }
+        guard let queue else { return .unavailable }
+        guard generation == current else { return .reconfigure }
         // Outside the lock: this can wait. Nothing to draw to right now is not a failure:
         // the queue hands nothing out while nothing shows it.
         guard let next = try? queue.nextDrawable() else {
             retryLater()
-            return MPV_FRAME_TARGET_UNAVAILABLE
+            return .unavailable
         }
-        let isCurrent = lock.withLock {
-            guard self.generation == current else { return false }
+        let token: UInt64? = lock.withLock {
+            guard self.generation == current else { return nil }
             drawable = next
             self.token += 1
-            token.pointee = self.token
-            return true
+            return self.token
         }
         // The queue was replaced meanwhile; its drawable goes with it.
-        guard isCurrent else { return MPV_FRAME_TARGET_RECONFIGURE }
-        texture.pointee = Unmanaged.passUnretained(next.texture as AnyObject).toOpaque()
-        return MPV_FRAME_TARGET_OK
+        guard let token else { return .reconfigure }
+        return .texture(next.texture, token: token)
     }
 
     /// A frame that found nothing to draw to is not drawn again by itself: while paused
@@ -148,7 +99,7 @@ final class FrameTargetHost: @unchecked Sendable {
         }
     }
 
-    private func complete(token: UInt64, isPresented: Bool) {
+    func complete(token: UInt64, isPresented: Bool) {
         let finished: TextureResource.Drawable? = lock.withLock {
             guard token == self.token, let drawable else { return nil }
             self.drawable = nil

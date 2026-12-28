@@ -5,10 +5,8 @@ import QuartzCore
 enum MPVVideoOutput {
     /// A Metal layer, presented to through a swapchain (`gpu-context=moltenvk`).
     case layer(CAMetalLayer)
-    #if os(visionOS)
     /// Textures the app hands out one frame at a time (`gpu-context=moltenvk-texture`).
-    case textures(FrameTargetHost)
-    #endif
+    case textures(any FrameTarget)
 }
 
 /// Where a playback stood, so that another mpv can take it up: what is not kept in the
