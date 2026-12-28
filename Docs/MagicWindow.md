@@ -1,8 +1,8 @@
 # 180° and 360° pictures on iOS
 
 A phone has no space to stand in, so a picture that surrounds the viewer is seen as
-through a window: the screen shows the part straight ahead, and a drag or the device's
-own turning brings the rest into view. Asked for by the user on 2026-12-28; not in the
+through a window: the screen shows the part straight ahead, and a drag brings the rest
+into view. Asked for by the user on 2026-12-28; not in the
 app yet.
 
 ## Decided
@@ -11,13 +11,16 @@ app yet.
   Metal). mpv decodes and handles color at the video's pace into textures of the app's
   own (`gpu-context=moltenvk-texture`, the fork's frame target interface, as on
   visionOS); a small Metal renderer draws one eye of the last finished frame on the
-  projection's surface (`SurfaceMesh`) at the display's pace, with the newest attitude.
+  projection's surface (`SurfaceMesh`) at the display's pace, with the newest view.
   A flat file goes on as it does today, straight to the layer.
 - **Not chosen:** RealityKit (what it keeps of textures and when is not the app's to
   say; `RealityRenderer` does offer EDR output, so it was not ruled out for HDR); a
   user shader in mpv remapping the picture (every turn of the view has to go through
   mpv's redraw, and it is a second set of projections to keep); FFmpeg's `v360` (not
   built into the iOS library, and it follows the video's frames, not the display's).
+- **The view does not follow the device** (the user, 2026-12-28): following by the
+  device's attitude came out wrong on the folding iPhone the checks ran on, and was
+  taken out of the spike. A drag turns and tilts the view, a pinch widens it.
 - **The output is chosen before a file starts**: a running player cannot go from the
   layer to textures. What a file is has to be known by then (the kept evidence, the
   name, what the file declares, the user's choice).
@@ -51,8 +54,7 @@ On an iPhone (iPhone19,4, 1878×2669 screen), nothing touched by hand.
 
 ## Device check, steps 2 and 3 (2026-12-28)
 
-- **The feel is right** (the user, by hand): dragging, pinching and following the
-  device.
+- **Dragging and pinching feel right** (the user, by hand).
 - **An SDR picture comes out as it is in the file** through the 8-bit texture: patches
   of a file declared BT.709 read 64, 128, 191, 255 for grey and 255/0/0, 0/255/0,
   0/0/255 for the primaries, to within one step. That is what the direct output gives.
@@ -102,10 +104,6 @@ Codex read the code and the notes (`codex-ios360-2`); what was taken from it is 
   open, and has to be settled with eyes on both.
 - **`target-contrast=inf` takes the lifted black away**: an SDR file in the float
   texture reads 0 for black and 0.19 for half grey (2.4 as the exponent) with it.
-- **Centering on the whole attitude** ("Center here"): where the device points becomes
-  straight ahead and upright, for watching lying down; a drag tilts as well there.
-  Following starts level, with the heading taken out, unless the device points at the
-  sky or the floor. Turning following off keeps the view. Written, not tried by hand.
 - **No decoding in software** (`vd-lavc-software-fallback=no`) for a picture that only
   fits with the hardware decoder.
 - A frame taken for drawing is taken only once nothing can fail before the command
@@ -125,7 +123,6 @@ Codex read the code and the notes (`codex-ios360-2`); what was taken from it is 
   is saved with the file's position. Codex's proposal is an option in the fork by which
   the output leaves subtitles to the host. A picture subtitle (PGS) is said to be
   unsupported, not dropped silently.
-- Following the device is on by default, and the user's turning it off is kept.
 - Memory: an estimate of its own for the texture output, by decoder (hardware or not)
   and by the textures' format; a change of format must not hold the old and the new
   textures at once (1 GiB for 8K float).

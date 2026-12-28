@@ -1,4 +1,3 @@
-import CoreMotion
 import ImageIO
 import Metal
 import QuartzCore
@@ -35,18 +34,6 @@ final class WindowRenderer: NSObject {
     private var lastTick = 0.0
     private let statsLock = NSLock()
     private var stats = Stats()
-    private let motion = CMMotionManager()
-    /// What stands between the device's attitude and the camera's.
-    private enum Basis {
-        /// Not taken yet: the next attitude decides.
-        case pending
-        /// The world's up stays up; only the heading the device had is taken out.
-        case level(heading: Float)
-        /// The attitude the device had is straight ahead and upright, wherever it pointed.
-        case relative(simd_float4x4)
-    }
-
-    private var basis = Basis.pending
     private var snapshotName: String?
     private var probeGrid: (columns: Int, rows: Int)?
 
@@ -60,7 +47,6 @@ final class WindowRenderer: NSObject {
     var fieldOfView: Float = 90
     /// Degrees a second the camera turns by itself, for measuring.
     var spin: Float = 0
-    var interfaceOrientation = UIInterfaceOrientation.portrait
 
     init?(layer: CAMetalLayer) {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
@@ -153,74 +139,11 @@ final class WindowRenderer: NSObject {
         probeGrid = (columns, rows)
     }
 
-    // MARK: - The device's attitude
-
-    var followsDevice: Bool { motion.isDeviceMotionActive }
-    /// Whether a drag may tilt the view: not while the world's up is kept.
-    var canTilt: Bool {
-        guard followsDevice else { return true }
-        if case .relative = basis { return true }
-        return false
-    }
-
-    /// Follows the device with the world's up kept, or stops and stays where the view is.
-    func setFollowsDevice(_ follows: Bool) {
-        if follows, motion.isDeviceMotionAvailable {
-            basis = .pending
-            pitch = 0
-            guard !motion.isDeviceMotionActive else { return }
-            motion.deviceMotionUpdateInterval = 1.0 / 120
-            motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
-        } else {
-            // The drag's angles take over what was seen, less the roll.
-            let ahead = cameraRotation() * SIMD4<Float>(0, 0, -1, 0)
-            motion.stopDeviceMotionUpdates()
-            yaw = atan2(-ahead.x, -ahead.z)
-            pitch = asin(max(-1, min(1, ahead.y)))
-        }
-    }
-
-    /// Where the device points now becomes straight ahead and upright, lying down
-    /// included.
-    func centerHere() {
-        yaw = 0
-        pitch = 0
-        guard let attitude = deviceAttitude() else { return }
-        basis = .relative(attitude.transpose)
-    }
-
-    /// The device's attitude as a camera's turn in a world whose y is up, the screen's own
-    /// turn on the device included.
-    private func deviceAttitude() -> simd_float4x4? {
-        guard let attitude = motion.deviceMotion?.attitude.quaternion else { return nil }
-        // The device's axes in a frame whose z is up, to one whose y is up.
-        let upright = rotation(-.pi / 2, axis: [1, 0, 0])
-        let device = simd_float4x4(simd_quatf(ix: Float(attitude.x), iy: Float(attitude.y), iz: Float(attitude.z), r: Float(attitude.w)))
-        // The screen's own turn on the device.
-        let turned: Float = switch interfaceOrientation {
-        case .landscapeRight: -.pi / 2
-        case .landscapeLeft: .pi / 2
-        case .portraitUpsideDown: .pi
-        default: 0
-        }
-        return upright * device * rotation(turned, axis: [0, 0, 1])
-    }
+    // MARK: - The camera
 
     /// The camera's turn in the world: -z ahead, +y up.
     private func cameraRotation() -> simd_float4x4 {
-        let dragged = rotation(yaw, axis: [0, 1, 0]) * rotation(pitch, axis: [1, 0, 0])
-        guard let attitude = deviceAttitude() else { return dragged }
-        if case .pending = basis {
-            let ahead = attitude * SIMD4<Float>(0, 0, -1, 0)
-            // Pointing at the sky or the floor there is no heading to take: the attitude
-            // as a whole is the start then.
-            basis = abs(ahead.y) > 0.9 ? .relative(attitude.transpose) : .level(heading: atan2(ahead.x, -ahead.z))
-        }
-        switch basis {
-        case .pending: return dragged
-        case .level(let heading): return dragged * rotation(heading, axis: [0, 1, 0]) * attitude
-        case .relative(let start): return dragged * start * attitude
-        }
+        rotation(yaw, axis: [0, 1, 0]) * rotation(pitch, axis: [1, 0, 0])
     }
 
     private func rotation(_ angle: Float, axis: SIMD3<Float>) -> simd_float4x4 {

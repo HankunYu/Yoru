@@ -12,7 +12,6 @@ final class ProbeModel: ObservableObject {
     @Published var isExtendedRange = false
     /// With HDR: Display P3's primaries for the textures and the layer, not BT.709's.
     @Published var isWide = false
-    @Published var followsDevice = false
     @Published var isPaused = false
     /// The most pixels of a frame's texture, in millions; 0 for the frame's own size.
     @Published var megapixelLimit = 0
@@ -186,19 +185,9 @@ final class ProbeModel: ObservableObject {
         source?.run("seek \(seconds)")
     }
 
-    func setFollowsDevice(_ follows: Bool) {
-        renderer?.setFollowsDevice(follows)
-        followsDevice = renderer?.followsDevice ?? false
-    }
-
     func resetView() {
         renderer?.yaw = 0
         renderer?.pitch = 0
-        if followsDevice { setFollowsDevice(true) }
-    }
-
-    func centerHere() {
-        renderer?.centerHere()
     }
 
     func snapshot() {
