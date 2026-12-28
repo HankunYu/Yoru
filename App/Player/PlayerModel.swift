@@ -340,6 +340,7 @@ final class PlayerModel {
 
     private var player: MPVPlayer?
     private let options = YoruOptions.load()
+    var controlsLayout: PlaybackControlsLayout { options.controlsLayout }
     private(set) var normalizesVolume = false
     /// What the shaders folder holds, and what of it is in use.
     private(set) var shaderLibrary = ShaderLibrary(names: [])

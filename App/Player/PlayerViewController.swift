@@ -561,9 +561,19 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         // Empty, and so without a size to take touches with, unless there is a notice.
         let notice = host(PlayerNoticeCard(model: model))
         let topBar = host(PlayerTopBar(model: model))
-        let transport = host(PlayerTransport(model: model))
         let seekPanel = host(PlayerBottomBar(model: model))
-        controlHosts = [topBar, transport, seekPanel]
+        controlHosts = [topBar, seekPanel]
+
+        view.addLayoutGuide(controlsGuide)
+        let guide = controlsGuide
+        if model.controlsLayout == .centered {
+            let transport = host(PlayerTransport(model: model))
+            controlHosts.append(transport)
+            NSLayoutConstraint.activate([
+                transport.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                transport.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            ])
+        }
         let splitPanel = host(
             SplitControlPanel(
                 model: model,
@@ -585,8 +595,6 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         adjustmentPanel.addGestureRecognizer(dismissPan)
         self.adjustmentPanel = adjustmentPanel
 
-        view.addLayoutGuide(controlsGuide)
-        let guide = controlsGuide
         let guideTop = guide.topAnchor.constraint(equalTo: view.topAnchor)
         let guideBottom = guide.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         controlsGuideTop = guideTop
@@ -621,9 +629,6 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             notice.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
 
             topBar.topAnchor.constraint(equalTo: guide.topAnchor),
-
-            transport.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            transport.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
 
             splitPanel.topAnchor.constraint(equalTo: guide.topAnchor),
             splitPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor),

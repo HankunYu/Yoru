@@ -43,6 +43,12 @@ struct PlaybackSettings: View {
                 }
             }
             Section {
+                Picker(selection: $interface.controlsLayout) {
+                    Text("Centered").tag(PlaybackControlsLayout.centered)
+                    Text("Bottom Bar").tag(PlaybackControlsLayout.bottom)
+                } label: {
+                    SettingLabel("Playback Controls", detail: nil, symbol: "playpause")
+                }
                 Picker(selection: $interface.endAction) {
                     Text("Play Next").tag(EndAction.next)
                     Text("Stay on Last Frame").tag(EndAction.stay)

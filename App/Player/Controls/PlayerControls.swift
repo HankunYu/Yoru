@@ -69,66 +69,103 @@ struct PlaybackMenu: View {
     }
 }
 
-/// Centered transport: skip back, play/pause, skip forward.
+/// The same actions in the middle of the picture or beside the seek bar.
 struct PlayerTransport: View {
     let model: PlayerModel
 
     var body: some View {
-        HStack(spacing: model.hasPrevious || model.hasNext ? 30 : 44) {
-            if model.hasPrevious || model.hasNext {
+        switch model.controlsLayout {
+        case .centered:
+            buttons
+                .buttonStyle(.plain)
+                .shadow(color: Theme.controlShadow, radius: 12, y: 2)
+                .padding(20)
+        case .bottom:
+            buttons
+                .buttonStyle(BarButtonStyle())
+                .padding(.horizontal, 6)
+                .surface(in: .capsule)
+        }
+    }
+
+    private var buttons: some View {
+        let compact = model.controlsLayout == .bottom
+        let hasPlaylist = model.hasPrevious || model.hasNext
+        return HStack(spacing: compact ? 0 : (hasPlaylist ? 30 : 44)) {
+            if hasPlaylist {
                 Button("Previous", systemImage: "backward.end.fill") { model.step(-1) }
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.system(size: compact ? 15 : 22, weight: .medium))
                     .disabled(!model.hasPrevious)
                     .opacity(model.hasPrevious ? 1 : 0.35)
             }
             Button("Back 10 Seconds", systemImage: "gobackward.10") { model.skip(-10) }
-                .font(.system(size: 30, weight: .medium))
+                .font(.system(size: compact ? 19 : 30, weight: .medium))
 
             Button(model.isPaused ? "Play" : "Pause", systemImage: model.isPaused ? "play.fill" : "pause.fill") {
                 model.togglePause()
             }
-            .font(.system(size: 52, weight: .medium))
+            .font(.system(size: compact ? 21 : 52, weight: .medium))
             .contentTransition(.symbolEffect(.replace))
-            .frame(width: 72, height: 72)
+            .frame(width: compact ? nil : 72, height: compact ? nil : 72)
 
             Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }
-                .font(.system(size: 30, weight: .medium))
-            if model.hasPrevious || model.hasNext {
+                .font(.system(size: compact ? 19 : 30, weight: .medium))
+            if hasPlaylist {
                 Button("Next", systemImage: "forward.end.fill") { model.step(1) }
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.system(size: compact ? 15 : 22, weight: .medium))
                     .disabled(!model.hasNext)
                     .opacity(model.hasNext ? 1 : 0.35)
             }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.plain)
         .foregroundStyle(.white)
-        .shadow(color: Theme.controlShadow, radius: 12, y: 2)
-        .padding(20)
+    }
+
+    private struct BarButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .opacity(configuration.isPressed ? 0.7 : 1)
+        }
     }
 }
 
-/// Bottom row: the seek capsule and, to its right, the quick panel.
+/// Keep the seek bar usable as the window narrows by moving buttons above it.
 struct PlayerBottomBar: View {
     let model: PlayerModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        // Side by side where there is room; on a narrow display (an iPhone held upright)
-        // the quick panel would leave the seek bar no length, so it goes on a row of its own
-        // above the seek bar, which stays at the bottom edge.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
+                if model.controlsLayout == .bottom {
+                    PlayerTransport(model: model)
+                }
                 seekCapsule
                     .frame(minWidth: 300)
                 QuickPanel(model: model)
             }
+            if model.controlsLayout == .bottom {
+                VStack(spacing: 10) {
+                    HStack(spacing: 10) {
+                        PlayerTransport(model: model)
+                        Spacer(minLength: 0)
+                        QuickPanel(model: model)
+                    }
+                    seekCapsule
+                }
+            }
             VStack(alignment: .trailing, spacing: 10) {
+                if model.controlsLayout == .bottom {
+                    PlayerTransport(model: model)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 QuickPanel(model: model)
                 seekCapsule
             }
         }
-        .frame(maxWidth: 760)
+        .frame(maxWidth: model.controlsLayout == .bottom ? 920 : 760)
         .padding(.horizontal, ControlMetrics.edgeInset(horizontalSizeClass))
         .padding(.bottom, ControlMetrics.bottomInset(horizontalSizeClass))
     }
