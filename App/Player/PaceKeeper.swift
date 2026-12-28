@@ -2,8 +2,8 @@ import Foundation
 import QuartzCore
 
 /// Keeps a video that drops frames playing at its rate: it is played with cheaper
-/// processing (the `yoru-fast` profile of `Quality.conf`) before anything is done to
-/// its size. On the headset an 8192×8192 video was measured to reach its full rate that
+/// processing, and with the decoder leaving out frames when it is behind (the
+/// `yoru-fast` profile of `Quality.conf`), before anything is done to its size. On the headset an 8192×8192 video was measured to reach its full rate that
 /// way, and not by drawing it smaller with the default scaler.
 ///
 /// Decided once for a file, and taken back when the next one starts.

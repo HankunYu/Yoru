@@ -164,7 +164,16 @@ Built as decided above; what is in the code:
   app's memory 1868 MiB to 1622 MiB, the frame rate the same (25 of 25). A turned frame
   is drawn whole. The estimate that refuses a file still counts whole textures.
 - **A file that drops frames** is played with the cheaper `yoru-fast` settings, as on
-  the headset (`PaceKeeper`, shared).
+  the headset (`PaceKeeper`, shared), and with `framedrop=decoder`.
+- **What the phone's decoder does** (Duo, HEVC 10 bit, untimed): 145 frames a second at
+  4096×2048, 79 at 5760×2880, 42 at 8192×4096, which is 1.2 to 1.4 thousand million
+  pixels a second whatever the size. Drawing the 8K file at 8 megapixels changed
+  nothing (41), and a frame is drawn in 10 ms: the limit is the decoder, not the
+  renderer. 8192×4096 at 60 needs 2.0 thousand million. Behind, mpv's default
+  (`framedrop=vo`) showed 8 to 19 frames a second and warned of lost sync;
+  `framedrop=decoder` showed 39 with the sound kept, on a file with three B frames
+  between reference frames; `vd-lavc-skipframe=nonref` a steady 15; `decoder+vo` 10. A
+  file of reference frames only (IPPP) gains nothing from any of these.
 - Shared with visionOS: `FrameTarget` and its C bridge, `FilePresentation`,
   `PictureFrame`, `PresentationNames`. The two keepers of textures stay apart. visionOS
   stays with BT.709.
