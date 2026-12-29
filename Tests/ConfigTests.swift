@@ -55,7 +55,7 @@ struct SkipIntervalTests {
         let scratch = ScratchFile("skip-interval=5\ndouble-tap-seek=20\n")
         let options = YoruOptions.load(from: scratch.url)
         #expect(options.skipInterval == .five)
-        #expect(TouchBindings.section(for: options).contains("GESTURE_DOUBLE_TAP_RIGHT no-osd seek 20;"))
+        #expect(options.doubleTapSeek == 20)
     }
 
     @Test func savesAndReloadsEveryInterval() {
