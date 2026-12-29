@@ -43,6 +43,32 @@ struct PlaybackControlsLayoutTests {
     }
 }
 
+struct SkipIntervalTests {
+    @Test func defaultsToTenSecondsForMissingOrInvalidIntervals() {
+        for contents in ["", "skip-interval=0", "skip-interval=-5", "skip-interval=12", "skip-interval=invalid"] {
+            let scratch = ScratchFile(contents)
+            #expect(YoruOptions.load(from: scratch.url).skipInterval == .ten)
+        }
+    }
+
+    @Test func readsButtonIntervalIndependentlyOfDoubleTap() {
+        let scratch = ScratchFile("skip-interval=5\ndouble-tap-seek=20\n")
+        let options = YoruOptions.load(from: scratch.url)
+        #expect(options.skipInterval == .five)
+        #expect(TouchBindings.section(for: options).contains("GESTURE_DOUBLE_TAP_RIGHT no-osd seek 20;"))
+    }
+
+    @Test func savesAndReloadsEveryInterval() {
+        let scratch = ScratchFile("")
+        var options = YoruOptions()
+        for interval in SkipInterval.allCases {
+            options.skipInterval = interval
+            options.save(to: scratch.url)
+            #expect(YoruOptions.load(from: scratch.url).skipInterval == interval)
+        }
+    }
+}
+
 struct KeyValueFileTests {
     @Test func readsValuesBareFlagsAndQuotes() {
         let scratch = ScratchFile("""

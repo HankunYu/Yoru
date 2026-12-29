@@ -69,6 +69,31 @@ struct PlaybackMenu: View {
     }
 }
 
+struct SkipIntervalChoices: View {
+    var body: some View {
+        ForEach(SkipInterval.allCases, id: \.self) { interval in
+            Text("\(interval.rawValue) Seconds").tag(interval)
+        }
+    }
+}
+
+struct SkipButton: View {
+    let model: PlayerModel
+    let direction: PlayerModel.SkipDirection
+
+    var body: some View {
+        let seconds = model.skipInterval.rawValue
+        Button { model.skip(direction) } label: {
+            switch direction {
+            case .backward:
+                Label("Back \(seconds) Seconds", systemImage: "gobackward.\(seconds)")
+            case .forward:
+                Label("Forward \(seconds) Seconds", systemImage: "goforward.\(seconds)")
+            }
+        }
+    }
+}
+
 /// The same actions in the middle of the picture or beside the seek bar.
 struct PlayerTransport: View {
     let model: PlayerModel
@@ -99,7 +124,7 @@ struct PlayerTransport: View {
                     .disabled(!model.hasPrevious)
                     .opacity(model.hasPrevious ? 1 : 0.35)
             }
-            Button("Back 10 Seconds", systemImage: "gobackward.10") { model.skip(-10) }
+            SkipButton(model: model, direction: .backward)
                 .font(.system(size: skip, weight: .medium))
 
             Button(model.isPaused ? "Play" : "Pause", systemImage: model.isPaused ? "play.fill" : "pause.fill") {
@@ -109,7 +134,7 @@ struct PlayerTransport: View {
             .contentTransition(.symbolEffect(.replace))
             .frame(width: playFrame, height: playFrame)
 
-            Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }
+            SkipButton(model: model, direction: .forward)
                 .font(.system(size: skip, weight: .medium))
             if hasPlaylist {
                 Button("Next", systemImage: "forward.end.fill") { model.step(1) }

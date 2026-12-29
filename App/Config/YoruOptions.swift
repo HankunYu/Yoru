@@ -17,6 +17,14 @@ enum PlaybackControlsLayout: String {
     case bottom
 }
 
+/// Intervals with matching forward and backward button symbols.
+enum SkipInterval: Int, CaseIterable {
+    case five = 5
+    case ten = 10
+    case fifteen = 15
+    case thirty = 30
+}
+
 struct YoruOptions: Equatable {
     /// Seek between keyframes while dragging the seek bar; exact only on release.
     var seekbarKeyframes = true
@@ -35,6 +43,7 @@ struct YoruOptions: Equatable {
     var holdSpeed = 2.0
     var endAction = EndAction.next
     var controlsLayout = PlaybackControlsLayout.centered
+    var skipInterval = SkipInterval.ten
     /// Make thumbnails for videos on servers, not just local ones.
     var remoteThumbnails = true
     /// Even out loud and quiet passages while playing.
@@ -100,6 +109,10 @@ struct YoruOptions: Equatable {
         if let value = file.value(for: "controls-layout"), let layout = PlaybackControlsLayout(rawValue: value) {
             options.controlsLayout = layout
         }
+        if let value = file.value(for: "skip-interval"), let seconds = Int(value),
+           let interval = SkipInterval(rawValue: seconds) {
+            options.skipInterval = interval
+        }
         return options
     }
 
@@ -114,6 +127,7 @@ struct YoruOptions: Equatable {
         file.set("hold-speed", to: String(format: "%g", holdSpeed))
         file.set("at-end", to: endAction.rawValue)
         file.set("controls-layout", to: controlsLayout.rawValue)
+        file.set("skip-interval", to: String(skipInterval.rawValue))
         file.set("remote-thumbnails", to: Self.flag(remoteThumbnails))
         file.set("normalize-volume", to: Self.flag(normalizesVolume))
         file.set("shaders", to: shaders.joined(separator: "/"))

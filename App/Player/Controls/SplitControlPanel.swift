@@ -81,7 +81,7 @@ struct SplitControlPanel: View {
                     .disabled(!model.hasPrevious)
                     .opacity(model.hasPrevious ? 1 : 0.35)
             }
-            Button("Back 10 Seconds", systemImage: "gobackward.10") { model.skip(-10) }
+            SkipButton(model: model, direction: .backward)
                 .font(.system(size: 32, weight: .medium))
 
             Button(model.isPaused ? "Play" : "Pause", systemImage: model.isPaused ? "play.fill" : "pause.fill") {
@@ -92,7 +92,7 @@ struct SplitControlPanel: View {
             .frame(width: 88, height: 88)
             .surface(in: .circle, isInteractive: true)
 
-            Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }
+            SkipButton(model: model, direction: .forward)
                 .font(.system(size: 32, weight: .medium))
             if model.hasPrevious || model.hasNext {
                 Button("Next", systemImage: "forward.end.fill") { model.step(1) }

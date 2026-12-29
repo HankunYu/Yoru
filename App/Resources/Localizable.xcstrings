@@ -114,30 +114,30 @@
         }
       }
     },
-    "Back 10 Seconds": {
+    "Back %lld Seconds": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "后退 10 秒"
+            "value": "后退 %lld 秒"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "倒退 10 秒"
+            "value": "倒退 %lld 秒"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "10秒戻す"
+            "value": "%lld秒戻す"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "10초 뒤로"
+            "value": "%lld초 뒤로"
           }
         }
       }
@@ -674,30 +674,30 @@
         }
       }
     },
-    "Forward 10 Seconds": {
+    "Forward %lld Seconds": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "前进 10 秒"
+            "value": "前进 %lld 秒"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "前進 10 秒"
+            "value": "前進 %lld 秒"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "10秒進める"
+            "value": "%lld秒進める"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "10초 앞으로"
+            "value": "%lld초 앞으로"
           }
         }
       }
@@ -1486,6 +1486,34 @@
         }
       }
     },
+    "Skip Interval": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳转间隔"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳轉間隔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキップ間隔"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "건너뛰기 간격"
+          }
+        }
+      }
+    },
     "Speed": {
       "localizations": {
         "zh-Hans": {
@@ -2126,6 +2154,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "크기"
+          }
+        }
+      }
+    },
+    "%lld Seconds": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 秒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 秒"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld秒"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld초"
           }
         }
       }
