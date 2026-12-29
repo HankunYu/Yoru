@@ -19,6 +19,30 @@ private final class ScratchFile {
     }
 }
 
+struct PlaybackControlsLayoutTests {
+    @Test func defaultsToCenteredForExistingOrUnknownSettings() {
+        for contents in ["at-end=close", "controls-layout=unknown"] {
+            let scratch = ScratchFile(contents)
+            #expect(YoruOptions.load(from: scratch.url).controlsLayout == .centered)
+        }
+    }
+
+    @Test func readsBottomLayoutFromConfig() {
+        let scratch = ScratchFile("controls-layout=bottom\n")
+        #expect(YoruOptions.load(from: scratch.url).controlsLayout == .bottom)
+    }
+
+    @Test func remembersLayoutChanges() {
+        let scratch = ScratchFile("")
+        var options = YoruOptions()
+        for layout in [PlaybackControlsLayout.bottom, .centered] {
+            options.controlsLayout = layout
+            options.save(to: scratch.url)
+            #expect(YoruOptions.load(from: scratch.url).controlsLayout == layout)
+        }
+    }
+}
+
 struct KeyValueFileTests {
     @Test func readsValuesBareFlagsAndQuotes() {
         let scratch = ScratchFile("""

@@ -437,6 +437,11 @@ tables) and playback (fine speed, A-B loop).
   (an iPad's status bar) is ignored, as nothing fits beside it.
 - **Narrow bottom bar**: where the seek capsule and the quick panel do not fit side by
   side, the quick panel moves to a row above the seek bar (`ViewThatFits`).
+- **Playback controls** default to the center of the picture (`controls-layout=centered`
+  in `yoru.conf`). Choosing Bottom Bar in Settings → Playback → Playback Controls
+  (`controls-layout=bottom`) moves them to the left of the seek bar the next time a
+  video opens. On narrow displays they share a row with the quick panel or sit above
+  it if the two groups do not fit together.
 - **Split panel gestures**: the controls' half of a half-folded display takes the picture's
   gestures on its empty space, all but the single tap, through the same bindings.
 
