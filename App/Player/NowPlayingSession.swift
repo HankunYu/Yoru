@@ -30,10 +30,8 @@ final class NowPlayingSession {
         add(center.playCommand) { model, _ in if model.isPaused { model.togglePause() } }
         add(center.pauseCommand) { model, _ in if !model.isPaused { model.togglePause() } }
         add(center.togglePlayPauseCommand) { model, _ in model.togglePause() }
-        center.skipForwardCommand.preferredIntervals = [10]
-        add(center.skipForwardCommand) { model, _ in model.skip(10) }
-        center.skipBackwardCommand.preferredIntervals = [10]
-        add(center.skipBackwardCommand) { model, _ in model.skip(-10) }
+        add(center.skipForwardCommand) { model, _ in model.skip(.forward) }
+        add(center.skipBackwardCommand) { model, _ in model.skip(.backward) }
         // The lock screen shows the skip buttons; these serve headphones, keyboards and cars.
         add(center.nextTrackCommand) { model, _ in model.step(1) }
         add(center.previousTrackCommand) { model, _ in model.step(-1) }
@@ -104,6 +102,9 @@ final class NowPlayingSession {
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         let center = MPRemoteCommandCenter.shared()
+        let interval = NSNumber(value: model.skipInterval.rawValue)
+        center.skipForwardCommand.preferredIntervals = [interval]
+        center.skipBackwardCommand.preferredIntervals = [interval]
         center.nextTrackCommand.isEnabled = model.hasNext
         center.previousTrackCommand.isEnabled = model.hasPrevious
     }

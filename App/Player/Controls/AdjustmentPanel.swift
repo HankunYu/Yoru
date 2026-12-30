@@ -499,6 +499,13 @@ private struct PlaybackAdjustments: View {
         } message: {
             Text("Seconds, minutes:seconds or hours:minutes:seconds.")
         }
+        Row(title: "Skip Interval") {
+            Picker("Skip Interval", selection: Binding(get: { model.skipInterval }, set: model.setSkipInterval)) {
+                SkipIntervalChoices()
+            }
+            .pickerStyle(.menu)
+            .tint(.white)
+        }
         VStack(alignment: .leading, spacing: 10) {
             Text("A-B Loop")
                 .font(.subheadline.weight(.medium))

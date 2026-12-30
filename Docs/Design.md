@@ -304,6 +304,10 @@ Shaders, Cache & Storage), then the configuration file editors. Every option is 
 - **At the end of a file**: `at-end` in `yoru.conf`, see "Folder playback, endings and
   first subtitles". The app sets `keep-open=yes`; `keep-open=no` in `mpv.conf` still
   makes the player close itself.
+- **Skip Interval** sets the back and forward buttons in the player and on the lock screen.
+  The Playback tab in Adjustments changes it immediately and saves the same setting
+  as Playback in Settings. `skip-interval` in `yoru.conf` accepts 5, 10 (default), 15 or
+  30 seconds. Double taps still use `double-tap-seek` independently.
 - **Volume normalization**: `normalize-volume` in `yoru.conf`, see "Smaller things".
 
 ## Half-folded layout

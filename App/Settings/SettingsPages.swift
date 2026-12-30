@@ -49,6 +49,11 @@ struct PlaybackSettings: View {
                 } label: {
                     SettingLabel("Playback Controls", detail: nil, symbol: "playpause")
                 }
+                Picker(selection: $interface.skipInterval) {
+                    SkipIntervalChoices()
+                } label: {
+                    SettingLabel("Skip Interval", detail: nil, symbol: "goforward")
+                }
                 Picker(selection: $interface.endAction) {
                     Text("Play Next").tag(EndAction.next)
                     Text("Stay on Last Frame").tag(EndAction.stay)
