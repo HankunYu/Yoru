@@ -19,6 +19,56 @@ private final class ScratchFile {
     }
 }
 
+struct PlaybackControlsLayoutTests {
+    @Test func defaultsToCenteredForExistingOrUnknownSettings() {
+        for contents in ["at-end=close", "controls-layout=unknown"] {
+            let scratch = ScratchFile(contents)
+            #expect(YoruOptions.load(from: scratch.url).controlsLayout == .centered)
+        }
+    }
+
+    @Test func readsBottomLayoutFromConfig() {
+        let scratch = ScratchFile("controls-layout=bottom\n")
+        #expect(YoruOptions.load(from: scratch.url).controlsLayout == .bottom)
+    }
+
+    @Test func remembersLayoutChanges() {
+        let scratch = ScratchFile("")
+        var options = YoruOptions()
+        for layout in [PlaybackControlsLayout.bottom, .centered] {
+            options.controlsLayout = layout
+            options.save(to: scratch.url)
+            #expect(YoruOptions.load(from: scratch.url).controlsLayout == layout)
+        }
+    }
+}
+
+struct SkipIntervalTests {
+    @Test func defaultsToTenSecondsForMissingOrInvalidIntervals() {
+        for contents in ["", "skip-interval=0", "skip-interval=-5", "skip-interval=12", "skip-interval=invalid"] {
+            let scratch = ScratchFile(contents)
+            #expect(YoruOptions.load(from: scratch.url).skipInterval == .ten)
+        }
+    }
+
+    @Test func readsButtonIntervalIndependentlyOfDoubleTap() {
+        let scratch = ScratchFile("skip-interval=5\ndouble-tap-seek=20\n")
+        let options = YoruOptions.load(from: scratch.url)
+        #expect(options.skipInterval == .five)
+        #expect(options.doubleTapSeek == 20)
+    }
+
+    @Test func savesAndReloadsEveryInterval() {
+        let scratch = ScratchFile("")
+        var options = YoruOptions()
+        for interval in SkipInterval.allCases {
+            options.skipInterval = interval
+            options.save(to: scratch.url)
+            #expect(YoruOptions.load(from: scratch.url).skipInterval == interval)
+        }
+    }
+}
+
 struct KeyValueFileTests {
     @Test func readsValuesBareFlagsAndQuotes() {
         let scratch = ScratchFile("""

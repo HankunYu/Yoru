@@ -12,6 +12,19 @@ enum EndAction: String, CaseIterable {
     case close
 }
 
+enum PlaybackControlsLayout: String {
+    case centered
+    case bottom
+}
+
+/// Intervals with matching forward and backward button symbols.
+enum SkipInterval: Int, CaseIterable {
+    case five = 5
+    case ten = 10
+    case fifteen = 15
+    case thirty = 30
+}
+
 struct YoruOptions: Equatable {
     /// Seek between keyframes while dragging the seek bar; exact only on release.
     var seekbarKeyframes = true
@@ -29,6 +42,8 @@ struct YoruOptions: Equatable {
     /// Playback speed while a finger is held down.
     var holdSpeed = 2.0
     var endAction = EndAction.next
+    var controlsLayout = PlaybackControlsLayout.centered
+    var skipInterval = SkipInterval.ten
     /// Make thumbnails for videos on servers, not just local ones.
     var remoteThumbnails = true
     /// Even out loud and quiet passages while playing.
@@ -45,8 +60,8 @@ struct YoruOptions: Equatable {
 
     static let fileURL = ConfigDirectory.url.appending(path: "script-opts/yoru.conf")
 
-    static func load() -> YoruOptions {
-        let file = KeyValueFile(url: fileURL)
+    static func load(from url: URL = fileURL) -> YoruOptions {
+        let file = KeyValueFile(url: url)
         var options = YoruOptions()
         if let value = file.value(for: "seekbar-keyframes") {
             options.seekbarKeyframes = value != "no"
@@ -91,11 +106,18 @@ struct YoruOptions: Equatable {
         if let value = file.value(for: "at-end"), let action = EndAction(rawValue: value) {
             options.endAction = action
         }
+        if let value = file.value(for: "controls-layout"), let layout = PlaybackControlsLayout(rawValue: value) {
+            options.controlsLayout = layout
+        }
+        if let value = file.value(for: "skip-interval"), let seconds = Int(value),
+           let interval = SkipInterval(rawValue: seconds) {
+            options.skipInterval = interval
+        }
         return options
     }
 
-    func save() {
-        var file = KeyValueFile(url: Self.fileURL)
+    func save(to url: URL = Self.fileURL) {
+        var file = KeyValueFile(url: url)
         file.set("seekbar-keyframes", to: Self.flag(seekbarKeyframes))
         file.set("swipe-seek-rate", to: String(format: "%g", swipeSeekRate))
         file.set("double-tap-seek", to: String(doubleTapSeek))
@@ -104,6 +126,8 @@ struct YoruOptions: Equatable {
         file.set("swap-gesture-sides", to: Self.flag(swapsGestureSides))
         file.set("hold-speed", to: String(format: "%g", holdSpeed))
         file.set("at-end", to: endAction.rawValue)
+        file.set("controls-layout", to: controlsLayout.rawValue)
+        file.set("skip-interval", to: String(skipInterval.rawValue))
         file.set("remote-thumbnails", to: Self.flag(remoteThumbnails))
         file.set("normalize-volume", to: Self.flag(normalizesVolume))
         file.set("shaders", to: shaders.joined(separator: "/"))

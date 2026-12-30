@@ -36,9 +36,9 @@ struct PlayerBar: View {
                 Button("Close", systemImage: "chevron.left") { coordinator.close() }
                     // Apart from what plays: it ends it.
                     .padding(.trailing, 10)
-                Button("Back 10 Seconds", systemImage: "gobackward.10") { model.skip(-10) }
+                SkipButton(model: model, direction: .backward)
                 PlayPauseButton(model: model)
-                Button("Forward 10 Seconds", systemImage: "goforward.10") { model.skip(10) }
+                SkipButton(model: model, direction: .forward)
                 timeline
                 BarMenuButton(isPresented: $showsTracks) {
                     TrackChoices(model: model) { showsTracks = false }

@@ -538,9 +538,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         // Empty, and so without a size to take touches with, unless there is a notice.
         let notice = host(PlayerNoticeCard(model: model))
         let topBar = host(PlayerTopBar(model: model))
-        let transport = host(PlayerTransport(model: model))
+        let transport = model.controlsLayout == .centered ? host(PlayerTransport(model: model, layout: .centered)) : nil
         let seekPanel = host(PlayerBottomBar(model: model))
-        controlHosts = [topBar, transport, seekPanel]
+        controlHosts = [topBar, transport, seekPanel].compactMap { $0 }
         let splitPanel = host(
             SplitControlPanel(
                 model: model,
@@ -604,8 +604,8 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
             topBar.topAnchor.constraint(equalTo: guide.topAnchor),
 
-            transport.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            transport.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            transport?.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            transport?.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
 
             splitPanel.topAnchor.constraint(equalTo: guide.topAnchor),
             splitPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
@@ -619,7 +619,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
 
             seekPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
 
-        ])
+        ].compactMap { $0 })
     }
 
     override func viewDidLayoutSubviews() {

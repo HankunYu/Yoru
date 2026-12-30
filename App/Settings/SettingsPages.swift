@@ -43,6 +43,22 @@ struct PlaybackSettings: View {
                 }
             }
             SettingsSection {
+                #if os(iOS)
+                // The headset's bar has its one place for them.
+                SettingChoice(
+                    "Playback Controls", symbol: "playpause",
+                    options: [
+                        (PlaybackControlsLayout.centered, String(localized: "Centered")),
+                        (.bottom, String(localized: "Bottom Bar")),
+                    ],
+                    selection: $interface.controlsLayout
+                )
+                #endif
+                SettingChoice(
+                    "Skip Interval", symbol: "goforward",
+                    options: SkipInterval.allCases.map { ($0, String(localized: "\($0.rawValue) Seconds")) },
+                    selection: $interface.skipInterval
+                )
                 SettingChoice(
                     "When a Video Ends", symbol: "stop.circle",
                     options: [

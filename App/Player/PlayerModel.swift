@@ -367,6 +367,8 @@ final class PlayerModel {
 
     private var player: MPVPlayer?
     private let options = YoruOptions.load()
+    var controlsLayout: PlaybackControlsLayout { options.controlsLayout }
+    private(set) var skipInterval: SkipInterval
     private(set) var normalizesVolume = false
     /// What the shaders folder holds, and what of it is in use.
     private(set) var shaderLibrary = ShaderLibrary(names: [])
@@ -413,6 +415,10 @@ final class PlayerModel {
     var subtitleTracks: [MediaTrack] { tracks.filter { $0.kind == .sub } }
 
     // MARK: - Wiring
+
+    init() {
+        skipInterval = options.skipInterval
+    }
 
     func attach(_ player: MPVPlayer) {
         self.player = player
@@ -856,8 +862,20 @@ final class PlayerModel {
         }
     }
 
-    func skip(_ seconds: Double) {
-        player?.command("seek", String(seconds), "relative")
+    func setSkipInterval(_ interval: SkipInterval) {
+        guard interval != skipInterval else { return }
+        skipInterval = interval
+        // Reload to preserve other settings changed since the player opened.
+        var saved = YoruOptions.load()
+        saved.skipInterval = interval
+        saved.save()
+    }
+
+    enum SkipDirection { case backward, forward }
+
+    func skip(_ direction: SkipDirection) {
+        let seconds = skipInterval.rawValue
+        player?.command("seek", String(direction == .forward ? seconds : -seconds), "relative")
         keepControlsVisible()
     }
 

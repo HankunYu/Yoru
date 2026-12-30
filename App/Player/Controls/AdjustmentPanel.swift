@@ -813,6 +813,24 @@ private struct PlaybackAdjustments: View {
         } message: {
             Text("Seconds, minutes:seconds or hours:minutes:seconds.")
         }
+        #if os(visionOS)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Skip Interval")
+                .font(.subheadline.weight(.medium))
+            GazeChoice(
+                options: SkipInterval.allCases.map { ($0, String(localized: "\($0.rawValue) Seconds")) },
+                selection: Binding(get: { model.skipInterval }, set: model.setSkipInterval)
+            )
+        }
+        #else
+        Row(title: "Skip Interval") {
+            Picker("Skip Interval", selection: Binding(get: { model.skipInterval }, set: model.setSkipInterval)) {
+                SkipIntervalChoices()
+            }
+            .pickerStyle(.menu)
+            .tint(.white)
+        }
+        #endif
         VStack(alignment: .leading, spacing: 10) {
             Text("A-B Loop")
                 .font(.subheadline.weight(.medium))

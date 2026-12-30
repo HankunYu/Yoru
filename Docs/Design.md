@@ -328,6 +328,10 @@ Shaders, Cache & Storage), then the configuration file editors. Every option is 
 - **At the end of a file**: `at-end` in `yoru.conf`, see "Folder playback, endings and
   first subtitles". The app sets `keep-open=yes`; `keep-open=no` in `mpv.conf` still
   makes the player close itself.
+- **Skip Interval** sets the back and forward buttons in the player and on the lock screen.
+  The Playback tab in Adjustments changes it immediately and saves the same setting
+  as Playback in Settings. `skip-interval` in `yoru.conf` accepts 5, 10 (default), 15 or
+  30 seconds. Double taps still use `double-tap-seek` independently.
 - **Volume normalization**: `normalize-volume` in `yoru.conf`, see "Smaller things".
 
 ## Half-folded layout
@@ -461,6 +465,12 @@ tables) and playback (fine speed, A-B loop).
   (an iPad's status bar) is ignored, as nothing fits beside it.
 - **Narrow bottom bar**: where the seek capsule and the quick panel do not fit side by
   side, the quick panel moves to a row above the seek bar (`ViewThatFits`).
+- **Playback controls** default to the center of the picture (`controls-layout=centered`
+  in `yoru.conf`). Choosing Bottom Bar in Settings → Playback → Playback Controls
+  (`controls-layout=bottom`) moves them to the left of the seek bar the next time a
+  video opens. On narrow displays they share a row with the quick panel or sit above
+  it if the two groups do not fit together.
+  The choice is for iOS only: the bar on visionOS has these buttons in one place.
 - **Split panel gestures**: the controls' half of a half-folded display takes the picture's
   gestures on its empty space, all but the single tap, through the same bindings.
 
