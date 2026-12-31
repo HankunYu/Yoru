@@ -1,6 +1,7 @@
 import Foundation
 import Libmpv
 import Metal
+import QuartzCore
 import RealityKit
 
 /// What mpv draws to on visionOS: a queue of textures RealityKit shows, handed out one
@@ -18,6 +19,23 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
     private var token: UInt64 = 0
     private var presented = 0
     private var isRetryPending = false
+
+    private var sampler: ScreenLightSampler?
+    private var lastSample = 0.0
+    private var pending: [TextureResource.Drawable] = []
+
+    func setSampler(_ sampler: ScreenLightSampler?) {
+        lock.withLock {
+            self.sampler = sampler
+            lastSample = 0
+        }
+        if sampler != nil { retry?() }
+    }
+
+    func refreshLight() {
+        lock.withLock { lastSample = 0 }
+        retry?()
+    }
 
     /// Asks mpv to try drawing again. Set by the player that draws here.
     var retry: (@Sendable () -> Void)? {
@@ -107,6 +125,32 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
             return drawable
         }
         // There is no way to give a drawable back but to present it, drawn or not.
-        finished?.present()
+        guard let finished else { return }
+        let now = CACurrentMediaTime()
+        var read: ScreenLightSampler?
+        let queued = lock.withLock {
+            if pending.isEmpty {
+                guard isPresented, let sampler, now - lastSample >= 1.0 / 15 else { return false }
+                read = sampler
+                lastSample = now
+            }
+            pending.append(finished)
+            return true
+        }
+        if !queued { finished.present() }
+        read?.sample(finished.texture, time: now) { [self] in presentPending() }
+    }
+
+    // A later frame must never overtake a frame the light is still sampling.
+    private func presentPending() {
+        while true {
+            let next = lock.withLock { pending[0] }
+            next.present()
+            let empty = lock.withLock {
+                pending.removeFirst()
+                return pending.isEmpty
+            }
+            if empty { return }
+        }
     }
 }

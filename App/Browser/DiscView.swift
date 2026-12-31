@@ -14,12 +14,7 @@ struct DiscView: View {
                     Button { onPlay(title) } label: {
                         DiscTitleRow(title: title, label: disc.label(of: title), cover: disc.coverClip(of: title))
                     }
-                    #if os(visionOS)
-                    // Lit in the row's own outline.
-                    .buttonStyle(GazePlateStyle(cornerRadius: DiscTitleRow.cornerRadius))
-                    #else
                     .buttonStyle(.plain)
-                    #endif
                 }
             }
             .padding(.horizontal, 16)
@@ -67,6 +62,10 @@ private struct DiscTitleRow: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        #if os(visionOS)
+        // Lit in the row's own outline.
+        .contentShape(.hoverEffect, .rect(cornerRadius: Self.cornerRadius, style: .continuous))
+        #endif
         .surface(in: .rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .task {
             guard let cover else { return }

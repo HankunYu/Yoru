@@ -7,6 +7,18 @@ extension View {
         modifier(Surface(shape: shape, isInteractive: isInteractive))
     }
 
+    /// The surface of what floats by itself over a picture or the room. On visionOS that
+    /// takes glass: a material shows there only on glass, and is next to nothing over
+    /// what RealityKit draws.
+    @ViewBuilder
+    func floatingSurface(in shape: some InsettableShape) -> some View {
+        #if os(visionOS)
+        glassBackgroundEffect(in: shape)
+        #else
+        surface(in: shape)
+        #endif
+    }
+
     /// The style of a lone action button on an empty screen.
     @ViewBuilder
     func surfaceButtonStyle() -> some View {
@@ -28,7 +40,7 @@ private struct Surface<Outline: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(visionOS)
-        // A material that reads against a room as well as against video.
+        // For what lies on a window's glass; see `floatingSurface` for what does not.
         content.background(.regularMaterial, in: shape)
         #else
         if #available(iOS 26, *) {
@@ -43,3 +55,14 @@ private struct Surface<Outline: Shape>: ViewModifier {
         #endif
     }
 }
+
+#if os(visionOS)
+extension View {
+    /// The system's bordered button without the app's accent, which would fill it: white
+    /// writing on that pale yellow cannot be read, and the button is not what matters most.
+    func quietButton() -> some View {
+        buttonStyle(.bordered)
+            .tint(.white.opacity(0.2))
+    }
+}
+#endif

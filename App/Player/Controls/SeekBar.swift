@@ -41,8 +41,9 @@ struct SeekBar: View {
     #if os(visionOS)
     // How thick the track is seen: at rest, looked at, and held. One at a time, the
     // hold before the eyes: held, it is the same wherever the eyes go.
-    private static let thickness: (rest: CGFloat, looked: CGFloat, held: CGFloat) = (4, 8, 10)
-    private static let handle: CGFloat = 16
+    private static let thickness: (rest: CGFloat, looked: CGFloat, held: CGFloat) = (6, 8, 10)
+    // How large the handle is: at rest, and held.
+    private static let handle: (rest: CGFloat, held: CGFloat) = (12, 16)
 
     /// The track as a band of the full thickness, of which a capsule about its middle
     /// line is seen: thinner at rest, thicker while looked at, whole while held. The
@@ -53,10 +54,10 @@ struct SeekBar: View {
         let reducesMotion = reducesMotion
         return ZStack(alignment: .leading) {
             Rectangle()
-                .fill(.white.opacity(isHeld ? 0.38 : 0.22))
+                .fill(.white.opacity(isHeld ? 0.42 : 0.3))
             // Brighter while looked at; held, the base is brighter by itself.
             Rectangle()
-                .fill(.white.opacity(0.13))
+                .fill(.white.opacity(0.1))
                 .hoverEffect { effect, isActive, _ in
                     effect.animation(.easeOut(duration: 0.08)) { $0.opacity(isActive && !isHeld ? 1 : 0) }
                 }
@@ -83,14 +84,15 @@ struct SeekBar: View {
                 $0.clipShape(Capsule().size(width: proxy.size.width, height: seen, anchor: .center))
             }
         }
-        // The handle says the playhead is held: only then, and not where the eyes are.
+        // The handle marks the place by its shape, for whom the colors of the two parts do
+        // not tell them apart. Held it grows; it does not answer to the eyes.
         .overlay(alignment: .leading) {
             Circle()
                 .fill(.white)
                 .overlay { Circle().strokeBorder(.black.opacity(0.45), lineWidth: 1) }
-                .frame(width: Self.handle, height: Self.handle)
-                .offset(x: width * fraction - Self.handle / 2)
-                .opacity(isHeld ? 1 : 0)
+                .frame(width: Self.handle.held, height: Self.handle.held)
+                .scaleEffect(isHeld ? 1 : Self.handle.rest / Self.handle.held)
+                .offset(x: width * fraction - Self.handle.held / 2)
                 .animation(.easeOut(duration: 0.08), value: isHeld)
                 .allowsHitTesting(false)
         }
@@ -125,6 +127,12 @@ struct SeekBar: View {
     }
     #endif
 
+    private func endScrub() {
+        guard origin != nil else { return }
+        origin = nil
+        onScrubEnded()
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
@@ -155,9 +163,13 @@ struct SeekBar: View {
                 )
                 .onChange(of: isHeld) { _, isHeld in
                     onHoldChanged?(isHeld)
-                    guard !isHeld, origin != nil else { return }
-                    origin = nil
-                    onScrubEnded()
+                    if !isHeld { endScrub() }
+                }
+                // Taken away while held, the bar is not told that the gesture is over: the
+                // film would stay paused where the drag had left it.
+                .onDisappear {
+                    onHoldChanged?(false)
+                    endScrub()
                 }
                 #if !os(visionOS)
                 .animation(.snappy(duration: 0.18), value: isHeld)

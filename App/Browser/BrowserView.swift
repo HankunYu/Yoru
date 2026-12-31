@@ -182,92 +182,15 @@ struct BrowserView: View {
             }
         }
         .navigationTitle(title)
-        .toolbar {
-            // Settings sits in its own glass group, apart from the browsing actions.
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
-            }
-            // Keeps the two glass groups apart; older toolbars have no groups to separate.
-            #if !os(visionOS)
-            if #available(iOS 26, *) {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            }
-            #endif
-            if selection != nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { selection = nil }
-                }
-            } else {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu("More", systemImage: "ellipsis") {
-                        Picker("View", selection: $viewMode) {
-                            Label("Grid", systemImage: "square.grid.2x2").tag(BrowserViewMode.grid)
-                            Label("List", systemImage: "list.bullet").tag(BrowserViewMode.list)
-                        }
-                        .pickerStyle(.inline)
-                        Picker("Sort By", selection: $sortOrder) {
-                            Label("Name", systemImage: "tag").tag(BrowserSortOrder.name)
-                            Label("Date", systemImage: "calendar").tag(BrowserSortOrder.date)
-                            Label("Size", systemImage: "internaldrive").tag(BrowserSortOrder.size)
-                        }
-                        .pickerStyle(.inline)
-                        Divider()
-                        Picker("Show", selection: $showsMediaOnly) {
-                            Label("All Files", systemImage: "doc.on.doc").tag(false)
-                            Label("Video and Audio Only", systemImage: "play.rectangle").tag(true)
-                        }
-                        .pickerStyle(.inline)
-                        Divider()
-                        if disc != nil {
-                            Button(
-                                showsDiscFiles ? "Show Titles" : "Show Files",
-                                systemImage: showsDiscFiles ? "opticaldisc" : "folder"
-                            ) { showsDiscFiles.toggle() }
-                        }
-                        if !showsTitles, shownItems.contains(where: { $0.kind == .folder || $0.kind == .file }) {
-                            Button("Select", systemImage: "checkmark.circle") { selection = [] }
-                        }
-                        if !isRoot {
-                            if let bookmark = bookmarks.bookmark(for: directory) {
-                                Button("Remove Bookmark", systemImage: "bookmark.slash") { bookmarks.remove(bookmark.id) }
-                            } else {
-                                Button("Bookmark This Folder", systemImage: "bookmark") {
-                                    bookmarks.add(directory, name: title)
-                                }
-                            }
-                        }
-                        if isLocal {
-                            Button("New Folder", systemImage: "folder.badge.plus") {
-                                enteredName = ""
-                                isNamingFolder = true
-                            }
-                        }
-                    }
-                    if isRoot {
-                        Button("Add Server", systemImage: "server.rack") { isAddingServer = true }
-                    }
-                    if isRoot {
-                        Button("Open Location", systemImage: "link") { isEnteringLocation = true }
-                    } else if isLocal {
-                        // Back to the top, which can be many folders up.
-                        Button("Home", systemImage: "house") { path = [] }
-                    } else {
-                        // On a server the top is the server's own. The path is rebuilt
-                        // rather than trimmed: a bookmark leads straight into a folder,
-                        // without the server as its first step.
-                        Button("Home", systemImage: "house") {
-                            if let server = currentServer {
-                                path = [BrowserItem(server: server)]
-                            }
-                        }
-                        .disabled(currentServer.map { $0.rootURL == directory } ?? true)
-                    }
-                    if isLocal {
-                        Button("Import", systemImage: "plus") { isImporting = true }
-                    }
-                }
-            }
-        }
+        .toolbar { toolbar }
+        #if os(visionOS)
+        // Has the title in the middle; the headset's own way is to put it at the left.
+        .toolbarRole(.navigationStack)
+        .toolbarTitleDisplayMode(.inline)
+        .ornament(
+            visibility: isOnTop ? .visible : .hidden, attachmentAnchor: .scene(.trailing), contentAlignment: .leading
+        ) { rail }
+        #endif
         .alert("New Folder", isPresented: $isNamingFolder) {
             TextField("Name", text: $enteredName)
             Button("Create") { createFolder() }
@@ -349,6 +272,148 @@ struct BrowserView: View {
             loadTask?.cancel()
             searchTask?.cancel()
         }
+    }
+
+    // MARK: - Buttons
+
+    #if os(visionOS)
+    /// The title in the middle; the search field takes the right end by itself, and
+    /// everything else is on the rail.
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Text(title)
+                .font(.title2.weight(.bold))
+                .lineLimit(1)
+        }
+    }
+
+    /// Whether this is the page shown: those under it in the stack are still there.
+    private var isOnTop: Bool { (path.last?.url ?? .documentsDirectory) == directory }
+
+    private var rail: some View {
+        SideRail {
+            RailGroup { settingsButton }
+            RailGroup {
+                if selection != nil {
+                    Button("Done", systemImage: "checkmark") { selection = nil }
+                } else {
+                    browsingButtons
+                }
+            }
+        }
+    }
+    #else
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        // Settings sits in its own glass group, apart from the browsing actions.
+        ToolbarItem(placement: .topBarTrailing) { settingsButton }
+        // Keeps the two glass groups apart; older toolbars have no groups to separate.
+        if #available(iOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        if selection != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Done") { selection = nil }
+            }
+        } else {
+            ToolbarItemGroup(placement: .topBarTrailing) { browsingButtons }
+        }
+    }
+    #endif
+
+    /// The same on every device: in the toolbar on iOS, which the iPhone Duo stands on
+    /// end at its right edge, and on the rail on visionOS.
+    @ViewBuilder private var browsingButtons: some View {
+        Menu("More", systemImage: "ellipsis") {
+            viewPickers
+            Divider()
+            discButton
+            if canSelect {
+                Button("Select", systemImage: "checkmark.circle") { selection = [] }
+            }
+            bookmarkButton
+            if isLocal {
+                Button("New Folder", systemImage: "folder.badge.plus") {
+                    enteredName = ""
+                    isNamingFolder = true
+                }
+            }
+        }
+        if isRoot {
+            Button("Add Server", systemImage: "server.rack") { isAddingServer = true }
+            Button("Open Location", systemImage: "link") { isEnteringLocation = true }
+        } else {
+            homeButton
+        }
+        if isLocal {
+            Button("Import", systemImage: "plus") { isImporting = true }
+        }
+    }
+
+    private var canSelect: Bool {
+        !showsTitles && shownItems.contains { $0.kind == .folder || $0.kind == .file }
+    }
+
+    @ViewBuilder private var viewPickers: some View {
+        Picker("View", selection: $viewMode) {
+            Label("Grid", systemImage: "square.grid.2x2").tag(BrowserViewMode.grid)
+            Label("List", systemImage: "list.bullet").tag(BrowserViewMode.list)
+        }
+        .pickerStyle(.inline)
+        Picker("Sort By", selection: $sortOrder) {
+            Label("Name", systemImage: "tag").tag(BrowserSortOrder.name)
+            Label("Date", systemImage: "calendar").tag(BrowserSortOrder.date)
+            Label("Size", systemImage: "internaldrive").tag(BrowserSortOrder.size)
+        }
+        .pickerStyle(.inline)
+        Divider()
+        Picker("Show", selection: $showsMediaOnly) {
+            Label("All Files", systemImage: "doc.on.doc").tag(false)
+            Label("Video and Audio Only", systemImage: "play.rectangle").tag(true)
+        }
+        .pickerStyle(.inline)
+    }
+
+    /// Between a disc's titles and its files; nothing in any other folder.
+    @ViewBuilder private var discButton: some View {
+        if disc != nil {
+            Button(
+                showsDiscFiles ? "Show Titles" : "Show Files",
+                systemImage: showsDiscFiles ? "opticaldisc" : "folder"
+            ) { showsDiscFiles.toggle() }
+        }
+    }
+
+    @ViewBuilder private var bookmarkButton: some View {
+        if !isRoot {
+            if let bookmark = bookmarks.bookmark(for: directory) {
+                Button("Remove Bookmark", systemImage: "bookmark.slash") { bookmarks.remove(bookmark.id) }
+            } else {
+                Button("Bookmark This Folder", systemImage: "bookmark") {
+                    bookmarks.add(directory, name: title)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var homeButton: some View {
+        if isLocal {
+            // Back to the top, which can be many folders up.
+            Button("Home", systemImage: "house") { path = [] }
+        } else {
+            // On a server the top is the server's own. The path is rebuilt
+            // rather than trimmed: a bookmark leads straight into a folder,
+            // without the server as its first step.
+            Button("Home", systemImage: "house") {
+                if let server = currentServer {
+                    path = [BrowserItem(server: server)]
+                }
+            }
+            .disabled(currentServer.map { $0.rootURL == directory } ?? true)
+        }
+    }
+
+    private var settingsButton: some View {
+        Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
     }
 
     /// Starts over looking through the subfolders, or stops when that is not asked for.

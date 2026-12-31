@@ -749,6 +749,13 @@ changes has been seen on the headset yet.
     test files came to 0.62 to 0.99, ordinary frames (24 from six films, and single
     eyes cut from the stereo files) to 0.38 at most. The line is drawn at 0.55, with a
     lead of 0.25 over the other pair of halves.
+  - That took test cards and gradients for stereo (2026-12-29): upright bars are alike
+    in both halves. So the detail has to be alike as well, with what all lines have in
+    common taken out (`likenessOfDetail`, 0.3 or more). Measured again: 216 frames of
+    nine flat files gave 48 wrong ones before (all of two test cards) and none now; all
+    84 pairs cut from flat films with 1 to 3.5% between the eyes were still found, and
+    the stereo test files as before. Left: a slanted gradient still passed in one frame
+    of six.
   - The projection is read from the proportions: an eye that is square is 180°, one
     twice as wide as high 360°; a single picture twice as wide as high is 360° only
     when its top and bottom rows are each of one brightness (the poles). Half packing
@@ -1270,12 +1277,13 @@ headset; the configuration file editor stays.
   beside it. Going from one page to another is one pinch and nothing is pushed. The
   list has the categories, the three configuration files and About, which on iOS are
   sections of the root form. iOS keeps its form and its navigation.
-- **The pages are shared, the controls are by platform.** A page is written once from
-  `SettingsPage`, `SettingsSection`, `SettingChoice`, `SettingSlider` and plain
-  toggles and buttons. On iOS these are a form, sections, pickers and the system's
-  slider, as before. On the headset they are a column of groups with the app's own
-  controls: a toggle is a row with a drawn switch, a choice is its values side by
-  side under the label, a button is a row lit as a row.
+- **All of it is the system's (user, 2026-12-29).** The first version drew its own list,
+  switches, sliders, and choices side by side; on the headset the user found many
+  problems with it and asked for the system's way. Now it is a `NavigationSplitView`, and
+  the pages are the same forms, toggles, menus and sliders as on iOS, without the app's
+  dark ground (`settingsBackground`). The player's side panel followed (next section).
+  What asks before it deletes or restores is an alert with a Cancel of its own, on iOS
+  too: a `confirmationDialog` shown as a popover leaves it out (the user missed it).
 - **Space & Gestures** takes the place of Gestures on the headset:
   - what the headset alone has: Hand Gestures and Dark Surroundings (the same two
     switches the player's Space page has), and Restore Automatic Formats, which
@@ -1287,13 +1295,90 @@ headset; the configuration file editor stays.
     no use for. Their options stay in the file and are simply not offered.
   - Fast Seek Bar is on the Playback page here, there being no touch-gesture page
     for it to be on.
-- **What stays the system's**: the shaders' pages (lists that are reordered, deleted
-  from and pushed into, a file importer) and the text editor of a configuration file
-  or a shader. They stand on the window's glass like the other pages, but their rows
-  and bars are lit the system's way. Open: whether the shaders' pages are redrawn.
 
-Checked in the simulator by pictures of every page in zh-Hans. Not checked: pinching
+Checked in the simulator by pictures of every page (zh-Hant, 2026-12-29). Not checked: pinching
 anything, the confirmation, other languages, the headset.
+
+### The player's panel from the system's parts (user, 2026-12-29)
+
+After the settings, the panel, the playlist and the tracks went the same way. This
+takes back the app's own controls and highlight described in earlier sections.
+
+- **The panel** is a `Form` in sections (`PanelSection`), with the system's toggles,
+  sliders, menus and stepper; its five pages are a segmented picker, which has the room
+  at 640 points. It is 680 high, 600 over a picture. iOS keeps its rows: the shared rows
+  (`SliderRow`, `PanelPicker`, `DelayRow`, `Row`) differ by platform inside.
+- **Space, the format on one page** (the user, with Codex, 2026-12-29): setting 180° and
+  side by side took two pages and the way back between them. Now "Video Format" is one
+  line and one page further in (`FormatChoices`): the six projections as the drawn tiles
+  the user picked, the stereo layout under them as the system's segments, both always in
+  their place; under both, what only some of them can be set to, then "Restore
+  Automatic". What each part rests on stands at the right of its heading, no longer on
+  the first face. Choosing 180° does not choose side by side with it: 180° comes in one
+  picture and top-bottom too, and it would be kept as the user's choice over what the
+  file is read as. The panel is 600 high with the picture away too (it was 680): going
+  from flat to 180° moved the layout's buttons 115 points up, now 34, which is the bar's
+  own move. Run in the simulator from code, not by pinching.
+- **Playlist, chapters, file info**: the system's list and form.
+- **Tracks**: still a popover the bar presents (`TrackChoices`), with the system's list
+  in it: the system's menu does not tell when it is open, and the bar would leave with
+  it. Track names say the language and the format in words (中文 · SRT), on iOS too.
+- **Quiet buttons** (`quietButton`): a bordered button takes the app's accent as its
+  fill, white on pale yellow; these are given a faint white instead.
+- **A panel each for the list and the settings** (the user, on the headset): they were
+  one panel of two sizes, and its glass jumped from one to the other. Now each is an
+  ornament of its own (`PanelOrnament`), 480 × 560 and 640 × 600,
+  made when it is opened and faded both ways; file info is part of the settings'. They
+  stand in the same place, so one is open at a time, and so with the tracks' popover. A
+  second pinch on the gear or the list button closes what it opened (`togglePanel`).
+- **The panels' scrolling fades out** (the user: rows were cut hard at the edge):
+  `sidePanelScrollFade`, 44 points at the top and the bottom, each only as far as there
+  is more beyond it, so the first and the last row stand clear at the ends. The settings,
+  the list, file info and the tracks' popover have it; the iPhone's panels share it, which
+  had a fixed one at the bottom only.
+- `GazeControls` and `GazePlateStyle` are deleted. The bar's round buttons kept
+  `GazeHighlight` until the bar was redone, next.
+
+Checked in the simulator by pictures of every page (zh-Hant), and the iPhone's panel
+looked at after the change. Not checked: pinching anything, the highlight, the shader
+rows with many shaders, a fisheye file's page, other languages, the headset.
+
+### The bar gone over (user, with Codex, 2026-12-29)
+
+It stays one row, as the user picked it from three drawings. Two rows were considered for
+a longer seek bar and turned down: at 700 points a point is still 10 s of a two-hour
+film, and fine positioning is there already, by a pinch on the picture moved sideways
+(`swipe-seek-rate`, 0.15 s a point). The seek bar is for the large jumps.
+
+- 960 × 72 points (was 900 × 68); the seek bar is about 375 long (was 300).
+- **The system's highlight and styles** (the user): borderless round buttons.
+  `GazeHighlight` and `GazeButtonStyle` are deleted, so nothing of the app's own lights
+  up any more but the seek bar's thickness.
+- **What is open is seen on the bar**: the tracks, the list and the settings are the
+  system's `Toggle` as a button, a white disc with a dark symbol while open. No color is
+  needed to tell, and VoiceOver says it.
+- **Sliders in place of the gear** for the adjustments, with iOS's name for them: the gear
+  is the app's settings in the browser. Speed stays without a button of its own, in the
+  panel's Playback page; the bar is not to be crowded.
+- **Play is larger**, 28 points. It was meant to be 26 and was 20 like the rest: the
+  label style's own font, set further in, won over the one set on the button.
+- **The times are white.** In the system's secondary style they took the color of a
+  picture around the viewer and could hardly be read on blue. (That the time stood out
+  while the bar was held never worked, for the same reason as play's size; it is gone.)
+- **The glass is darkened** by 30% black. Measured in the simulator, white on the bar over
+  a picture all white: 2.5 to 1 with 18%, 3.4 with 30%; over all yellow 3.2 and 4.3.
+- **The seek bar**: 6 points at rest (was 4), and the white handle always there, 12
+  points at rest and 16 held, so that the place does not depend on telling the played
+  part's color from the rest.
+- **Taken away while held, the seek bar now ends the scrub** (`SeekBar.onDisappear`).
+  A scrub holds the film paused, and a view that is gone is not told that its gesture is
+  over. Found by reading (Codex); not seen to happen.
+- Put off until the user has tried it on the headset: a drag that slows as the hand moves
+  down, and the time over the handle while dragging.
+
+Checked in the simulator by pictures: over the room, over white, yellow, blue and black,
+with each of the three open. Not checked: the highlight, dragging, a second pinch on the
+tracks' button with its popover open.
 
 ### Leaving the space, and where the two windows stand then (user, 2026-12-27)
 
@@ -1397,6 +1482,36 @@ anything, the confirmation, other languages, the headset.
 - **Now:** they are an attachment of the picture's scene, 8 mm in front of the
   screen, as large as the window. Seen in the simulator: the message stays.
 - **Not checked:** the notice's buttons as an attachment, and the look on the headset.
+- **One capsule (user, 2026-12-29).** Over a flat picture the passing message did not
+  look as it does with a picture all around: its plate was a material, which shows on
+  visionOS only on glass, so that over the picture there was next to nothing behind the
+  white text. The message is now `OSDPill` in all three places (in the window, in the
+  space, over the bar), on the system's glass through `floatingSurface`, which the
+  notice over the picture takes too. `surface` stays for what lies on a window's own
+  glass. Seen in the simulator over a flat and a 180° picture.
+
+### The browser's buttons on a rail (user, 2026-12-29)
+
+- **Asked for:** a browser that looks at home on the headset, after the Photos app, with
+  the buttons on the right. Of three drawn candidates the user picked B: actions on a
+  rail outside the window's right edge, the search field kept at the window's top.
+- **`SideRail`** is an ornament at the scene's trailing edge, with the buttons the iPhone
+  Duo has at its right edge when unfolded (user): Settings on a capsule of its own, under
+  it More, Add Server and Open Location (Home below the top folder) and Import. They are
+  one list for both platforms, `BrowserView.browsingButtons`. While picking, the second
+  capsule has Done alone. A button is its symbol. Opening to its name was tried and
+  turned down by the user: the system does that for its tabs, not for buttons that act.
+  Another sorting, by View, Select and Add, was built first and turned down too.
+- **The system's effects on this page, to be judged (user, 2026-12-29):** the rail's
+  buttons are the system's borderless style, the tiles have the system's hover style in
+  their outline and no longer shrink when pinched, a disc's titles are plain buttons.
+  `GazeHighlight` is gone from the browser, the settings and the player's panel, and
+  since the bar was gone over from there too.
+- Each page of the stack has its own rail and only the one on top shows it.
+- The title is in the middle, by `.toolbarRole(.navigationStack)`: left alone, visionOS puts it at the
+  left, a `.principal` item too.
+- Seen in the simulator: the top folder and one below it. **Not
+  checked:** the highlight, the menus opening from the ornament, picking.
 
 ### Where a folder's list stands when it is made anew (user, 2026-12-27)
 
@@ -1443,6 +1558,63 @@ documentation and the sources:
 
 Nothing decided.
 
+### Future work — HDR in the headset (user, 2026-12-28)
+
+The user wants faithful HDR playback that preserves the source's contrast
+advantage within the headset's display range. Preserve the intended exposure,
+near-black separation, midtone contrast, highlight detail and color. Keep
+this separate from the Native Video Material memory probe.
+
+First establish what each playback path does to a known signal. Check video
+range, transfer function, primaries, reference white and every tone-mapping
+stage. Compare the same shots against a trusted HDR reference. Where the
+display cannot reproduce the full range, assess how much compression is
+needed to retain detail without flattening the picture or darkening ordinary
+objects. Keep both eyes consistent and check stability across head motion,
+scene cuts and changes in playback quality. Leave diffuse white and the
+mapping curve open until these checks identify a specific problem.
+
+Apple describes [2× headroom for Compositor Services](https://developer.apple.com/videos/play/wwdc2023/10089/).
+Blackmagic's [immersive workflow, pp. 28–31](https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_Immersive_Workflow_Guide.pdf#page=28)
+uses 108 nits for Vision Pro monitoring and delivery. Neither establishes
+54 nits as the white level of Yoru's RealityKit output. Keep the experiment
+in relative units until the actual viewing path is measured.
+
+### Future work — viewing surroundings (user, 2026-12-28)
+
+Let viewers choose whether the room remains visible around a 180° picture.
+Explore dimming passthrough for HDR playback and a virtual cinema for flat
+and stereoscopic screens. Keep viewing preferences separate from the file's
+projection, eye layout and HDR mapping. These are design notes.
+
+- A window can request [semiDark](https://developer.apple.com/documentation/swiftui/surroundingseffect/semidark)
+  or [dark](https://developer.apple.com/documentation/swiftui/surroundingseffect/dark)
+  in Shared Space. Try an optional automatic preference during HDR playback.
+  Clear the request when leaving playback. No need to open an immersive
+  space just to dim the room.
+- For 180°, keep the opaque hemisphere. Offer the room, a dimmed room
+  (mixed immersion with [custom dimming](https://developer.apple.com/documentation/swiftui/surroundingseffect/dim%28intensity%3A%29))
+  or the existing black surround (full immersion). Remember this choice
+  separately from the flat screen. Check that gestures miss the uncovered
+  room, including after tilting or recentering. A complete 360° sphere has
+  no uncovered area. Provide a separate way to look outside.
+- Enter a virtual cinema by explicit choice. Start with a dark theater and
+  an adjustable screen in the existing space. Compare it with a plain black
+  surround and [system environments](https://developer.apple.com/videos/play/wwdc2025/290/).
+  Keep the screen's video signal unchanged during lighting transitions.
+  Check playback, pause, seeking, end of file and dismissal for abrupt
+  brightness changes and stale dimming requests.
+- Explore subtle light from the screen while the room remains visible.
+  In Shared Space, try a soft glow within the player bounds. In mixed
+  immersion, compare a glow behind the screen with a translucent patch
+  aligned to a [detected wall or floor](https://developer.apple.com/documentation/visionos/placing-content-on-detected-planes).
+  Fade it out when placement is uncertain. The system's
+  [passthrough tint](https://developer.apple.com/documentation/swiftui/surroundingseffect/colormultiply%28_%3A%29)
+  affects the whole view. Apple's [video reflections](https://developer.apple.com/documentation/visionos/enabling-video-reflections-in-an-immersive-environment)
+  use materials in a virtual environment. Test the effect separately from
+  HDR mapping, with a fixed video signal, subtle temporal smoothing and
+  an off switch.
+
 ### Wanted after the basics (user, 2026-12-25)
 
 Beyond the viewing features the app should have anyway, the user wants two things on
@@ -1457,3 +1629,198 @@ Until then the basics only have to leave room for them: input reaches the player
 through the same virtual keys whatever produces it, and the immersive scene is built so
 that something can stand around the screen.
 
+
+### Screen lighting (2026-12-28)
+
+On visionOS 27 the picture in the window can light the real surfaces near it, by
+[physical space lighting](https://developer.apple.com/videos/play/wwdc2026/279/?time=433).
+The user wants the picture to look like a screen that gives off light: brightest at the
+screen, gone within some tens of centimeters. Screen Lighting is on the Space page while
+the picture is in the window, off by default. How it is done now is under "Yoru window
+trial with 40 point lights" below.
+
+- **Only in the window (user, 2026-12-28).** The first version was tied to the space,
+  where the user cannot move the picture. Two spotlights there, one projector behind or
+  in the window's plane, and the test menu with red lights and patterns were taken out
+  again: the beams reached too far and did not look like light from a screen.
+- **FrameTargetHost** hands a frame to the sampler at most 15 times per second after mpv
+  has drawn it. That frame is presented once the read has finished, later frames wait
+  behind it, and mpv's thread never waits. The extra delay under load is not measured.
+- At serious thermal pressure eight lamps are left, at critical none.
+- **Dim Room** belongs to the space, not to the lamps: it asks for 0.3 dimming of the
+  room around a flat screen there, when the surroundings are not dark already. Off by
+  default and not remembered.
+
+### Native passthrough comparison (2026-12-28)
+
+The user found the B2 beam too long. Spikes/LightProbe is an isolated
+visionOS 27 window (Yoru Light). Run xcodegen generate in that directory.
+The supplied silent SDR chart can be rebuilt with sh make-reference.sh.
+Compare the same screen at the same distance in four modes.
+
+- Original disables VideoPlayerComponent.isPassthroughTintingEnabled.
+- Native enables it on AVPlayer, as in [WWDC23](https://developer.apple.com/videos/play/wwdc2023/10081/?time=605).
+- Samples enables it on AVSampleBufferVideoRenderer, feeding decoded BGRA
+  images from AVPlayerItemVideoOutput. No mpv bridge or HDR conversion is
+  under test here.
+- Yoru disables tinting and uses the B2 lamp, default strength and production
+  Metal kernels. It omits temporal smoothing for the static comparison.
+
+Cycle full-screen warm red and blue, split colors, reversed halves, gray and
+black by default. The chart button holds the orange/blue plateau with playback
+running. The moon requests semiDark independently. The first device test
+showed no obvious native tint and unresponsive controls. A simulator sample
+found repeated layout and scaling. RealityView now only records the pending
+size, and playback applies scale changes once outside that callback. The
+LightProbeUITests simulator test tapped all modes, chart and moon successfully.
+Native playback now detaches the pixel-buffer output when unused. Look for local
+spill on nearby surfaces versus tint across the room. Debug launch argument
+--cycle switches modes every four seconds. Both device and simulator builds
+passed. The simulator logged frames in both custom paths. The probe was
+installed separately. Actual tint, spatial falloff and sample-renderer parity
+still need a headset comparison.
+
+### Earlier local spill trials (Yoru Light)
+
+The staggered and regular point arrays had inconsistent visible output
+and did not produce the intended directional edge spill. The subsequent
+mixed-space trial overlaid reconstructed plane polygons. The user rejected
+the headset appearance. Both trials were removed, including world sensing.
+
+### Inset edge spotlights (Yoru Light)
+
+The earlier projector comparison uses 底边白. 四边白 adds the other edges.
+底边色 and 四边色 use the same geometry with smoothed 8 × 5 video samples
+at up to 15 Hz. 原画 is off and 单灯 retains the original B2 comparison.
+The first symmetric mask left a dark gap between the spill and the screen.
+
+EdgeLights now splits each edge into equal segments, targeting a pitch
+of at most twice the effective inset, capped at six lamps per edge.
+The axes tilt 25 degrees toward the viewer. EdgeFan computes a signed
+0–50 degree rolloff strongest at the screen plane and intersects each ray
+with the plane through the corresponding edge, perpendicular to the screen.
+Adjacent segments have complementary fades before incidence compensation.
+The radius slider sets a minimum, extended when necessary for overlap.
+The inset (16 cm default) moves the video sample strip and the lamps.
+Alignment assumes contact with the screen edge. Gaps and intersections
+can change the footprint because shared space provides no table coordinates.
+
+The device build was installed. Mac Metal tests at 82 × 46 cm found a
+center-column mask peak at 0.79 degrees, equal contributions at a seam
+and zero beyond the edge. Verify the projector V convention with 翻转,
+uniformity, left/right video mapping, and thermals on the headset.
+No production player changes.
+
+### Fixed white point strip B (Yoru Light)
+
+The original 16-emitter, 3 cm inset, 18 cm radius strip was barely
+visible on the simulator's virtual floor. The revised 底灯带 uses eight
+white PointLightComponent.SurroundingsLight emitters across the window
+width, 10 cm inset, 30 cm radius, exponent 2 and 1000 lm/m at 1×. Changing
+the count redistributes flux. 四边灯带 keeps an inset perimeter. Counts
+are requested lights, not proof that every lamp affects a receiver.
+
+### Virtual receiver test (Yoru Light, visionOS 27.3 simulator)
+
+虚拟地面 defaults off. When enabled it fits a smaller screen, floor and
+rear wall into the window. The matte gray SimpleMaterial receivers move
+with the screen. Height is relative to the lower edge, −10 to +15 cm.
+红灯 is an independent 1000 lm point 12 cm above the lower edge. It also
+works as a control with the virtual receivers disabled.
+
+After installing the Debug build, keep the simulator viewpoint fixed with
+the bottom edge visible. From Spikes/LightProbe run
+`sh capture-bench.sh <simulator-UDID> <output-directory>`. The --bench
+file reader is compiled only for simulator debug builds. Each height gets
+its own lights-off reference. The script relaunches the simulator probe.
+
+- Red and projected white spotlights both lit the virtual floor. The latter
+  produced two lobes. At 16 and 24 lights the visible strip was incomplete.
+  Eight gave better coverage in this simulation.
+- With the new defaults and floor flush, the central 860-pixel band of a
+  3840 × 2160 capture gained about 33 red-channel codes at the edge and
+  18, 9 and 3 at 60, 100 and 150 pixels forward. These are screenshot
+  differences. They do not measure luminance or physical room lighting.
+- At +6 cm slight scalloping appeared. At +9 cm individual spots were
+  obvious. At +10 and +12 cm the top surface lost the strip near the
+  intersection. The light positions remain fixed during the sweep.
+- Test hardware separately with 虚拟地面 off. Compare 原画, 红灯 and 底灯带.
+  Room brightness, light limits, hotspots and frame pacing remain unverified.
+
+### Video-driven point strips (Yoru Light)
+
+The probe now starts with 双色 and 跟随画面. Tap 跟随画面 to switch to
+固定白光 for the same strip. Both strips read the 8 × 5 linear RGB grid
+at up to 30 Hz. Each lamp bilinearly samples its own position in the video
+after a 55 ms exponential filter. Peak channel scales the lamp intensity,
+and normalized RGB is sRGB-encoded for UIColor. Near-black samples disable
+their lamps. Switching modes or charts discards pending samples.
+
+The four-edge count now means total lights, split into pairs by aspect
+ratio. Eight total restored both colors on the simulated floor, where
+eight per horizontal edge plus side lamps had lost most of the right side.
+The bottom-only count remains independent. The capture script includes
+split, fixed-white and black references. In the simulator the left side
+gained mostly red and the right mostly blue. The black floor sample matched
+lights off. Verify actual color, latency and brightness on hardware. This
+probe uses AVPlayer's SDR output and leaves the production player unchanged.
+
+### Yoru window trial with 40 point lights
+
+On visionOS 27 enable Screen Lighting in Viewing and leave Watch in the
+Space off. RoomLighting takes the colors, PointStrip holds the lamps. LightProbe has
+its own older copies of the strip and the kernels, with the sliders and the grid.
+The window uses twelve lights each on top and bottom and eight on each side.
+Flux per meter stays constant as the spacing changes.
+The window uses the existing strength slider, zero lamp inset and a 30 cm
+radius. The falloff exponent is back to 2 after testing 1.
+Serious thermal pressure reduces the budget to eight and critical
+disables lighting.
+
+The colors come from 48 places along each edge of the left eye, up to 15 times per
+second, smoothed over 55 ms in linear RGB. The i/48 grid includes every lamp center in
+both the 40-light and eight-light layouts. A paused resize reuses the samples.
+
+**How a lamp's color and brightness are made (user, 2026-12-29).** Before, the single
+pixel at the edge gave both, and the lamp was as bright as the pixel in linear light:
+dark scenes gave next to nothing, and a dot could make one lamp flare up.
+
+- The hue is that of the single pixel, as the user asked: neighbors do not blend. Only
+  where the pixel is far darker than what is around it the hue around it is taken.
+- The brightness is the mean of a tenth of the edge by a tenth of the picture's depth.
+- `PointStrip.curve` raises it to the power of 0.7, so that 10 % gray gives 4 % light in
+  place of 1 %, and white stays as it was. HyperHDR's defaults come to about the same
+  (averages in linear light, then sRGB raised to 1.5). Philips' patents warn of the other
+  side: lamps that stand out in dark scenes (US7894000). It fades out just above black,
+  and black gives no light at all. The user tried it on the headset and kept 0.7.
+- Red and blue still get up to 30 % more: min(1.30, Y^(-0.12)) with Rec. 709 weights on
+  the hue at unit peak.
+
+**Black bars in the file** left the upper and lower lamps dark. `findBlackBars` goes in
+from each side along four lines, `BlackBars` decides. The least depth of both sides
+counts, so that a dark part of the picture does not pass for a bar. The lines from above
+and below keep clear of the middle for the subtitles. The first size is taken at once,
+another one after it has been seen for two seconds, a black picture changes nothing.
+The lamps stay on the edge of the window and take the color of the picture's own edge.
+A subtitle reaching the outer fifths for over two seconds counts as picture until it is
+gone for as long. Hyperion does it in much the same way.
+
+Checked with synthetic pictures on the Mac's GPU (seams, bars, subtitles, single dots,
+side by side and over under, HDR highlights) and by `BlackBarsTests`. Not yet judged on
+the headset: evenness, thermal cost, and whether more than eight lamps reach
+one surface, given the incomplete coverage in the simulator probe.
+
+### Window strip gain comparison
+
+The strip gives 3000 lm per meter of edge at slider setting 1, three times
+the probe's 1×. The default 0.7 is the probe's gain 2.1. A temporary simulator-only matte floor and wall
+were removed after testing. No virtual receivers shipped to the headset.
+
+The 36 s SDR test clip cycled through dim brown, orange and blue halves,
+swapped halves, a moving light patch, white and black. The app logged
+24 lights, 55 cm screen width and gains 0.7 and 2.1 in the comparison
+runs. Against matched lights-off screenshots, the mean largest channel
+increase in a 1080 × 20 pixel floor strip rose from 5.5 to 15.4 for the
+split chart, 8.0 to 21.8 for white and 0.7 to 1.6 for dim brown. Black
+stayed at zero. The right side gained less than the left even on white.
+Check uniformity and dark scenes separately on hardware.

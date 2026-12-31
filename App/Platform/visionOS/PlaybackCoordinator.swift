@@ -46,6 +46,32 @@ final class PlaybackCoordinator {
     var darkensSurroundings = UserDefaults.standard.bool(forKey: "darkensSurroundings") {
         didSet { UserDefaults.standard.set(darkensSurroundings, forKey: "darkensSurroundings") }
     }
+    /// Whether the room is dimmed while it is seen around the screen in the space.
+    var dimsRoom = false
+    /// Whether the picture in the window lights the real surfaces near it.
+    var screenLighting = UserDefaults.standard.bool(forKey: "screenLighting") {
+        didSet { UserDefaults.standard.set(screenLighting, forKey: "screenLighting") }
+    }
+    var lightStrength: Float = UserDefaults.standard.object(forKey: "lightStrength") as? Float ?? 0.7 {
+        didSet { UserDefaults.standard.set(lightStrength, forKey: "lightStrength") }
+    }
+    var thermalState = ProcessInfo.processInfo.thermalState
+
+    /// Whether the real room is seen around a flat screen in the space.
+    var showsRoom: Bool {
+        place == .space && isSpaceOpen && session != nil && !presentation.isImmersive && !darkensSurroundings
+    }
+
+    /// The lamps the picture in the window may have now, nil for none.
+    var lightBudget: LightBudget? {
+        guard screenLighting, place == .window, session != nil, !presentation.isImmersive else { return nil }
+        switch thermalState {
+        case .critical: return nil
+        case .serious: return .reduced
+        default: return .full
+        }
+    }
+
     /// Whether a fist or an open hand held up in the space pauses and plays.
     var usesHandPoses = UserDefaults.standard.object(forKey: "usesHandPoses") as? Bool ?? true {
         didSet {
@@ -57,6 +83,7 @@ final class PlaybackCoordinator {
     private(set) var isSpaceOpen = false
 
     let output = TextureOutput()
+    @ObservationIgnored let lighting: RoomLighting
     @ObservationIgnored let stage: SpaceStage
     @ObservationIgnored private let tracking = HeadsetTracking()
 
@@ -114,6 +141,7 @@ final class PlaybackCoordinator {
     private static let stereoFilter = "@yoru-stereo"
 
     init() {
+        lighting = RoomLighting(host: output.host)
         stage = SpaceStage(tracking: tracking)
         output.onTargetChange = { [weak self] in self?.session?.player?.outputTexturesChanged() }
         picture.onChange = { [weak self] old in self?.presentationChanged(from: old) }
@@ -580,6 +608,7 @@ final class PlaybackCoordinator {
     private func stop(_ session: PlayerSession) {
         startup?.cancel()
         startup = nil
+        lighting.stop()
         self.session = nil
         let pending = teardown
         teardown = Task { [output] in
@@ -624,6 +653,7 @@ final class PlaybackCoordinator {
             }
             return true
         case .playbackRestart:
+            lighting.playbackRestarted(paused: session?.model.isPaused == true)
             if let asked {
                 Log.scene("The file plays, \(Self.milliseconds(since: asked)) ms after it was asked for")
                 self.asked = nil
@@ -668,6 +698,7 @@ final class PlaybackCoordinator {
         }
         Log.scene("Changing to another file of the folder in the running player: its picture is known, playback \(playback)")
         current = target
+        lighting.fileChanged()
         output.fileChanged()
         pace.fileChanged(in: session.player)
         applyStereoTag()

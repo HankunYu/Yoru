@@ -354,8 +354,8 @@ private struct BrowserCellLayout<Cover: View, Detail: View>: View {
                 .padding(.horizontal, 2)
             }
             #if os(visionOS)
+            // Room about the tile for the light when it is looked at (`BrowserList`).
             .padding(8)
-            .modifier(GazeHighlight(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)))
             #endif
         }
     }

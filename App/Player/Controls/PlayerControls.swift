@@ -362,8 +362,8 @@ struct GlassCircleButtonStyle: ButtonStyle {
             .surface(in: .circle, isInteractive: true)
             #if os(visionOS)
             // Lit as the circle it is.
-            .modifier(GazeHighlight(shape: Circle(), target: .round))
             .contentShape(Circle())
+            .hoverEffect()
             #endif
             .opacity(configuration.isPressed ? 0.7 : 1)
     }

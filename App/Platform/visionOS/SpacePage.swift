@@ -1,30 +1,29 @@
 import SwiftUI
 
 /// The settings panel's page for what only the headset has: how the picture is watched
-/// in the space, and what the file's frames are taken for.
+/// in the space, and what the file's frames are taken for. Sections of the panel's form.
 ///
-/// The second is found out by itself and seldom changed, so it is two lines that say
-/// what it is and what that rests on; choosing another is a page further in.
+/// The second is found out by itself and seldom changed, so it is one line that says
+/// what it is; choosing another, and what each part rests on, is a page further in.
 struct SpacePage: View {
     @Environment(PlaybackCoordinator.self) private var coordinator
-    @State private var detail: PresentationPart?
+    @State private var choosesFormat = false
 
     var body: some View {
-        switch detail {
-        case nil: home
-        case .projection: ProjectionChoices { detail = nil }
-        case .layout: LayoutChoices { detail = nil }
+        if choosesFormat {
+            FormatChoices { choosesFormat = false }
+        } else {
+            home
         }
     }
 
     @ViewBuilder private var home: some View {
         let presentation = coordinator.presentation
         let isInSpace = coordinator.place == .space
-        VStack(alignment: .leading, spacing: 10) {
-            SpaceHeading(title: "Viewing")
+        Section("Viewing") {
             if !presentation.isImmersive {
                 SpaceToggle(
-                    title: "Watch in the Space", detail: String(localized: "The picture stays flat"), symbol: "visionpro",
+                    title: "Watch in the Space", detail: "The picture stays flat", symbol: "visionpro",
                     isOn: Binding(get: { isInSpace }, set: { coordinator.setPlace($0 ? .space : .window) })
                 )
             }
@@ -35,100 +34,139 @@ struct SpacePage: View {
                         isOn: Binding(get: { coordinator.darkensSurroundings }, set: { coordinator.darkensSurroundings = $0 })
                     )
                 }
+                if coordinator.showsRoom {
+                    SpaceToggle(
+                        title: "Dim Room", symbol: "moon.haze",
+                        isOn: Binding(get: { coordinator.dimsRoom }, set: { coordinator.dimsRoom = $0 })
+                    )
+                }
                 SpaceToggle(
                     title: "Hand Gestures", symbol: "hand.raised",
                     isOn: Binding(get: { coordinator.usesHandPoses }, set: { coordinator.usesHandPoses = $0 })
                 )
             }
-
-            SpaceHeading(title: "Video Format") {
-                // Only where there is something of the user's to let go of.
-                if !coordinator.chosenParts.isEmpty {
-                    Button {
-                        coordinator.restoreAutomaticPresentation()
-                    } label: {
-                        Label("Restore Automatic", systemImage: "arrow.uturn.backward")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .background(.white.opacity(0.1), in: .capsule)
-                            .foregroundStyle(.primary)
-                    }
-                    .buttonStyle(GazePlateStyle(cornerRadius: 22))
-                }
+            if #available(visionOS 27, *), !presentation.isImmersive, !isInSpace {
+                ScreenLightingControls(coordinator: coordinator)
             }
-            .padding(.top, 8)
-            FormatSummary(
-                glyph: .projection(presentation.projection), title: "Projection",
-                source: PresentationNames.source(of: .projection, in: coordinator.picture), value: PresentationNames.name(of: presentation.projection)
-            ) { detail = .projection }
+        }
+        Section {
+            FormatSummary(presentation: presentation) { choosesFormat = true }
             if let undrawn = coordinator.undrawnProjection, coordinator.source(of: .projection) != .choice {
                 Label("This file says its projection is “\(undrawn)”, which Yoru cannot show yet.", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
             }
-            FormatSummary(
-                glyph: .layout(presentation.layout, swapsEyes: presentation.swapsEyes), title: "Stereo Layout",
-                source: PresentationNames.source(of: .layout, in: coordinator.picture), value: PresentationNames.summary(of: presentation)
-            ) { detail = .layout }
         }
     }
 }
 
 // MARK: - Further in
 
-/// The surfaces to choose from, each always in its place, and under them what the
-/// chosen one is set to.
-private struct ProjectionChoices: View {
+/// The whole format on one page: the surface, then how the eyes are packed on it, so that
+/// setting both takes no way back between them. Those two never move; what only some of
+/// their values can be set to comes under both. Each choice shows at once.
+private struct FormatChoices: View {
     @Environment(PlaybackCoordinator.self) private var coordinator
     let back: () -> Void
 
     var body: some View {
-        let projection = coordinator.presentation.projection
-        VStack(alignment: .leading, spacing: 12) {
-            SpaceBackRow(title: "Projection", back: back)
+        let presentation = coordinator.presentation
+        Section {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
                 ForEach(ProjectionKind.allCases) { kind in
-                    SpaceTile(
-                        glyph: .projection(Projection(kind)), title: Self.shortName(of: kind), isChosen: projection.kind == kind
-                    ) {
-                        choose(kind)
+                    ProjectionTile(kind: kind, isChosen: presentation.projection.kind == kind) {
+                        coordinator.picture.choose(kind)
                     }
-                    .accessibilityLabel(PresentationNames.name(of: kind))
                 }
             }
-            switch projection {
-            case .fisheye(let fieldOfView):
-                SpaceHeading(title: "Field of View") {
-                    if let declared = declaredField {
-                        Text("Detected: \(declared.formatted())°")
-                            .font(.subheadline)
-                    }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        } header: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    Button("Space", systemImage: "chevron.left", action: back)
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.circle)
+                        .quietButton()
+                    Text("Video Format")
                 }
-                HStack(spacing: 8) {
-                    ForEach(fields(with: fieldOfView), id: \.self) { field in
-                        GazeOption(title: "\(field.formatted())°", isChosen: field == fieldOfView) {
-                            update { $0.projection = .fisheye(fieldOfView: field) }
-                        }
-                    }
-                }
-            case .cubemap(let faces, let inset) where faces != .equiAngular:
-                SpaceHeading(title: "360° Cubemap")
-                SpaceToggle(
-                    title: "Top and Bottom Faces Turned",
-                    isOn: Binding(
-                        get: { faces == .turned },
-                        set: { isTurned in update { $0.projection = .cubemap(isTurned ? .turned : .standard, inset: inset) } }
-                    )
-                )
-            case .cubemap:
-                // The whole name of what its tile says in short.
-                SpaceHeading(name: PresentationNames.name(of: .equiAngularCubemap))
-            default:
-                EmptyView()
+                PartHeader(title: "Projection", part: .projection)
             }
         }
+        Section {
+            Picker("Stereo Layout", selection: binding(\.layout)) {
+                ForEach(StereoLayout.allCases) { layout in
+                    Text(PresentationNames.name(of: layout)).tag(layout)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        } header: {
+            PartHeader(title: "Stereo Layout", part: .layout)
+        }
+        if hasDetails(presentation) {
+            Section {
+                projectionDetails(presentation.projection)
+                if presentation.layout != .mono { layoutDetails(presentation) }
+            }
+        }
+        // Only where there is something of the user's to let go of.
+        if !coordinator.chosenParts.isEmpty {
+            Section {
+                Button("Restore Automatic") { coordinator.restoreAutomaticPresentation() }
+            }
+        }
+    }
+
+    private func hasDetails(_ presentation: Presentation) -> Bool {
+        if presentation.layout != .mono { return true }
+        return switch presentation.projection {
+        case .fisheye: true
+        case .cubemap(let faces, _): faces != .equiAngular
+        default: false
+        }
+    }
+
+    @ViewBuilder private func projectionDetails(_ projection: Projection) -> some View {
+        switch projection {
+        case .fisheye(let fieldOfView):
+            Picker(selection: Binding(
+                get: { fieldOfView }, set: { field in coordinator.picture.update { $0.projection = .fisheye(fieldOfView: field) } }
+            )) {
+                ForEach(fields(with: fieldOfView), id: \.self) { field in
+                    Text(verbatim: "\(field.formatted())°").tag(field)
+                }
+            } label: {
+                Text("Field of View")
+                if let declared = declaredField {
+                    Text("Detected: \(declared.formatted())°")
+                }
+            }
+        case .cubemap(let faces, let inset) where faces != .equiAngular:
+            Toggle("Top and Bottom Faces Turned", isOn: Binding(
+                get: { faces == .turned },
+                set: { isTurned in coordinator.picture.update { $0.projection = .cubemap(isTurned ? .turned : .standard, inset: inset) } }
+            ))
+            .tint(Theme.accent)
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Each eye whole or squeezed, and which comes first.
+    @ViewBuilder private func layoutDetails(_ presentation: Presentation) -> some View {
+        let isAcross = presentation.layout == .sideBySide
+        Picker(isAcross ? "Each Eye’s Width" : "Each Eye’s Height", selection: binding(\.packing)) {
+            Text(isAcross ? "Full Width" : "Full Height").tag(Packing.full)
+            Text(isAcross ? "Half Width" : "Half Height").tag(Packing.half)
+        }
+        Toggle(isOn: binding(\.swapsEyes)) {
+            Text("Swap Eyes")
+            Text(verbatim: PresentationNames.eyeOrder(of: presentation))
+        }
+        .tint(Theme.accent)
     }
 
     private var declaredField: Double? { coordinator.picture.readFisheyeField }
@@ -139,227 +177,97 @@ private struct ProjectionChoices: View {
             .reduce(into: []) { if $0.last != $1 { $0.append($1) } }
     }
 
-    private func choose(_ kind: ProjectionKind) {
-        coordinator.picture.choose(kind)
-    }
-
-    private func update(_ change: (inout Presentation) -> Void) {
-        coordinator.picture.update(change)
-    }
-
-    private static func shortName(of kind: ProjectionKind) -> String {
-        switch kind {
-        case .cubemap: String(localized: "Cubemap")
-        case .equiAngularCubemap: String(localized: "EAC")
-        default: PresentationNames.name(of: kind)
-        }
-    }
-}
-
-/// How the eyes are packed: one of three layouts, then each eye whole or squeezed,
-/// then which comes first. Three kinds of choice, each drawn as what it is.
-private struct LayoutChoices: View {
-    @Environment(PlaybackCoordinator.self) private var coordinator
-    let back: () -> Void
-
-    var body: some View {
-        let presentation = coordinator.presentation
-        VStack(alignment: .leading, spacing: 12) {
-            SpaceBackRow(title: "Stereo Layout", back: back)
-            HStack(spacing: 12) {
-                ForEach(StereoLayout.allCases) { layout in
-                    SpaceTile(
-                        glyph: .layout(layout, swapsEyes: presentation.swapsEyes), title: PresentationNames.name(of: layout),
-                        isChosen: presentation.layout == layout, glyphScale: 1.3
-                    ) {
-                        update { $0.layout = layout }
-                    }
-                }
-            }
-            if presentation.layout != .mono {
-                let isAcross = presentation.layout == .sideBySide
-                SpaceHeading(title: isAcross ? "Each Eye’s Width" : "Each Eye’s Height")
-                HStack(spacing: 16) {
-                    GazeOption(
-                        title: isAcross ? String(localized: "Full Width") : String(localized: "Full Height"),
-                        isChosen: presentation.packing == .full
-                    ) {
-                        update { $0.packing = .full }
-                    }
-                    GazeOption(
-                        title: isAcross ? String(localized: "Half Width") : String(localized: "Half Height"),
-                        isChosen: presentation.packing == .half
-                    ) {
-                        update { $0.packing = .half }
-                    }
-                }
-                SpaceToggle(
-                    title: "Swap Eyes", detail: PresentationNames.eyeOrder(of: presentation),
-                    isOn: Binding(get: { presentation.swapsEyes }, set: { swaps in update { $0.swapsEyes = swaps } })
-                )
-            }
-        }
-    }
-
-    private func update(_ change: (inout Presentation) -> Void) {
-        coordinator.picture.update(change)
+    private func binding<Value>(_ part: WritableKeyPath<Presentation, Value>) -> Binding<Value> {
+        Binding(
+            get: { coordinator.presentation[keyPath: part] },
+            set: { value in coordinator.picture.update { $0[keyPath: part] = value } }
+        )
     }
 }
 
 // MARK: - Parts
 
-private enum SpaceMetrics {
-    static let row: CGFloat = 60
-    static let radius: CGFloat = 18
-    static let plate = RoundedRectangle(cornerRadius: radius, style: .continuous)
-}
-
-/// A group's name, with room for one thing at its end.
-private struct SpaceHeading<Trailing: View>: View {
-    let title: Text
-    @ViewBuilder var trailing: Trailing
-
-    init(title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing) {
-        self.title = Text(title)
-        self.trailing = trailing()
-    }
-
-    var body: some View {
-        HStack {
-            title
-                .font(.subheadline.weight(.semibold))
-            Spacer(minLength: 12)
-            trailing
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 4)
-        .frame(minHeight: 22)
-    }
-}
-
-extension SpaceHeading where Trailing == EmptyView {
-    init(title: LocalizedStringKey) {
-        self.init(title: title) { EmptyView() }
-    }
-
-    /// A name that is already in the user's language.
-    init(name: String) {
-        title = Text(verbatim: name)
-        trailing = EmptyView()
-    }
-}
-
-/// A switch with its name, a line under it where there is more to say, and a symbol.
+/// A switch with a symbol, and a line under its name where there is more to say.
 private struct SpaceToggle: View {
     let title: LocalizedStringKey
-    var detail: String?
-    var symbol: String?
+    var detail: LocalizedStringKey?
+    let symbol: String
     @Binding var isOn: Bool
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            HStack(spacing: 12) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 20))
-                        .frame(width: 26)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    if let detail {
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+            SettingLabel(title, detail: detail, symbol: symbol)
         }
-        .toggleStyle(GazeToggleStyle())
+        .tint(Theme.accent)
     }
 }
 
-/// One part of the format as it is now: a drawing of it, its name and what that rests
-/// on over the value, and the way further in. One target, all of it.
+/// The format as it is now, both its parts in a line, and the way to change it.
 private struct FormatSummary: View {
-    let glyph: FormatGlyph.Subject
-    let title: LocalizedStringKey
-    let source: String
-    let value: String
+    let presentation: Presentation
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 16) {
-                FormatGlyph(subject: glyph)
+                ProjectionGlyph(projection: presentation.projection)
                 VStack(alignment: .leading, spacing: 2) {
-                    (Text(title) + Text(verbatim: " · \(source)"))
-                        .font(.subheadline.weight(.medium))
+                    Text("Video Format")
+                    Text(verbatim: "\(PresentationNames.name(of: presentation.projection)) · \(PresentationNames.summary(of: presentation))")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Text(value)
-                        .font(.title3.weight(.semibold))
                         .lineLimit(2)
-                        .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.body.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 82)
-            .background(.white.opacity(0.09), in: SpaceMetrics.plate)
+            .padding(.vertical, 6)
         }
-        .buttonStyle(GazePlateStyle(cornerRadius: SpaceMetrics.radius))
     }
 }
 
-/// The way back to the page's first face, and the name of this one.
-private struct SpaceBackRow: View {
+/// The name of one part of the format over its choices, and what it rests on.
+private struct PartHeader: View {
+    @Environment(PlaybackCoordinator.self) private var coordinator
     let title: LocalizedStringKey
-    let back: () -> Void
+    let part: PresentationPart
 
     var body: some View {
-        ZStack {
+        HStack {
             Text(title)
-                .font(.headline)
-            HStack {
-                Button(action: back) {
-                    Label("Space", systemImage: "chevron.left")
-                        .font(.body.weight(.medium))
-                        .padding(.leading, 12)
-                        .padding(.trailing, 16)
-                        .frame(minHeight: 44)
-                        .background(.white.opacity(0.12), in: .capsule)
-                }
-                .buttonStyle(GazePlateStyle(cornerRadius: 22))
-                Spacer()
-            }
+            Spacer()
+            Text(PresentationNames.source(of: part, in: coordinator.picture))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
-        .frame(minHeight: 52)
     }
 }
 
-/// One of several to choose, with a drawing of what it is over its name.
-private struct SpaceTile: View {
-    let glyph: FormatGlyph.Subject
-    let title: String
+/// A surface to choose, with a drawing of it over its name. The one chosen
+/// is told by a brighter plate, a rim, a tick and heavier writing: never by color, and
+/// not by the look of being looked at.
+private struct ProjectionTile: View {
+    let kind: ProjectionKind
     let isChosen: Bool
-    var glyphScale: CGFloat = 1
     let action: () -> Void
+
+    private static let plate = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                FormatGlyph(subject: glyph, scale: glyphScale)
-                Text(title)
+                ProjectionGlyph(projection: Projection(kind))
+                Text(shortName)
                     .font(.subheadline)
+                    .fontWeight(isChosen ? .bold : .medium)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 96 + (glyphScale - 1) * 40)
+            .frame(maxWidth: .infinity, minHeight: 84)
             .overlay(alignment: .topTrailing) {
                 if isChosen {
                     Image(systemName: "checkmark.circle.fill")
@@ -369,33 +277,33 @@ private struct SpaceTile: View {
                         .padding(8)
                 }
             }
-            .modifier(ChosenPlate(isChosen: isChosen))
+            .background(.white.opacity(isChosen ? 0.22 : 0.08), in: Self.plate)
+            .overlay { Self.plate.strokeBorder(.white.opacity(isChosen ? 0.85 : 0), lineWidth: 1.5) }
+            .contentShape([.interaction, .hoverEffect], Self.plate)
         }
-        .buttonStyle(GazePlateStyle(cornerRadius: SpaceMetrics.radius, isChosen: isChosen))
+        .buttonStyle(.plain)
+        .accessibilityLabel(PresentationNames.name(of: kind))
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    private var shortName: String {
+        switch kind {
+        case .cubemap: String(localized: "Cubemap")
+        case .equiAngularCubemap: String(localized: "EAC")
+        default: PresentationNames.name(of: kind)
+        }
     }
 }
 
-/// A line drawing of a projection or of a stereo layout, 48 by 40 at its own size:
-/// the surface's outline in white, what is only there to tell it apart fainter.
-struct FormatGlyph: View {
-    enum Subject: Equatable {
-        case projection(Projection)
-        case layout(StereoLayout, swapsEyes: Bool)
-    }
-
-    let subject: Subject
-    var scale: CGFloat = 1
+/// A line drawing of a projection, 48 by 40: the surface's outline in white, what is
+/// only there to tell it apart fainter.
+private struct ProjectionGlyph: View {
+    let projection: Projection
 
     var body: some View {
-        Canvas { context, _ in
-            context.scaleBy(x: scale, y: scale)
-            switch subject {
-            case .projection(let projection): draw(projection, in: &context)
-            case .layout(let layout, let swapsEyes): draw(layout, swapsEyes: swapsEyes, in: &context)
-            }
-        }
-        .frame(width: 48 * scale, height: 40 * scale)
-        .accessibilityHidden(true)
+        Canvas { context, _ in draw(in: &context) }
+            .frame(width: 48, height: 40)
+            .accessibilityHidden(true)
     }
 
     private static let line = StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round)
@@ -404,7 +312,7 @@ struct FormatGlyph: View {
         context.stroke(path, with: .color(.white.opacity(faint ? 0.55 : 1)), style: Self.line)
     }
 
-    private func draw(_ projection: Projection, in context: inout GraphicsContext) {
+    private func draw(in context: inout GraphicsContext) {
         switch projection {
         case .flat:
             stroke(Path(roundedRect: CGRect(x: 5, y: 8, width: 38, height: 24), cornerRadius: 4), in: &context)
@@ -461,31 +369,23 @@ struct FormatGlyph: View {
             stroke(lines, faint: true, in: &context)
         }
     }
+}
 
-    private func draw(_ layout: StereoLayout, swapsEyes: Bool, in context: inout GraphicsContext) {
-        let (first, second) = swapsEyes ? ("R", "L") : ("L", "R")
-        func letter(_ letter: String, at point: CGPoint) {
-            context.draw(
-                Text(verbatim: letter).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white), at: point
-            )
-        }
-        switch layout {
-        case .mono:
-            stroke(Path(roundedRect: CGRect(x: 4, y: 6, width: 40, height: 28), cornerRadius: 4), in: &context)
-        case .sideBySide:
-            var frame = Path(roundedRect: CGRect(x: 4, y: 6, width: 40, height: 28), cornerRadius: 4)
-            frame.move(to: CGPoint(x: 24, y: 6))
-            frame.addLine(to: CGPoint(x: 24, y: 34))
-            stroke(frame, in: &context)
-            letter(first, at: CGPoint(x: 14, y: 20))
-            letter(second, at: CGPoint(x: 34, y: 20))
-        case .overUnder:
-            var frame = Path(roundedRect: CGRect(x: 4, y: 3, width: 40, height: 34), cornerRadius: 4)
-            frame.move(to: CGPoint(x: 4, y: 20))
-            frame.addLine(to: CGPoint(x: 44, y: 20))
-            stroke(frame, in: &context)
-            letter(first, at: CGPoint(x: 24, y: 11.5))
-            letter(second, at: CGPoint(x: 24, y: 28.5))
+@available(visionOS 27, *)
+private struct ScreenLightingControls: View {
+    @Bindable var coordinator: PlaybackCoordinator
+
+    var body: some View {
+        SpaceToggle(title: "Screen Lighting", symbol: "lightbulb", isOn: $coordinator.screenLighting)
+        if coordinator.screenLighting {
+            Slider(value: $coordinator.lightStrength, in: 0.1...3, step: 0.1) {
+                Text("Screen Lighting")
+            } minimumValueLabel: {
+                Image(systemName: "sun.min")
+            } maximumValueLabel: {
+                Image(systemName: "sun.max")
+            }
+            .labelsHidden()
         }
     }
 }

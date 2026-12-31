@@ -80,9 +80,8 @@ struct PlainTextEditor: View {
             .font(.system(size: 13, design: .monospaced))
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
-            .scrollContentBackground(.hidden)
             .padding(.horizontal, 12)
-            .background(SettingsSurface.page)
+            .settingsBackground()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -98,14 +97,11 @@ struct PlainTextEditor: View {
                     }
                 }
             }
-            .confirmationDialog(
-                restore?.prompt ?? "",
-                isPresented: $isConfirmingRestore,
-                titleVisibility: .visible
-            ) {
+            .alert(restore?.prompt ?? "", isPresented: $isConfirmingRestore) {
                 Button(restore?.title ?? "", role: .destructive) {
                     text = restore?.contents() ?? text
                 }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Nothing is written until you save.")
             }

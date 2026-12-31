@@ -6,12 +6,13 @@ import SwiftUI
 /// is not there at all.
 ///
 /// On it is only what playing takes: back and forward, play, the place in the file,
-/// and three ways on: the tracks, the list, the settings. Everything else is in the
+/// and three ways on: the tracks, the list, the adjustments. Everything else is in the
 /// panel beside the picture. At its start is the way out, back to the browser; it does
 /// what the window's own close button under the bar does (the user wanted both).
 ///
-/// The buttons are 44 points across and 18 apart, and show that they are looked at the
-/// app's own way (`GazeHighlight`); the accent color marks only the place in the file.
+/// The buttons are the system's, lit its way when looked at. The three that open something
+/// are switches, which stay lit while it is open. The accent color marks only the place in
+/// the file.
 struct PlayerBar: View {
     let model: PlayerModel
     let coordinator: PlaybackCoordinator
@@ -19,77 +20,88 @@ struct PlayerBar: View {
     /// the passing messages, waiting. For when the picture is not in the window.
     var showsStatus = false
 
-    static let width: CGFloat = 900
-    /// The row's height: the seek bar's and the space around it.
-    static let height: CGFloat = 68
+    static let width: CGFloat = 960
+    static let height: CGFloat = 72
+    /// How much the glass is darkened: what is on it is white, and with the picture in the
+    /// space the glass takes the color of whatever is behind it, snow included. Over a
+    /// picture all white this leaves the symbols a contrast of 3.4 to 1 (0.18 left 2.5).
+    private static let shade = 0.3
 
     // Whether the tracks are being chosen from; the bar stays while they are.
     @State private var showsTracks = false
-    @State private var isSeekHeld = false
 
     var body: some View {
         VStack(spacing: 10) {
             if showsStatus {
                 status
             }
-            HStack(spacing: 18) {
+            HStack(spacing: 16) {
                 Button("Close", systemImage: "chevron.left") { coordinator.close() }
                     // Apart from what plays: it ends it.
-                    .padding(.trailing, 10)
+                    .padding(.trailing, 8)
                 SkipButton(model: model, direction: .backward)
                 PlayPauseButton(model: model)
                 SkipButton(model: model, direction: .forward)
                 timeline
-                BarMenuButton(isPresented: $showsTracks) {
-                    TrackChoices(model: model) { showsTracks = false }
-                } label: {
-                    Label("Subtitles and Audio", systemImage: "captions.bubble")
-                }
-                Button("Playlist and Chapters", systemImage: "list.bullet") { model.showContents() }
-                Button("Settings", systemImage: "gearshape") { model.showAdjustments() }
+                Toggle("Subtitles and Audio", systemImage: "captions.bubble", isOn: $showsTracks)
+                    .popover(isPresented: $showsTracks, arrowEdge: .bottom) {
+                        TrackChoices(model: model) { showsTracks = false }
+                    }
+                Toggle("Playlist and Chapters", systemImage: "list.bullet", isOn: isOpen(.contents))
+                // Not the gear: in the browser that is the app's settings.
+                Toggle("Adjustments", systemImage: "slider.horizontal.3", isOn: isOpen(.adjustments))
             }
             .labelStyle(BarLabelStyle())
-            .buttonStyle(GazeButtonStyle())
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .frame(width: Self.width)
+            .toggleStyle(.button)
+            .buttonStyle(.borderless)
+            .buttonBorderShape(.circle)
+            .padding(.horizontal, 20)
+            .frame(width: Self.width, height: Self.height)
+            .background(.black.opacity(Self.shade), in: .capsule)
             .glassBackgroundEffect(in: .capsule)
         }
-        .onChange(of: showsTracks) { _, isShown in model.holdControls(.menu, isShown) }
+        .onChange(of: showsTracks) { _, isShown in
+            // It opens where the panel stands: one of them at a time.
+            if isShown { model.hideAdjustments() }
+            model.holdControls(.menu, isShown)
+        }
         .onDisappear {
             model.holdControls(.menu, false)
-            model.holdControls(.seek, false)
+        }
+    }
+
+    /// Whether a panel is open, for the switch that opens and closes it.
+    private func isOpen(_ content: SidePanelContent) -> Binding<Bool> {
+        Binding {
+            model.showsAdjustments && model.sidePanelContent.panel == content.panel
+        } set: { _ in
+            showsTracks = false
+            model.togglePanel(content)
         }
     }
 
     /// A line over the bar, there only while there is something to say.
     @ViewBuilder private var status: some View {
-        Group {
-            if let notice = model.notice {
-                HStack(spacing: 12) {
-                    Label(notice.title, systemImage: notice.symbol)
-                    if let detail = notice.detail {
-                        Text(detail)
-                            .foregroundStyle(.secondary)
-                    }
-                    if notice.offersRetry {
-                        Button("Try Again", systemImage: "arrow.clockwise") { model.retry() }
-                            .controlSize(.small)
-                    }
+        if let notice = model.notice {
+            HStack(spacing: 12) {
+                Label(notice.title, systemImage: notice.symbol)
+                if let detail = notice.detail {
+                    Text(detail)
+                        .foregroundStyle(.secondary)
                 }
-            } else if let message = model.osd {
-                Label(message.text, systemImage: message.symbol)
-                    .monospacedDigit()
-            } else if model.isWaiting {
-                ProgressView()
-                    .controlSize(.small)
+                if notice.offersRetry {
+                    Button("Try Again", systemImage: "arrow.clockwise") { model.retry() }
+                        .controlSize(.small)
+                }
             }
+            .modifier(StatusCapsule())
+        } else if let message = model.osd {
+            OSDPill(message: message)
+        } else if model.isWaiting {
+            ProgressView()
+                .controlSize(.small)
+                .modifier(StatusCapsule())
         }
-        .font(.callout)
-        .lineLimit(1)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .glassBackgroundEffect(in: .capsule)
     }
 
     private var timeline: some View {
@@ -98,11 +110,7 @@ struct PlayerBar: View {
             // keeps its length when the position gains a digit.
             time(model.duration)
                 .hidden()
-                // Held, the number is where the pinch is taking the film: it stands out.
-                .overlay(alignment: .trailing) {
-                    time(model.position)
-                        .foregroundStyle(isSeekHeld ? .primary : .secondary)
-                }
+                .overlay(alignment: .trailing) { time(model.position) }
             SeekBar(
                 position: model.position,
                 duration: model.duration,
@@ -112,10 +120,7 @@ struct PlayerBar: View {
                 height: 60,
                 onScrub: model.scrub(to:),
                 onScrubEnded: model.endScrub,
-                onHoldChanged: { isHeld in
-                    isSeekHeld = isHeld
-                    model.holdControls(.seek, isHeld)
-                }
+                onHoldChanged: { model.holdControls(.seek, $0) }
             )
             .padding(.vertical, -8)
             time(model.duration)
@@ -123,10 +128,12 @@ struct PlayerBar: View {
         .padding(.horizontal, 6)
     }
 
+    /// Plain white: the system's secondary style lets the color behind the glass through,
+    /// and over a blue picture could hardly be read.
     private func time(_ seconds: Double) -> some View {
         Text(PlayerModel.format(time: seconds))
             .font(.callout.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.white)
             .fixedSize()
     }
 }
@@ -139,20 +146,36 @@ private struct PlayPauseButton: View {
             model.togglePause()
         }
         .contentTransition(.symbolEffect(.replace))
-        .font(.system(size: 26))
+        .labelStyle(BarLabelStyle(symbolSize: 28, target: 56))
     }
 }
 
-/// A bar button's face: the icon alone, in the 44 points the system builds its target on.
+/// A bar button's face: the icon alone, in the 44 points the system builds its target on;
+/// play is larger.
 private struct BarLabelStyle: LabelStyle {
+    var symbolSize: CGFloat = 20
+    var target: CGFloat = 44
+
     func makeBody(configuration: Configuration) -> some View {
         Label {
             configuration.title
         } icon: {
             configuration.icon
-                .font(.system(size: 20, weight: .medium))
-                .frame(width: 44, height: 44)
+                .font(.system(size: symbolSize, weight: .medium))
+                .frame(width: target, height: target)
         }
         .labelStyle(.iconOnly)
+    }
+}
+
+/// What a line over the bar lies on.
+private struct StatusCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.callout)
+            .lineLimit(1)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .floatingSurface(in: .capsule)
     }
 }

@@ -16,11 +16,15 @@ struct PlayerWindowView: View {
             // a picture made to surround the viewer was seen flat in the window for
             // that moment, still running (the user).
             if isInWindow, coordinator.isActive {
-                WindowPicture(output: coordinator.output, screen: screen, model: model, outputLines: { [coordinator] in coordinator.diagnosticLines })
+                WindowPicture(coordinator: coordinator, screen: screen, model: model)
+                    .onDisappear { coordinator.lighting.detach(from: screen.root) }
                     .modifier(PictureGestures(coordinator: coordinator, surface: screen))
             } else if let model {
                 SpaceControls(model: model, coordinator: coordinator)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
+            coordinator.thermalState = ProcessInfo.processInfo.thermalState
         }
         .background { PlayerWindowShape(shape: shape).allowsHitTesting(false) }
         // Under the window and clear of it: nothing lies over the picture. The system
@@ -43,27 +47,17 @@ struct PlayerWindowView: View {
         .onChange(of: model?.showsAdjustments == true, initial: true) { _, isShown in
             model?.holdControls(.panel, isShown)
         }
-        .ornament(
-            visibility: model?.showsAdjustments == true ? .visible : .hidden,
-            attachmentAnchor: .scene(.bottom), contentAlignment: .bottom
-        ) {
-            if let model {
-                // The settings take the room their pages' names need, and less height
-                // over a picture than with the picture away.
-                let size = model.sidePanelContent == .adjustments
-                    ? CGSize(width: AdjustmentPanel.floatingSize.width, height: AdjustmentPanel.floatingSize.height - (isInWindow ? 60 : 0))
-                    : CGSize(width: 440, height: 520)
-                SidePanel(model: model)
-                    .environment(coordinator)
-                    .environment(coordinator.picture)
-                    .frame(width: size.width, height: size.height)
-                    .frame(width: PlayerBar.width, alignment: .trailing)
-                    // Clear of the bar, which hangs under the window's edge or lies
-                    // along it inside. By padding: an ornament cuts off what is moved
-                    // out of its bounds, and does not go by an alignment guide.
-                    .padding(.bottom, isInWindow ? 0 : PlayerBar.height + 16)
-            }
-        }
+        // The list and the settings are a panel each, in a size of its own: one leaves
+        // as the other comes, and neither turns into the other.
+        .modifier(PanelOrnament(
+            coordinator: coordinator, panel: .contents, size: CGSize(width: 480, height: 560), isInWindow: isInWindow
+        ))
+        // As wide as its pages' names need side by side in every language of the app. As
+        // high with the picture away as over it: choosing 180° for a flat picture sends
+        // it away, and what is chosen next should not move from under the eye.
+        .modifier(PanelOrnament(
+            coordinator: coordinator, panel: .adjustments, size: CGSize(width: 640, height: 600), isInWindow: isInWindow
+        ))
         // With the picture away there is nowhere else for them: at the head of the
         // window, which is empty then, and inside it.
         .ornament(
@@ -76,6 +70,54 @@ struct PlayerWindowView: View {
                     .padding(.top, 20)
             }
         }
+    }
+}
+
+/// One of the panels over the bar's right end, there while the model shows it. It is made
+/// when it is opened, so that it opens on what the file has by then, and fades both ways;
+/// an ornament that is hidden and shown keeps its old content and cuts.
+private struct PanelOrnament: ViewModifier {
+    let coordinator: PlaybackCoordinator
+    let panel: SidePanelContent
+    let size: CGSize
+    let isInWindow: Bool
+    // The ornament cuts off what is outside its content's size, and a view that is
+    // leaving no longer counts for that: its room is kept until it has faded.
+    @State private var keepsRoom = false
+
+    private static let fade = 0.2
+
+    func body(content: Content) -> some View {
+        let model = coordinator.model
+        // Clear of the bar, which hangs under the window's edge or lies along it inside.
+        // By padding: an ornament does not go by an alignment guide.
+        let clearance = isInWindow ? 0 : PlayerBar.height + 16
+        let isShown = model?.showsAdjustments == true && model?.sidePanelContent.panel == panel
+        content
+            .ornament(attachmentAnchor: .scene(.bottom), contentAlignment: .bottom) {
+                ZStack {
+                    if isShown, let model {
+                        SidePanel(model: model, content: model.sidePanelContent)
+                            .environment(coordinator)
+                            .environment(coordinator.picture)
+                            .frame(width: size.width, height: size.height)
+                            .frame(width: PlayerBar.width, alignment: .trailing)
+                            .padding(.bottom, clearance)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: Self.fade), value: isShown)
+                .frame(height: isShown || keepsRoom ? size.height + clearance : nil, alignment: .bottom)
+                .frame(width: isShown || keepsRoom ? PlayerBar.width : nil)
+                .task(id: isShown) {
+                    if isShown {
+                        keepsRoom = true
+                    } else {
+                        try? await Task.sleep(for: .seconds(Self.fade + 0.1))
+                        if !Task.isCancelled { keepsRoom = false }
+                    }
+                }
+            }
     }
 }
 
@@ -129,12 +171,7 @@ private struct SpaceControls: View {
                     .transition(.opacity)
             } else if let message = model.osd {
                 // What a gesture on the picture did, said where the bar would say it.
-                Label(message.text, systemImage: message.symbol)
-                    .font(.callout.monospacedDigit())
-                    .lineLimit(1)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .glassBackgroundEffect(in: .capsule)
+                OSDPill(message: message)
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
@@ -178,11 +215,9 @@ final class WindowScreen: PictureSurface {
 
 /// The picture on a flat screen in the window's plane, as large as fits.
 private struct WindowPicture: View {
-    let output: TextureOutput
+    let coordinator: PlaybackCoordinator
     let screen: WindowScreen
     let model: PlayerModel?
-    /// What the diagnostics say of the output.
-    let outputLines: () -> [String]
 
     private static let messages = "messages"
     // How far in front of the screen the messages stand, in meters.
@@ -190,8 +225,10 @@ private struct WindowPicture: View {
 
     var body: some View {
         // Read here, so that a new picture runs the update.
-        let material = output.material
-        let geometry = output.geometry
+        let material = coordinator.output.material
+        let geometry = coordinator.output.geometry
+        let budget = coordinator.lightBudget
+        let strength = coordinator.lightStrength
         GeometryReader3D { proxy in
             RealityView { content, attachments in
                 content.add(screen.root)
@@ -201,20 +238,25 @@ private struct WindowPicture: View {
                 }
             } update: { content, _ in
                 guard let material, let geometry, let mesh = try? Meshes.screen() else {
+                    coordinator.lighting.detach(from: screen.root)
                     screen.show(nil)
                     return
                 }
                 let bounds = content.convert(proxy.frame(in: .local), from: .local, to: .scene)
-                screen.show(
-                    ModelComponent(mesh: mesh, materials: [material]),
-                    size: geometry.screenSize(maxWidth: bounds.extents.x, maxHeight: bounds.extents.y)
-                )
+                let size = geometry.screenSize(maxWidth: bounds.extents.x, maxHeight: bounds.extents.y)
+                screen.show(ModelComponent(mesh: mesh, materials: [material]), size: size)
+                if let budget {
+                    coordinator.lighting.show(strength: strength, budget: budget, geometry: geometry,
+                                              size: size, anchoredTo: screen.root)
+                } else {
+                    coordinator.lighting.detach(from: screen.root)
+                }
             } attachments: {
                 Attachment(id: Self.messages) {
                     if let model {
                         // As large as the window: an attachment is only as large as
                         // what it holds.
-                        PictureMessages(model: model, outputLines: outputLines)
+                        PictureMessages(model: model, outputLines: { coordinator.diagnosticLines })
                             .frame(width: proxy.size.width, height: proxy.size.height)
                     }
                 }

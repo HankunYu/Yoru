@@ -422,6 +422,16 @@ struct PresentationGuessTests {
         #expect(horizon.likeness(of: .sideBySide) == 0)
     }
 
+    @Test func uprightBarsAreNotStereo() {
+        // A test card: the bars of the left half happen to rise and fall as the right's.
+        let bars = Self.sample { x, _ in UInt8([200, 150, 90, 30][x % 16 / 4]) }
+        #expect(bars.likeness(of: .sideBySide) > 0.9)
+        #expect(bars.likenessOfDetail(of: .sideBySide) == 0)
+        #expect(Self.sideBySide.likenessOfDetail(of: .sideBySide) > 0.9)
+        let guess = Presentation.suggested(forFileNamed: "a.mp4", declaration: PictureDeclaration(stereoMode: nil), frameWidth: 1920, frameHeight: 1080, sample: bars)
+        #expect(guess == Presentation())
+    }
+
     @Test(arguments: [
         (8192, 4096, Projection.equirectangular180, Packing.full),
         (3840, 1080, Projection.flat, Packing.full),

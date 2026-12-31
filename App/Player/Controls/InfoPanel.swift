@@ -10,13 +10,27 @@ struct InfoPanel: View {
             Text("File Info")
                 .font(.headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Close", systemImage: "xmark") { model.hideAdjustments() }
-                .buttonStyle(GlassCircleButtonStyle())
+            SidePanelCloseButton(model: model)
         }
+        #if os(visionOS)
+        .padding(.leading, 40)
+        .padding(.trailing, 24)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
+        #else
         .padding(.horizontal, 18)
         .padding(.top, model.adjustmentsRiseFromBottom ? 8 : 14)
         .padding(.bottom, 10)
+        #endif
 
+        #if os(visionOS)
+        Form {
+            section("File", rows: fileRows)
+            section("Video", rows: videoRows)
+            section("Audio", rows: audioRows)
+        }
+        .sidePanelScrollFade()
+        #else
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 section("File", rows: fileRows)
@@ -27,6 +41,7 @@ struct InfoPanel: View {
             .padding(.bottom, 20)
         }
         .sidePanelScrollFade()
+        #endif
     }
 
     private typealias InfoRow = (label: LocalizedStringKey, value: String)
@@ -34,6 +49,16 @@ struct InfoPanel: View {
     @ViewBuilder
     private func section(_ title: LocalizedStringKey, rows: [InfoRow]) -> some View {
         if !rows.isEmpty {
+            #if os(visionOS)
+            Section(title) {
+                ForEach(rows.indices, id: \.self) { index in
+                    LabeledContent(rows[index].label) {
+                        Text(verbatim: rows[index].value)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            #else
             VStack(alignment: .leading, spacing: 8) {
                 Text(title)
                     .font(.caption.weight(.semibold))
@@ -51,6 +76,7 @@ struct InfoPanel: View {
                     .font(.subheadline)
                 }
             }
+            #endif
         }
     }
 

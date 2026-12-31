@@ -92,14 +92,12 @@ struct ShaderDetailView: View {
                 Text("Runs a second of video through the renderer with only this shader on, and shows what it objected to. A shader with a mistake does no harm, it just has no effect.")
             }
         }
-        .confirmationDialog(
-            "Put this shader back as it was before it was edited here?",
-            isPresented: $isConfirmingRestore, titleVisibility: .visible
-        ) {
+        .alert("Put this shader back as it was before it was edited here?", isPresented: $isConfirmingRestore) {
             Button("Restore Original", role: .destructive) {
                 try? ShaderLibrary.restoreOriginal(of: name)
                 load()
             }
+            Button("Cancel", role: .cancel) {}
         }
         // Also on coming back from the source editor.
         .onAppear(perform: load)

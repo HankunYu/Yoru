@@ -10,7 +10,7 @@ struct PlaybackSettings: View {
     @State private var isConfirmingClear = false
 
     var body: some View {
-        SettingsPage(title: "Playback") {
+        SettingsForm(title: "Playback") {
             SettingsSection {
                 Toggle(isOn: $player.resumesPlayback) {
                     SettingLabel(
@@ -31,15 +31,12 @@ struct PlaybackSettings: View {
                     }
                 }
                 .disabled(resumePositionCount == 0)
-                .confirmationDialog(
-                    "Forget where every video was left off?",
-                    isPresented: $isConfirmingClear,
-                    titleVisibility: .visible
-                ) {
+                .alert("Forget where every video was left off?", isPresented: $isConfirmingClear) {
                     Button("Clear Resume Positions", role: .destructive) {
                         ConfigDirectory.clearResumePositions()
                         resumePositionCount = ConfigDirectory.resumePositionCount
                     }
+                    Button("Cancel", role: .cancel) {}
                 }
             }
             SettingsSection {
@@ -97,7 +94,7 @@ struct VideoSettings: View {
     @Binding var player: PlayerOptions
 
     var body: some View {
-        SettingsPage(title: "Video") {
+        SettingsForm(title: "Video") {
             SettingsSection {
                 Toggle(isOn: $player.usesHardwareDecoding) {
                     SettingLabel(
@@ -138,7 +135,7 @@ struct AudioSettings: View {
     @Binding var player: PlayerOptions
 
     var body: some View {
-        SettingsPage(title: "Audio") {
+        SettingsForm(title: "Audio") {
             SettingsSection(footer: "Which track to pick when a video has several.") {
                 LanguagePicker("Audio Language", symbol: "waveform", selection: $player.audioLanguage)
             }
@@ -151,7 +148,7 @@ struct SubtitleSettings: View {
     @State private var fontFamilies = FontLibrary.families()
 
     var body: some View {
-        SettingsPage(title: "Subtitles") {
+        SettingsForm(title: "Subtitles") {
             SettingsSection {
                 LanguagePicker("Subtitle Language", symbol: "captions.bubble", selection: $player.subtitleLanguage)
                 Toggle(isOn: $player.loadsExternalSubtitles) {
@@ -215,7 +212,7 @@ struct GestureSettings: View {
     #endif
 
     var body: some View {
-        SettingsPage(title: Self.title) {
+        SettingsForm(title: Self.title) {
             #if os(visionOS)
             SpaceSettingsSection()
             #endif
@@ -293,7 +290,7 @@ struct StorageSettings: View {
     private static let bufferSizes = [64, 300, 500]
 
     var body: some View {
-        SettingsPage(title: "Cache & Storage") {
+        SettingsForm(title: "Cache & Storage") {
             SettingsSection(footer: "How much of a video is loaded ahead of playback. A larger buffer rides out slow moments on network files and uses more memory.") {
                 SettingChoice(
                     "Read-Ahead Buffer", symbol: "arrow.down.to.line",

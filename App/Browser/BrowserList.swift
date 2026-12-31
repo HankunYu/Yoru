@@ -108,13 +108,17 @@ struct BrowserList: UIViewRepresentable {
             /// The narrowest a tile may get before a column is dropped.
             #if os(visionOS)
             // Seen from further away than a tablet is held.
-            static let minimumTileWidth: CGFloat = 250
+            static let minimumTileWidth: CGFloat = 240
+            static let columnSpacing: CGFloat = 20
+            static let rowSpacing: CGFloat = 26
+            // Clear of the window's wide corners.
+            static let margin: CGFloat = 30
             #else
             static let minimumTileWidth: CGFloat = 200
-            #endif
             static let columnSpacing: CGFloat = 12
             static let rowSpacing: CGFloat = 18
             static let margin: CGFloat = 16
+            #endif
         }
 
         init(
@@ -168,12 +172,17 @@ struct BrowserList: UIViewRepresentable {
             let gridCell = UICollectionView.CellRegistration<UICollectionViewCell, BrowserItem> { [weak self] cell, _, item in
                 let isPicked = self?.isPicked(item)
                 #if os(visionOS)
-                // The tile shows that it is looked at itself (`GazeHighlight`).
-                cell.hoverStyle = nil
+                // Looked at and pinched, a tile answers the system's way alone.
+                cell.hoverStyle = UIHoverStyle(effect: .automatic, shape: .rect(cornerRadius: 16))
                 #endif
                 cell.configurationUpdateHandler = { cell, state in
+                    #if os(visionOS)
+                    let isHighlighted = false
+                    #else
+                    let isHighlighted = state.isHighlighted
+                    #endif
                     cell.contentConfiguration = UIHostingConfiguration {
-                        BrowserCell(item: item, mode: .grid, isHighlighted: state.isHighlighted, isPicked: isPicked)
+                        BrowserCell(item: item, mode: .grid, isHighlighted: isHighlighted, isPicked: isPicked)
                     }
                     .margins(.all, 0)
                 }

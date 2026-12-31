@@ -4,11 +4,21 @@ import SwiftUI
 /// current file. Tapping a row jumps there; the panel stays open.
 struct ContentsPanel: View {
     let model: PlayerModel
-    @State private var page = Page.playlist
+    @State private var page: Page
 
     private enum Page {
         case playlist
         case chapters
+    }
+
+    init(model: PlayerModel) {
+        self.model = model
+        _page = State(initialValue: Self.firstPage(of: model) ?? .playlist)
+    }
+
+    /// The chapters, where only they have something to show.
+    private static func firstPage(of model: PlayerModel) -> Page? {
+        model.playlist.isEmpty && !model.chapters.isEmpty ? .chapters : nil
     }
 
     var body: some View {
@@ -18,10 +28,8 @@ struct ContentsPanel: View {
             selection: $page
         )
         .onAppear {
-            // Open on whichever list has something to show.
-            if model.playlist.isEmpty, !model.chapters.isEmpty {
-                page = .chapters
-            }
+            // Again where the panel is kept while it is closed, and the file changed.
+            if let first = Self.firstPage(of: model) { page = first }
         }
         switch page {
         case .playlist:
@@ -60,11 +68,29 @@ struct ContentsPanel: View {
         if rows.isEmpty {
             Text(empty)
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(24)
         } else {
             ScrollViewReader { proxy in
+                #if os(visionOS)
+                // The system's list, with its rows and its light on them.
+                List(rows) { row in
+                    Button {
+                        select(row.id)
+                    } label: {
+                        ContentsRow(title: row.title, detail: row.detail, isCurrent: row.id == current)
+                    }
+                    .listRowBackground(row.id == current ? Rectangle().fill(.white.opacity(0.14)) : nil)
+                    .id(row.id)
+                }
+                .sidePanelScrollFade()
+                .onAppear {
+                    if let current {
+                        proxy.scrollTo(current, anchor: .center)
+                    }
+                }
+                #else
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(rows) { row in
@@ -73,13 +99,7 @@ struct ContentsPanel: View {
                             } label: {
                                 ContentsRow(title: row.title, detail: row.detail, isCurrent: row.id == current)
                             }
-                            #if os(visionOS)
-                            // The app's own light, in the row's outline: the system's
-                            // lay over the row as a box of its own (the user).
-                            .buttonStyle(GazePlateStyle(cornerRadius: ContentsRow.cornerRadius))
-                            #else
                             .buttonStyle(.plain)
-                            #endif
                             .id(row.id)
                         }
                     }
@@ -92,6 +112,7 @@ struct ContentsPanel: View {
                         proxy.scrollTo(current, anchor: .center)
                     }
                 }
+                #endif
             }
         }
     }
@@ -102,9 +123,25 @@ private struct ContentsRow: View {
     let detail: String?
     let isCurrent: Bool
 
-    static let cornerRadius: CGFloat = 12
-
     var body: some View {
+        #if os(visionOS)
+        HStack(spacing: 14) {
+            // Told by its mark and its weight, not by color alone.
+            Image(systemName: "play.fill")
+                .font(.footnote)
+                .opacity(isCurrent ? 1 : 0)
+                .frame(width: 16)
+            Text(title)
+                .fontWeight(isCurrent ? .bold : .regular)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let detail {
+                Text(detail)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        #else
         HStack(spacing: 10) {
             Image(systemName: "play.fill")
                 .font(.system(size: 10))
@@ -124,7 +161,8 @@ private struct ContentsRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 11)
-        .background(.white.opacity(isCurrent ? 0.12 : 0), in: .rect(cornerRadius: Self.cornerRadius, style: .continuous))
+        .background(.white.opacity(isCurrent ? 0.12 : 0), in: .rect(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
+        #endif
     }
 }

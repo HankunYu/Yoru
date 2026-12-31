@@ -19,6 +19,7 @@ struct PictureSpace: View {
         } update: { _ in
             coordinator.stage.show(material: material, geometry: geometry, projection: projection, pose: pose)
         }
+        .preferredSurroundingsEffect(coordinator.showsRoom && coordinator.dimsRoom ? .dim(intensity: 0.3) : nil)
         .modifier(PictureGestures(coordinator: coordinator, surface: coordinator.stage))
         .onWorldRecenter { phase in coordinator.worldRecenter(phase) }
         .onAppear { coordinator.spaceDidOpen(id) }

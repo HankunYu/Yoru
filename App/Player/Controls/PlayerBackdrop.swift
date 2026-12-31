@@ -82,35 +82,6 @@ struct PlayerDiagnostics: View {
     }
 }
 
-/// Transient feedback for gestures and property changes.
-private struct OSDPill: View {
-    let message: OSDMessage
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: message.symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .frame(width: 22)
-            if let level = message.level {
-                Capsule()
-                    .fill(.white.opacity(0.25))
-                    .frame(width: 96, height: 4)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(.white)
-                            .frame(width: 96 * min(max(level, 0), 1), height: 4)
-                    }
-            }
-            Text(message.text)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .surface(in: .capsule)
-    }
-}
-
 /// The subtitles as the app shows them itself, where mpv would draw them bent onto a
 /// surface (`PlayerModel.hostsSubtitles`): plain text at the foot of the picture, the
 /// second subtitle at its head. Their own styling and pictures are not shown.

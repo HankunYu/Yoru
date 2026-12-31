@@ -395,21 +395,38 @@ struct FrameSample: Equatable, Sendable, Codable {
     /// either half, so that what most pictures share between their halves anyway (sky
     /// above, ground below) counts for nothing, and only detail in the same place does.
     func likeness(of layout: StereoLayout) -> Double {
-        guard layout != .mono, luma.count == Self.side * Self.side else { return 0 }
-        let side = Self.side, half = side / 2
-        var first: [Double] = [], second: [Double] = []
-        for line in 0..<side {
-            // Side by side the lines are rows, split left and right; over and under
-            // they are columns, split top and bottom.
-            let values = (0..<side).map { step in
-                Double(layout == .sideBySide ? luma[line * side + step] : luma[step * side + line])
-            }
-            for part in [values[..<half], values[half...]] {
-                let mean = part.reduce(0, +) / Double(half)
-                let centered = part.map { $0 - mean }
-                if part.startIndex == 0 { first += centered } else { second += centered }
+        compare(layout) { half in half.map { line in line.map { $0 - Self.mean(line) } } }
+    }
+
+    /// The same with what all lines have in common taken out as well: upright bars and
+    /// even gradients are alike in both halves of many a single picture, and count for
+    /// nothing here.
+    func likenessOfDetail(of layout: StereoLayout) -> Double {
+        compare(layout) { half in
+            let across = half[0].indices.map { step in Self.mean(half.map { $0[step] }) }
+            let whole = Self.mean(across)
+            return half.map { line in
+                let mean = Self.mean(line)
+                return line.indices.map { line[$0] - mean - across[$0] + whole }
             }
         }
+    }
+
+    private static func mean(_ values: [Double]) -> Double {
+        values.reduce(0, +) / Double(values.count)
+    }
+
+    /// The correlation of the two halves, each prepared by `reduced`.
+    private func compare(_ layout: StereoLayout, reduced: ([[Double]]) -> [[Double]]) -> Double {
+        guard layout != .mono, luma.count == Self.side * Self.side else { return 0 }
+        let side = Self.side, half = side / 2
+        // Side by side the lines are rows, split left and right; over and under they
+        // are columns, split top and bottom.
+        let lines = (0..<side).map { line in
+            (0..<side).map { step in Double(layout == .sideBySide ? luma[line * side + step] : luma[step * side + line]) }
+        }
+        let first = reduced(lines.map { Array($0[..<half]) }).flatMap(\.self)
+        let second = reduced(lines.map { Array($0[half...]) }).flatMap(\.self)
         let count = Double(first.count)
         let firstPower = first.reduce(0) { $0 + $1 * $1 }, secondPower = second.reduce(0) { $0 + $1 * $1 }
         // Under two steps of brightness there is only noise.
@@ -437,6 +454,10 @@ extension Presentation {
     // How much more alike than the other pair the halves have to be: a frame of one
     // repeated pattern is like itself both ways.
     private static let likenessLead = 0.25
+    // How alike their detail has to be besides. Ordinary frames of upright bars came to
+    // 0.99 by the first measure and to 0.19 at most by this one; stereo frames to 0.37
+    // and more, pairs cut from films to 0.65 and more.
+    private static let likeDetail = 0.3
 
     /// What a file is taken for until the user says otherwise, each part from the best
     /// that speaks of it: what the file declares, then its name, then the look of a
@@ -489,10 +510,12 @@ extension Presentation {
             layoutSource = .declaration
         } else if let sample {
             let sideBySide = sample.likeness(of: .sideBySide), overUnder = sample.likeness(of: .overUnder)
-            if sideBySide >= likeHalves, sideBySide - overUnder >= likenessLead {
+            if sideBySide >= likeHalves, sideBySide - overUnder >= likenessLead,
+               sample.likenessOfDetail(of: .sideBySide) >= likeDetail {
                 result.layout = .sideBySide
                 layoutSource = .picture
-            } else if overUnder >= likeHalves, overUnder - sideBySide >= likenessLead {
+            } else if overUnder >= likeHalves, overUnder - sideBySide >= likenessLead,
+                      sample.likenessOfDetail(of: .overUnder) >= likeDetail {
                 result.layout = .overUnder
                 layoutSource = .picture
             }

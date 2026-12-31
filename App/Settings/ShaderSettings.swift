@@ -98,18 +98,17 @@ struct ShaderSettings: View {
                 reload()
             }
         }
-        .confirmationDialog(
+        .alert(
             "Groups use this shader. Delete it anyway?",
             isPresented: Binding(get: { shaderInUse != nil }, set: { if !$0 { shaderInUse = nil } }),
-            titleVisibility: .visible
-        ) {
+            presenting: shaderInUse
+        ) { shader in
             Button("Delete", role: .destructive) {
-                if let shaderInUse {
-                    ShaderLibrary.delete(shaderInUse)
-                    reload()
-                }
+                ShaderLibrary.delete(shader)
+                reload()
             }
-        } message: {
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
             Text("The groups keep its name and skip it while it is missing.")
         }
         .onAppear(perform: reload)

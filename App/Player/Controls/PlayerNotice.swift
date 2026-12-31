@@ -35,7 +35,7 @@ struct PlayerNoticeCard: View {
                 .foregroundStyle(.white)
                 .padding(14)
                 .frame(maxWidth: 420)
-                .surface(in: .rect(cornerRadius: 14))
+                .floatingSurface(in: .rect(cornerRadius: 14))
                 // Fades in only. The hosting view takes the card's size, and has none the
                 // moment the notice goes: a card still fading out would be drawn around
                 // that empty spot, away from where it stood.

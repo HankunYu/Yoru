@@ -5,6 +5,9 @@ import SwiftUI
 /// it: playlist and chapters). Playback continues while it is open.
 struct SidePanel: View {
     let model: PlayerModel
+    /// What is in it, for a panel that always holds the same; nil for one panel that
+    /// goes by what the model says.
+    var content: SidePanelContent?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,14 +18,16 @@ struct SidePanel: View {
                     .padding(.top, 8)
                     .accessibilityHidden(true)
             }
-            switch model.sidePanelContent {
+            switch content ?? model.sidePanelContent {
             case .adjustments: AdjustmentPanel(model: model)
             case .contents: ContentsPanel(model: model)
             case .info: InfoPanel(model: model)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if !os(visionOS)
         .foregroundStyle(.white)
+        #endif
         .modifier(SidePanelOutline())
     }
 }
@@ -67,27 +72,82 @@ struct SidePanelHeader<Page: Hashable>: View {
                 }
             }
             .pickerStyle(.segmented)
-            Button("Close", systemImage: "xmark") { model.hideAdjustments() }
-                .buttonStyle(GlassCircleButtonStyle())
+            SidePanelCloseButton(model: model)
         }
+        #if os(visionOS)
+        .padding(.horizontal, 24)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
+        #else
         .padding(.horizontal, 14)
         .padding(.top, model.adjustmentsRiseFromBottom ? 8 : 14)
         .padding(.bottom, 14)
+        #endif
+    }
+}
+
+struct SidePanelCloseButton: View {
+    let model: PlayerModel
+
+    var body: some View {
+        Button("Close", systemImage: "xmark") { model.hideAdjustments() }
+            #if os(visionOS)
+            .labelStyle(.iconOnly)
+            .buttonBorderShape(.circle)
+            .quietButton()
+            #else
+            .buttonStyle(GlassCircleButtonStyle())
+            #endif
     }
 }
 
 extension View {
-    /// Fades scrolling content out toward the panel's bottom edge instead of slicing
-    /// through a row.
+    /// Fades scrolling content out toward an edge it goes on beyond, instead of slicing
+    /// through a row. At its end nothing is faded.
     func sidePanelScrollFade() -> some View {
-        scrollIndicators(.hidden)
-            .mask {
-                LinearGradient(
-                    stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.9),
-                            .init(color: .clear, location: 1)],
-                    startPoint: .top, endPoint: .bottom
-                )
+        modifier(SidePanelScrollFade())
+    }
+}
+
+private struct SidePanelScrollFade: ViewModifier {
+    /// How strongly each edge fades, 0...1: with the first points scrolled past it, not
+    /// all at once.
+    private struct Edges: Equatable {
+        var top = 0.0
+        var bottom = 0.0
+    }
+
+    @State private var edges = Edges()
+
+    private static let reach: CGFloat = 44
+
+    func body(content: Content) -> some View {
+        content
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Edges.self) { scroll in
+                let above = scroll.contentOffset.y + scroll.contentInsets.top
+                let below = scroll.contentSize.height + scroll.contentInsets.bottom
+                    - scroll.contentOffset.y - scroll.containerSize.height
+                return Edges(top: Self.strength(above), bottom: Self.strength(below))
+            } action: { _, edges in
+                self.edges = edges
             }
+            .mask {
+                VStack(spacing: 0) {
+                    fade(edges.top, from: .top, to: .bottom)
+                    Color.black
+                    fade(edges.bottom, from: .bottom, to: .top)
+                }
+            }
+    }
+
+    private static func strength(_ hidden: CGFloat) -> Double {
+        min(max(hidden / reach, 0), 1)
+    }
+
+    private func fade(_ strength: Double, from edge: UnitPoint, to inside: UnitPoint) -> some View {
+        LinearGradient(colors: [.black.opacity(1 - strength), .black], startPoint: edge, endPoint: inside)
+            .frame(height: Self.reach)
     }
 }
 
@@ -96,10 +156,6 @@ extension View {
 struct AdjustmentPanel: View {
     let model: PlayerModel
     @State private var tab = Self.lastTab
-
-    /// How large the panel is where it stands by itself, on visionOS: wide enough for
-    /// its pages' names side by side in every language of the app.
-    static let floatingSize = CGSize(width: 600, height: 560)
 
     // The page last looked at, for as long as the app runs: the panel opens where it
     // was left. At first on its first page; on visionOS that is the headset's own.
@@ -126,117 +182,42 @@ struct AdjustmentPanel: View {
             case .playback: "Playback"
             }
         }
-
-        var symbol: String {
-            switch self {
-            #if os(visionOS)
-            case .space: "view.3d"
-            #endif
-            case .subtitles: "captions.bubble"
-            case .audio: "waveform"
-            case .picture: "camera.filters"
-            case .playback: "play.circle"
-            }
-        }
     }
 
     var body: some View {
-        #if os(visionOS)
-        // Looked at and pinched, not touched: each page a target of its own with its
-        // name under a symbol, where a segmented row had no room for five words. With
-        // room between them: the one looked at grows a little, and must not reach onto
-        // the plate of the one chosen beside it.
-        HStack(spacing: 8) {
-            ForEach(Tab.allCases, id: \.self) { page in
-                Button { tab = page } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: page.symbol)
-                            .font(.system(size: 22))
-                            .frame(height: 26)
-                        Text(page.title)
-                            .font(.subheadline.weight(tab == page ? .bold : .regular))
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 76)
-                    // Chosen is a plate that stays, apart from the one for being looked at.
-                    .background(.white.opacity(tab == page ? 0.2 : 0), in: .rect(cornerRadius: 18))
-                }
-                .buttonStyle(GazePlateStyle(cornerRadius: 18, isChosen: tab == page))
-                .accessibilityAddTraits(tab == page ? .isSelected : [])
-            }
-            // The round face is the button, and what lights up; the room around it is
-            // only room.
-            Button { model.hideAdjustments() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.12), in: .circle)
-            }
-            .buttonStyle(GazeButtonStyle())
-            .accessibilityLabel("Close")
-            .frame(width: 60, height: 76)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .onChange(of: tab) { _, page in Self.lastTab = page }
-        Divider().overlay(.white.opacity(0.14)).padding(.horizontal, PanelMetrics.margin)
-        #else
         SidePanelHeader(model: model, pages: Tab.allCases.map { ($0, $0.title) }, selection: $tab)
-            .onChange(of: tab) { _, page in Self.lastTab = page }
-        #endif
-        ScrollView {
-            VStack(spacing: PanelMetrics.rowSpacing) {
-                switch tab {
-                #if os(visionOS)
-                case .space: SpacePage()
-                #endif
-                case .subtitles: SubtitleAdjustments(model: model)
-                case .audio: AudioAdjustments(model: model)
-                case .picture: PictureAdjustments(model: model)
-                case .playback: PlaybackAdjustments(model: model)
-                }
+            .onChange(of: tab, initial: true) { _, page in
+                Self.lastTab = page
+                if page == .picture { model.refreshShaderLibrary() }
             }
-            .padding(.horizontal, PanelMetrics.margin)
-            .padding(.top, PanelMetrics.topInset)
-            .padding(.bottom, 20)
-            #if os(visionOS)
-            // Every switch of the panel is the app's own, lit the app's way.
-            .toggleStyle(GazeToggleStyle())
-            #endif
+        #if os(visionOS)
+        // The system's form, as the settings' pages are.
+        Form { page }
+            .contentMargins(.top, 12, for: .scrollContent)
+            .sidePanelScrollFade()
+            // Each page from its top.
+            .id(tab)
+        #else
+        ScrollView {
+            VStack(spacing: 22) { page }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 20)
         }
         .sidePanelScrollFade()
+        #endif
     }
-}
 
-/// The panel's measures. On visionOS what is aimed at with the eyes has room of its
-/// own, 60 points each way, and rows are as tall; elsewhere a finger finds it.
-private enum PanelMetrics {
-    #if os(visionOS)
-    static let margin: CGFloat = 24
-    static let topInset: CGFloat = 8
-    static let rowSpacing: CGFloat = 10
-    static let rowHeight: CGFloat = 60
-    static let chipHeight: CGFloat = 60
-    static let chipRadius: CGFloat = 30
-    static let chipSpacing: CGFloat = 16
-    static let dot: CGFloat = 30
-    static let dotTarget: CGFloat = 60
-    static let dotSpacing: CGFloat = 0
-    static let segmentsWidth: CGFloat = 300
-    #else
-    static let margin: CGFloat = 18
-    static let topInset: CGFloat = 0
-    static let rowSpacing: CGFloat = 22
-    static let rowHeight: CGFloat = 0
-    static let chipHeight: CGFloat = 38
-    static let chipRadius: CGFloat = 12
-    static let chipSpacing: CGFloat = 10
-    static let dot: CGFloat = 26
-    static let dotTarget: CGFloat = 26
-    static let dotSpacing: CGFloat = 10
-    static let segmentsWidth: CGFloat = 220
-    #endif
+    @ViewBuilder private var page: some View {
+        switch tab {
+        #if os(visionOS)
+        case .space: SpacePage()
+        #endif
+        case .subtitles: SubtitleAdjustments(model: model)
+        case .audio: AudioAdjustments(model: model)
+        case .picture: PictureAdjustments(model: model)
+        case .playback: PlaybackAdjustments(model: model)
+        }
+    }
 }
 
 // MARK: - Tabs
@@ -245,89 +226,69 @@ private struct SubtitleAdjustments: View {
     let model: PlayerModel
 
     var body: some View {
-        DelayRow(model: model, number: .subtitleDelay)
-        SliderRow(
-            title: "Size",
-            valueText: model.number(.subtitleScale).formatted(.percent.precision(.fractionLength(0))),
-            value: model.binding(.subtitleScale),
-            range: 0.5...2,
-            step: 0.05
-        )
-        SliderRow(
-            title: "Vertical Position",
-            valueText: "\(Int(model.number(.subtitlePosition).rounded()))",
-            value: model.binding(.subtitlePosition),
-            range: 60...100,
-            step: 1
-        )
-        Row(title: "Color") {
-            HStack(spacing: PanelMetrics.dotSpacing) {
-                ForEach(Self.colors, id: \.self) { color in
-                    Button {
-                        model.set(.subtitleColor, to: color)
-                    } label: {
-                        Circle()
-                            .fill(Color(subtitleColor: color))
-                            .frame(width: PanelMetrics.dot, height: PanelMetrics.dot)
-                            .overlay {
-                                Circle().strokeBorder(.white, lineWidth: isSelected(color) ? 2.5 : 0)
-                                    .padding(-4)
-                            }
-                            #if os(visionOS)
-                            // Seen from a distance: not told by its ring alone.
-                            .overlay {
-                                if isSelected(color) {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: PanelMetrics.dot * 0.45, weight: .bold))
-                                        .foregroundStyle(.black.opacity(0.75))
-                                }
-                            }
-                            #endif
-                            .frame(width: PanelMetrics.dotTarget, height: PanelMetrics.dotTarget)
-                            .contentShape(.rect)
-                    }
-                    #if os(visionOS)
-                    // Lit as a circle about the dot, not as the square it has room in.
-                    .buttonStyle(GazePlateStyle(shape: Circle().inset(by: 6)))
-                    #else
-                    .buttonStyle(.plain)
-                    #endif
-                }
-            }
+        PanelSection {
+            #if os(visionOS)
+            Toggle("Show Subtitles", isOn: model.binding(.subtitlesVisible))
+                .tint(Theme.accent)
+            secondSubtitle
+            #endif
+            DelayRow(model: model, number: .subtitleDelay)
         }
-        SliderRow(
-            title: "Outline",
-            valueText: String(format: "%.1f", model.number(.subtitleOutline)),
-            value: model.binding(.subtitleOutline),
-            range: 0...6,
-            step: 0.5
-        )
-        SliderRow(
-            title: "Shadow",
-            valueText: String(format: "%.1f", model.number(.subtitleShadow)),
-            value: model.binding(.subtitleShadow),
-            range: 0...4,
-            step: 0.5
-        )
-        Toggle("Bold", isOn: model.binding(.subtitleBold))
-            .tint(Theme.accent)
-        Toggle("Background Box", isOn: Binding(
-            get: { model.text(.subtitleBorderStyle) == "background-box" },
-            set: { model.set(.subtitleBorderStyle, to: $0 ? "background-box" : "outline-and-shadow") }
-        ))
-        .tint(Theme.accent)
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle("Override Styled Subtitles", isOn: Binding(
-                get: { model.text(.subtitleStyleOverride) == "force" },
-                set: { model.set(.subtitleStyleOverride, to: $0 ? "force" : "scale") }
+        PanelSection {
+            SliderRow(
+                title: "Size",
+                valueText: model.number(.subtitleScale).formatted(.percent.precision(.fractionLength(0))),
+                value: model.binding(.subtitleScale),
+                range: 0.5...2,
+                step: 0.05
+            )
+            SliderRow(
+                title: "Vertical Position",
+                valueText: "\(Int(model.number(.subtitlePosition).rounded()))",
+                value: model.binding(.subtitlePosition),
+                range: 60...100,
+                step: 1
+            )
+        }
+        PanelSection {
+            Row(title: "Color") { colorDots }
+            SliderRow(
+                title: "Outline",
+                valueText: String(format: "%.1f", model.number(.subtitleOutline)),
+                value: model.binding(.subtitleOutline),
+                range: 0...6,
+                step: 0.5
+            )
+            SliderRow(
+                title: "Shadow",
+                valueText: String(format: "%.1f", model.number(.subtitleShadow)),
+                value: model.binding(.subtitleShadow),
+                range: 0...4,
+                step: 0.5
+            )
+            Toggle("Bold", isOn: model.binding(.subtitleBold))
+                .tint(Theme.accent)
+            Toggle("Background Box", isOn: Binding(
+                get: { model.text(.subtitleBorderStyle) == "background-box" },
+                set: { model.set(.subtitleBorderStyle, to: $0 ? "background-box" : "outline-and-shadow") }
             ))
             .tint(Theme.accent)
-            Text("Subtitles with their own styling (ASS) keep it unless this is on.")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.6))
         }
-        Button("Use This Look as Default") { saveAsDefault() }
-            .buttonStyle(PanelButtonStyle())
+        PanelSection {
+            NotedToggle(
+                title: "Override Styled Subtitles",
+                note: "Subtitles with their own styling (ASS) keep it unless this is on.",
+                isOn: Binding(
+                    get: { model.text(.subtitleStyleOverride) == "force" },
+                    set: { model.set(.subtitleStyleOverride, to: $0 ? "force" : "scale") }
+                )
+            )
+        }
+        PanelSection {
+            Button("Use This Look as Default") { saveAsDefault() }
+                .panelButton()
+        }
+        #if !os(visionOS)
         Toggle("Show Subtitles", isOn: model.binding(.subtitlesVisible))
             .tint(Theme.accent)
         if model.hostsSubtitles {
@@ -338,21 +299,67 @@ private struct SubtitleAdjustments: View {
                 .foregroundStyle(.white.opacity(0.6))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        #if os(visionOS)
-        // A menu is the system's, with the system's highlight: the tracks stand in the
-        // page itself.
-        VStack(spacing: 4) {
-            MenuHeading(title: "Second Subtitle")
-            BarMenuRow(title: String(localized: "Off"), isChosen: model.secondarySubtitleID == nil) {
-                model.selectSecondarySubtitle(nil)
-            }
-            ForEach(model.subtitleTracks) { track in
-                BarMenuRow(title: track.displayName, isChosen: model.secondarySubtitleID == track.id) {
-                    model.selectSecondarySubtitle(track)
+        secondSubtitle
+        #endif
+    }
+
+    private var colorDots: some View {
+        HStack(spacing: Self.dotSpacing) {
+            ForEach(Self.colors, id: \.self) { color in
+                Button {
+                    model.set(.subtitleColor, to: color)
+                } label: {
+                    Circle()
+                        .fill(Color(subtitleColor: color))
+                        .frame(width: Self.dot, height: Self.dot)
+                        .overlay {
+                            Circle().strokeBorder(.white, lineWidth: isSelected(color) ? 2.5 : 0)
+                                .padding(-4)
+                        }
+                        #if os(visionOS)
+                        // Seen from a distance: not told by its ring alone.
+                        .overlay {
+                            if isSelected(color) {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: Self.dot * 0.45, weight: .bold))
+                                    .foregroundStyle(.black.opacity(0.75))
+                            }
+                        }
+                        #endif
+                        .frame(width: Self.dotTarget, height: Self.dotTarget)
+                        #if os(visionOS)
+                        .contentShape([.interaction, .hoverEffect], .circle)
+                        #else
+                        .contentShape(.rect)
+                        #endif
                 }
+                .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, -14)
+    }
+
+    #if os(visionOS)
+    // What is aimed at with the eyes has room of its own.
+    private static let dot: CGFloat = 28
+    private static let dotTarget: CGFloat = 52
+    private static let dotSpacing: CGFloat = 0
+    #else
+    private static let dot: CGFloat = 26
+    private static let dotTarget: CGFloat = 26
+    private static let dotSpacing: CGFloat = 10
+    #endif
+
+    private var secondSubtitle: some View {
+        #if os(visionOS)
+        Picker("Second Subtitle", selection: Binding(
+            get: { model.secondarySubtitleID },
+            set: { id in model.selectSecondarySubtitle(model.subtitleTracks.first { $0.id == id }) }
+        )) {
+            Text("Off").tag(Int?.none)
+            ForEach(model.subtitleTracks) { track in
+                Text(track.displayName).tag(Int?.some(track.id))
+            }
+        }
         #else
         Row(title: "Second Subtitle") {
             Menu {
@@ -428,27 +435,27 @@ private struct AudioAdjustments: View {
     let model: PlayerModel
 
     var body: some View {
-        DelayRow(model: model, number: .audioDelay)
-        SliderRow(
-            title: "Volume Boost",
-            valueText: "\(Int(model.number(.volume).rounded()))%",
-            value: model.binding(.volume),
-            range: 100...200,
-            step: 5
-        )
-        Text("Raises quiet audio above its normal level, on top of the system volume. May distort when set high.")
-            .font(.caption)
-            .foregroundStyle(.white.opacity(0.6))
-            .frame(maxWidth: .infinity, alignment: .leading)
-        Toggle("Normalize Volume", isOn: Binding(
-            get: { model.normalizesVolume },
-            set: model.setNormalizesVolume
-        ))
-        .tint(Theme.accent)
-        Text("Evens out loud and quiet passages, so speech stays audible without effects being loud. Stays on for other videos.")
-            .font(.caption)
-            .foregroundStyle(.white.opacity(0.6))
-            .frame(maxWidth: .infinity, alignment: .leading)
+        PanelSection {
+            DelayRow(model: model, number: .audioDelay)
+        }
+        PanelSection(footer: "Raises quiet audio above its normal level, on top of the system volume. May distort when set high.") {
+            SliderRow(
+                title: "Volume Boost",
+                valueText: "\(Int(model.number(.volume).rounded()))%",
+                value: model.binding(.volume),
+                range: 100...200,
+                step: 5
+            )
+        }
+        PanelSection(
+            footer: "Evens out loud and quiet passages, so speech stays audible without effects being loud. Stays on for other videos."
+        ) {
+            Toggle("Normalize Volume", isOn: Binding(
+                get: { model.normalizesVolume },
+                set: model.setNormalizesVolume
+            ))
+            .tint(Theme.accent)
+        }
     }
 }
 
@@ -469,71 +476,60 @@ private struct PictureAdjustments: View {
         // On visionOS the page of the space has these.
         VideoFormat(model: model)
         #endif
-        if hasShapeToSet { shape }
+        if hasShapeToSet {
+            PanelSection { shape }
+        }
         rest
     }
 
     /// How the frame is fitted and turned.
     @ViewBuilder private var shape: some View {
+        PanelPicker(title: "Aspect", selection: Binding(get: { model.aspectMode }, set: model.setAspectMode)) {
+            Text("Fit").tag(AspectMode.fit)
+            Text("Fill").tag(AspectMode.fill)
+            Text("Stretch").tag(AspectMode.stretch)
+            Text(verbatim: "16:9").tag(AspectMode.wide)
+            Text(verbatim: "4:3").tag(AspectMode.standard)
+        }
         #if os(visionOS)
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Aspect")
-                .font(.subheadline.weight(.medium))
-            GazeChoice(
-                options: [
-                    (AspectMode.fit, String(localized: "Fit")), (.fill, String(localized: "Fill")),
-                    (.stretch, String(localized: "Stretch")), (.wide, "16:9"), (.standard, "4:3"),
-                ],
-                selection: Binding(get: { model.aspectMode }, set: model.setAspectMode)
-            )
-        }
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Rotation")
-                .font(.subheadline.weight(.medium))
-            GazeChoice(options: [0.0, 90, 180, 270].map { ($0, "\(Int($0))°") }, selection: model.binding(.rotation))
-        }
+        PanelPicker(title: "Rotation", selection: model.binding(.rotation)) { rotations }
         #else
-        Row(title: "Aspect") {
-            Picker("Aspect", selection: Binding(get: { model.aspectMode }, set: model.setAspectMode)) {
-                Text("Fit").tag(AspectMode.fit)
-                Text("Fill").tag(AspectMode.fill)
-                Text("Stretch").tag(AspectMode.stretch)
-                Text(verbatim: "16:9").tag(AspectMode.wide)
-                Text(verbatim: "4:3").tag(AspectMode.standard)
-            }
-            .pickerStyle(.menu)
-            .tint(.white)
-        }
         Row(title: "Rotation") {
-            Picker("Rotation", selection: model.binding(.rotation)) {
-                ForEach([0.0, 90, 180, 270], id: \.self) { degrees in
-                    Text(verbatim: "\(Int(degrees))°").tag(degrees)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: PanelMetrics.segmentsWidth)
+            Picker("Rotation", selection: model.binding(.rotation)) { rotations }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 220)
         }
         #endif
     }
 
+    private var rotations: some View {
+        ForEach([0.0, 90, 180, 270], id: \.self) { degrees in
+            Text(verbatim: "\(Int(degrees))°").tag(degrees)
+        }
+    }
+
     @ViewBuilder private var rest: some View {
-        ForEach(Self.equalizer, id: \.0) { number, title in
-            SliderRow(
-                title: title,
-                valueText: "\(Int(model.number(number).rounded()))",
-                value: model.binding(number),
-                range: -100...100,
-                step: 1
-            )
-        }
-        Button("Reset Picture") {
-            for (number, _) in Self.equalizer {
-                model.set(number, to: 0)
+        PanelSection {
+            ForEach(Self.equalizer, id: \.0) { number, title in
+                SliderRow(
+                    title: title,
+                    valueText: "\(Int(model.number(number).rounded()))",
+                    value: model.binding(number),
+                    range: -100...100,
+                    step: 1
+                )
             }
+            Button("Reset Picture") {
+                for (number, _) in Self.equalizer {
+                    model.set(number, to: 0)
+                }
+            }
+            .panelButton()
         }
-        .buttonStyle(PanelButtonStyle())
-        Toggle("Debanding", isOn: model.binding(.deband))
-            .tint(Theme.accent)
+        PanelSection {
+            Toggle("Debanding", isOn: model.binding(.deband))
+                .tint(Theme.accent)
+        }
         ShaderAdjustments(model: model)
     }
 }
@@ -641,117 +637,97 @@ private struct ShaderAdjustments: View {
     private var library: ShaderLibrary { model.shaderLibrary }
 
     var body: some View {
+        #if os(visionOS)
+        Section("Shaders") { rows }
+        #else
         VStack(alignment: .leading, spacing: 12) {
             Text("Shaders")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if library.isEmpty {
-                Text("Copy .glsl shaders or .cube color tables into the mpv/shaders folder with the Files app, and they are listed here.")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.6))
-            }
-            // A group naming nothing that is here has nothing to switch.
-            ForEach(library.groups.filter { !library.existing($0.shaders).isEmpty }) { group in
-                Toggle(isOn: Binding(
-                    get: { model.activeGroup == group.file },
-                    set: { model.setShaderGroup(group, isOn: $0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: group.title)
-                            .lineLimit(2)
-                        let missing = library.missingCount(in: group)
-                        if missing > 0 {
-                            Text("\(missing) files missing")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                }
-                .tint(Theme.accent)
-                .contextMenu {
-                    Button("Delete Group", systemImage: "trash", role: .destructive) { model.deleteShaderGroup(group) }
-                }
-            }
-            if !library.shaders.isEmpty {
-                // With groups to switch, the single files are for making new ones.
-                if library.groups.isEmpty {
-                    singleShaders
-                } else {
-                    Button {
-                        showsSingleShaders.toggle()
-                    } label: {
-                        HStack {
-                            Text("Single Shaders")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .rotationEffect(.degrees(showsSingleShaders ? 90 : 0))
-                        }
-                        .font(.subheadline.weight(.medium))
-                        #if os(visionOS)
-                        .padding(.horizontal, GazeToggleStyle.bleed)
-                        .frame(minHeight: 60)
-                        #else
-                        .contentShape(Rectangle())
-                        #endif
-                    }
-                    #if os(visionOS)
-                    .buttonStyle(GazePlateStyle(cornerRadius: 18))
-                    .padding(.horizontal, -GazeToggleStyle.bleed)
-                    #else
-                    .buttonStyle(.plain)
-                    #endif
-                    if showsSingleShaders {
-                        singleShaders
-                    }
-                }
-            }
-            // A selection made by hand can be kept as a group.
-            if model.activeGroup == nil, model.activeShaders.count > 1 {
-                Button("Save as Group") {
-                    groupName = ""
-                    isNamingGroup = true
-                }
-                .buttonStyle(PanelButtonStyle())
-            }
-            #if os(visionOS)
-            if !library.tables.isEmpty {
-                VStack(spacing: 4) {
-                    MenuHeading(title: "Color Table")
-                    BarMenuRow(title: String(localized: "None"), isChosen: model.colorTable == nil) {
-                        model.setColorTable(nil)
-                    }
-                    ForEach(library.tables, id: \.self) { table in
-                        BarMenuRow(title: ShaderLibrary.title(of: table), isChosen: model.colorTable == table) {
-                            model.setColorTable(table)
-                        }
-                    }
-                }
-                .padding(.horizontal, -14)
-            }
-            #else
-            if !library.tables.isEmpty {
-                Row(title: "Color Table") {
-                    Picker("Color Table", selection: Binding(get: { model.colorTable }, set: model.setColorTable)) {
-                        Text("None").tag(String?.none)
-                        ForEach(library.tables, id: \.self) { table in
-                            Text(verbatim: ShaderLibrary.title(of: table)).tag(String?.some(table))
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .tint(.white)
-                }
-            }
-            #endif
+            rows
         }
         .padding(.top, 6)
         .animation(.snappy(duration: 0.2), value: showsSingleShaders)
-        .onAppear { model.refreshShaderLibrary() }
-        .alert("Save as Group", isPresented: $isNamingGroup) {
-            TextField("Name", text: $groupName)
-            Button("Save") { model.saveShadersAsGroup(named: groupName) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The shaders that are on, in their order, become one switch.")
+        #endif
+    }
+
+    @ViewBuilder private var rows: some View {
+        if library.isEmpty {
+            Text("Copy .glsl shaders or .cube color tables into the mpv/shaders folder with the Files app, and they are listed here.")
+                .font(PanelMetrics.note)
+                .foregroundStyle(PanelMetrics.noteStyle)
+        }
+        // A group naming nothing that is here has nothing to switch.
+        ForEach(library.groups.filter { !library.existing($0.shaders).isEmpty }) { group in
+            Toggle(isOn: Binding(
+                get: { model.activeGroup == group.file },
+                set: { model.setShaderGroup(group, isOn: $0) }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: group.title)
+                        .lineLimit(2)
+                    let missing = library.missingCount(in: group)
+                    if missing > 0 {
+                        Text("\(missing) files missing")
+                            .font(PanelMetrics.note)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+            .tint(Theme.accent)
+            .contextMenu {
+                Button("Delete Group", systemImage: "trash", role: .destructive) { model.deleteShaderGroup(group) }
+            }
+        }
+        if !library.shaders.isEmpty {
+            // With groups to switch, the single files are for making new ones.
+            if library.groups.isEmpty {
+                singleShaders
+            } else {
+                #if os(visionOS)
+                DisclosureGroup("Single Shaders", isExpanded: $showsSingleShaders) { singleShaders }
+                #else
+                Button {
+                    showsSingleShaders.toggle()
+                } label: {
+                    HStack {
+                        Text("Single Shaders")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .rotationEffect(.degrees(showsSingleShaders ? 90 : 0))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showsSingleShaders {
+                    singleShaders
+                }
+                #endif
+            }
+        }
+        // A selection made by hand can be kept as a group.
+        if model.activeGroup == nil, model.activeShaders.count > 1 {
+            Button("Save as Group") {
+                groupName = ""
+                isNamingGroup = true
+            }
+            .panelButton()
+            .alert("Save as Group", isPresented: $isNamingGroup) {
+                TextField("Name", text: $groupName)
+                Button("Save") { model.saveShadersAsGroup(named: groupName) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The shaders that are on, in their order, become one switch.")
+            }
+        }
+        if !library.tables.isEmpty {
+            PanelPicker(title: "Color Table", selection: Binding(get: { model.colorTable }, set: model.setColorTable)) {
+                Text("None").tag(String?.none)
+                ForEach(library.tables, id: \.self) { table in
+                    Text(verbatim: ShaderLibrary.title(of: table)).tag(String?.some(table))
+                }
+            }
         }
     }
 
@@ -785,101 +761,202 @@ private struct PlaybackAdjustments: View {
     @State private var enteredTime = ""
 
     var body: some View {
-        SliderRow(
-            title: "Speed",
-            valueText: PlayerModel.format(speed: model.speed),
-            value: Binding(get: { model.speed }, set: model.setSpeed),
-            range: 0.25...4,
-            step: 0.05
-        )
-        Button("Normal Speed") { model.setSpeed(1) }
-            .buttonStyle(PanelButtonStyle())
-        Row(title: "Jump to Time") {
-            Button(PlayerModel.format(time: model.position)) {
-                enteredTime = ""
-                isEnteringTime = true
-            }
-            .buttonStyle(PanelButtonStyle())
-        }
-        .alert("Jump to Time", isPresented: $isEnteringTime) {
-            TextField("Time", text: $enteredTime, prompt: Text(verbatim: "1:23:45"))
-                .keyboardType(.numbersAndPunctuation)
-            Button("Jump") {
-                if let time = PlayerModel.time(from: enteredTime) {
-                    model.seek(toTime: time)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Seconds, minutes:seconds or hours:minutes:seconds.")
-        }
-        #if os(visionOS)
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Skip Interval")
-                .font(.subheadline.weight(.medium))
-            GazeChoice(
-                options: SkipInterval.allCases.map { ($0, String(localized: "\($0.rawValue) Seconds")) },
-                selection: Binding(get: { model.skipInterval }, set: model.setSkipInterval)
+        PanelSection {
+            SliderRow(
+                title: "Speed",
+                valueText: PlayerModel.format(speed: model.speed),
+                value: Binding(get: { model.speed }, set: model.setSpeed),
+                range: 0.25...4,
+                step: 0.05
             )
+            Button("Normal Speed") { model.setSpeed(1) }
+                .panelButton()
         }
-        #else
-        Row(title: "Skip Interval") {
-            Picker("Skip Interval", selection: Binding(get: { model.skipInterval }, set: model.setSkipInterval)) {
+        PanelSection {
+            Row(title: "Jump to Time") {
+                Button(PlayerModel.format(time: model.position)) {
+                    enteredTime = ""
+                    isEnteringTime = true
+                }
+                .monospacedDigit()
+                #if os(visionOS)
+                .quietButton()
+                #else
+                .buttonStyle(PanelButtonStyle())
+                #endif
+            }
+            .alert("Jump to Time", isPresented: $isEnteringTime) {
+                TextField("Time", text: $enteredTime, prompt: Text(verbatim: "1:23:45"))
+                    .keyboardType(.numbersAndPunctuation)
+                Button("Jump") {
+                    if let time = PlayerModel.time(from: enteredTime) {
+                        model.seek(toTime: time)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Seconds, minutes:seconds or hours:minutes:seconds.")
+            }
+            PanelPicker(title: "Skip Interval", selection: Binding(get: { model.skipInterval }, set: model.setSkipInterval)) {
                 SkipIntervalChoices()
             }
-            .pickerStyle(.menu)
-            .tint(.white)
+        }
+        loop
+        #if os(visionOS)
+        // On iOS these are a menu of the top bar; the headset's bar has no room for one.
+        Section {
+            Button("File Info") { model.showInfo() }
+            Toggle("Statistics", isOn: Binding(get: { model.showsStats }, set: { _ in model.toggleStats() }))
+                .tint(Theme.accent)
+            if model.offersDiagnostics {
+                Toggle("Diagnostics", isOn: Binding(get: { model.showsDiagnostics }, set: { model.showsDiagnostics = $0 }))
+                    .tint(Theme.accent)
+            }
         }
         #endif
+    }
+
+    @ViewBuilder private var loop: some View {
+        #if os(visionOS)
+        Section {
+            loopPoint("A", number: .loopStart)
+            loopPoint("B", number: .loopEnd)
+            clearLoop
+        } header: {
+            Text("A-B Loop")
+        } footer: {
+            Text("Repeats the part between A and B.")
+        }
+        #else
         VStack(alignment: .leading, spacing: 10) {
             Text("A-B Loop")
                 .font(.subheadline.weight(.medium))
             HStack(spacing: 10) {
                 loopPoint("A", number: .loopStart)
                 loopPoint("B", number: .loopEnd)
-                Button("Clear") {
-                    model.clear(.loopStart)
-                    model.clear(.loopEnd)
-                }
-                .buttonStyle(PanelButtonStyle())
-                .disabled(!model.isSet(.loopStart) && !model.isSet(.loopEnd))
+                clearLoop
             }
             Text("Repeats the part between A and B.")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
         }
-        #if os(visionOS)
-        // On iOS these are a menu of the top bar; the headset's bar has no room for one.
-        Button("File Info", systemImage: "info.circle") { model.showInfo() }
-            .buttonStyle(PanelButtonStyle())
-        Toggle("Statistics", isOn: Binding(get: { model.showsStats }, set: { _ in model.toggleStats() }))
-            .tint(Theme.accent)
-        if model.offersDiagnostics {
-            Toggle("Diagnostics", isOn: Binding(get: { model.showsDiagnostics }, set: { model.showsDiagnostics = $0 }))
-                .tint(Theme.accent)
-        }
         #endif
+    }
+
+    private var clearLoop: some View {
+        Button("Clear") {
+            model.clear(.loopStart)
+            model.clear(.loopEnd)
+        }
+        .panelButton()
+        .disabled(!model.isSet(.loopStart) && !model.isSet(.loopEnd))
     }
 
     /// A button placing one end of the loop at the current position; shows where it is once placed.
     private func loopPoint(_ name: String, number: PlayerNumber) -> some View {
-        Button {
+        let place = model.isSet(number) ? PlayerModel.format(time: model.number(number)) : "–"
+        return Button {
             model.set(number, to: model.position)
         } label: {
+            #if os(visionOS)
+            LabeledContent {
+                Text(verbatim: place)
+                    .monospacedDigit()
+            } label: {
+                Text(verbatim: name)
+            }
+            #else
             VStack(spacing: 2) {
                 Text(verbatim: name)
                     .font(.subheadline.weight(.semibold))
-                Text(verbatim: model.isSet(number) ? PlayerModel.format(time: model.number(number)) : "–")
+                Text(verbatim: place)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.7))
             }
             .frame(maxWidth: .infinity)
+            #endif
         }
-        .buttonStyle(PanelButtonStyle())
+        .panelButton()
     }
 }
 
 // MARK: - Rows
+
+/// What notes in the panel are written in.
+private enum PanelMetrics {
+    #if os(visionOS)
+    static let note = Font.footnote
+    static let noteStyle = HierarchicalShapeStyle.secondary
+    #else
+    static let note = Font.caption
+    static let noteStyle = Color.white.opacity(0.6)
+    #endif
+}
+
+/// Rows that belong together: a section of the system's form on visionOS, where the
+/// form draws a plate about them. On iOS the panel has its rows one under another.
+private struct PanelSection<Content: View>: View {
+    var footer: LocalizedStringKey?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(visionOS)
+        SettingsSection(footer: footer) { content }
+        #else
+        content
+        if let footer {
+            Text(footer)
+                .font(PanelMetrics.note)
+                .foregroundStyle(PanelMetrics.noteStyle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        #endif
+    }
+}
+
+/// A switch with a line about it.
+private struct NotedToggle: View {
+    let title: LocalizedStringKey
+    let note: LocalizedStringKey
+    @Binding var isOn: Bool
+
+    var body: some View {
+        #if os(visionOS)
+        Toggle(isOn: $isOn) {
+            Text(title)
+            Text(note)
+        }
+        .tint(Theme.accent)
+        #else
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(title, isOn: $isOn)
+                .tint(Theme.accent)
+            Text(note)
+                .font(PanelMetrics.note)
+                .foregroundStyle(PanelMetrics.noteStyle)
+        }
+        #endif
+    }
+}
+
+/// One of a few values, in a menu.
+private struct PanelPicker<Value: Hashable, Options: View>: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Value
+    @ViewBuilder let options: Options
+
+    var body: some View {
+        #if os(visionOS)
+        Picker(title, selection: $selection) { options }
+        #else
+        Row(title: title) {
+            Picker(title, selection: $selection) { options }
+                .pickerStyle(.menu)
+                .tint(.white)
+        }
+        #endif
+    }
+}
 
 /// A delay stepped in tenths of a second.
 private struct DelayRow: View {
@@ -889,22 +966,35 @@ private struct DelayRow: View {
     private static let step = 0.1
 
     var body: some View {
+        #if os(visionOS)
+        LabeledContent("Delay") {
+            HStack(spacing: 16) {
+                Text(verbatim: valueText)
+                    .monospacedDigit()
+                Button("Reset") { model.set(number, to: 0) }
+                    .quietButton()
+                    .disabled(isZero)
+                Stepper("Delay") { step(by: Self.step) } onDecrement: { step(by: -Self.step) }
+                    .labelsHidden()
+            }
+        }
+        #else
         VStack(spacing: 10) {
             HStack {
                 Text("Delay")
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                Text(verbatim: String(format: "%+.1f s", value))
+                Text(verbatim: valueText)
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.7))
             }
-            HStack(spacing: PanelMetrics.chipSpacing) {
+            HStack(spacing: 10) {
                 Button { step(by: -Self.step) } label: {
                     Text(verbatim: "−0.1").frame(maxWidth: .infinity)
                 }
                 .buttonRepeatBehavior(.enabled)
                 Button("Reset") { model.set(number, to: 0) }
-                    .disabled(abs(value) < 0.001)
+                    .disabled(isZero)
                 Button { step(by: Self.step) } label: {
                     Text(verbatim: "+0.1").frame(maxWidth: .infinity)
                 }
@@ -912,9 +1002,12 @@ private struct DelayRow: View {
             }
             .buttonStyle(PanelButtonStyle())
         }
+        #endif
     }
 
     private var value: Double { model.number(number) }
+    private var valueText: String { String(format: "%+.1f s", value) }
+    private var isZero: Bool { abs(value) < 0.001 }
 
     private func step(by amount: Double) {
         // Rounded so repeated steps do not drift off the tenths.
@@ -930,6 +1023,17 @@ private struct SliderRow: View {
     let step: Double
 
     var body: some View {
+        #if os(visionOS)
+        VStack(spacing: 10) {
+            LabeledContent(title) {
+                Text(verbatim: valueText)
+                    .monospacedDigit()
+            }
+            Slider(value: $value, in: range, step: step)
+                .accessibilityLabel(title)
+        }
+        .padding(.vertical, 4)
+        #else
         VStack(spacing: 6) {
             HStack {
                 Text(title)
@@ -939,13 +1043,10 @@ private struct SliderRow: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.7))
             }
-            #if os(visionOS)
-            GazeSlider(value: $value, in: range, step: step)
-            #else
             Slider(value: $value, in: range, step: step)
                 .tint(Theme.accent)
-            #endif
         }
+        #endif
     }
 }
 
@@ -957,6 +1058,14 @@ private struct Row<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        #if os(visionOS)
+        LabeledContent {
+            content
+        } label: {
+            Text(title)
+            if let detail { Text(verbatim: detail) }
+        }
+        #else
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -970,20 +1079,30 @@ private struct Row<Content: View>: View {
             Spacer(minLength: 12)
             content
         }
-        .frame(minHeight: PanelMetrics.rowHeight > 0 ? PanelMetrics.rowHeight : nil)
+        #endif
     }
 }
 
-private struct PanelChip: ViewModifier {
-    /// The chip's outline: of its face, and of the light on it where it is looked at.
-    static let shape = RoundedRectangle(cornerRadius: PanelMetrics.chipRadius, style: .continuous)
+private extension View {
+    /// A button of the panel: a row of the form on visionOS, a chip elsewhere.
+    @ViewBuilder
+    func panelButton() -> some View {
+        #if os(visionOS)
+        self
+        #else
+        buttonStyle(PanelButtonStyle())
+        #endif
+    }
+}
 
+#if !os(visionOS)
+private struct PanelChip: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 14)
-            .frame(minHeight: PanelMetrics.chipHeight)
-            .background(.white.opacity(0.12), in: Self.shape)
+            .frame(minHeight: 38)
+            .background(.white.opacity(0.12), in: .rect(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -993,14 +1112,10 @@ private struct PanelButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .modifier(PanelChip())
-            #if os(visionOS)
-            // The app's own light in the chip's outline: the system's would not know it.
-            .modifier(GazeHighlight(shape: PanelChip.shape, isOn: isEnabled))
-            .contentShape(PanelChip.shape)
-            #endif
             .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.6 : 1)
     }
 }
+#endif
 
 private extension PlayerModel {
     func binding(_ number: PlayerNumber) -> Binding<Double> {

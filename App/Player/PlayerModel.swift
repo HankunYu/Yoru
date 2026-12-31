@@ -22,10 +22,43 @@ struct MediaTrack: Identifiable, Equatable {
     var displayName: String {
         var parts: [String] = []
         if let title, !title.isEmpty { parts.append(title) }
-        if let language, !language.isEmpty { parts.append(language.uppercased()) }
+        if let name = Self.name(ofLanguage: language), title?.localizedCaseInsensitiveContains(name) != true {
+            parts.append(name)
+        }
         if parts.isEmpty { parts.append(String(localized: "Track \(id)")) }
-        if let codec, !codec.isEmpty { parts.append(codec) }
+        if let codec, !codec.isEmpty { parts.append(Self.name(ofCodec: codec)) }
         return parts.joined(separator: " · ")
+    }
+
+    /// A language tag as the user's language has it; the tag itself where it is not known.
+    private static func name(ofLanguage tag: String?) -> String? {
+        guard let tag, !tag.isEmpty, tag.lowercased() != "und" else { return nil }
+        // What files write for the two Chinese scripts is no standard's.
+        let identifier = switch tag.lowercased() {
+        case "chs", "sc": "zh-Hans"
+        case "cht", "tc": "zh-Hant"
+        default: tag
+        }
+        return Locale.current.localizedString(forIdentifier: identifier) ?? tag.uppercased()
+    }
+
+    /// A codec under the name its files go by, where FFmpeg's differs.
+    private static func name(ofCodec codec: String) -> String {
+        switch codec {
+        case "subrip": "SRT"
+        case "hdmv_pgs_subtitle": "PGS"
+        case "dvd_subtitle": "VobSub"
+        case "dvb_subtitle": "DVB"
+        case "webvtt": "WebVTT"
+        case "mov_text": "Timed Text"
+        case "truehd": "TrueHD"
+        case "opus": "Opus"
+        case "vorbis": "Vorbis"
+        case "eac3": "E-AC-3"
+        case "ac3": "AC-3"
+        case "dts": "DTS"
+        default: codec.hasPrefix("pcm_") ? "PCM" : codec.uppercased()
+        }
     }
 }
 
@@ -116,6 +149,10 @@ enum SidePanelContent {
     case contents
     /// What the file is: container, codecs, formats.
     case info
+
+    /// Which panel it is in where the list and the settings have one each: the file's
+    /// facts are opened from the settings and take their place.
+    var panel: SidePanelContent { self == .contents ? .contents : .adjustments }
 }
 
 /// How the picture is fitted to the screen.
@@ -1050,6 +1087,17 @@ final class PlayerModel {
     func showContents() {
         sidePanelContent = .contents
         showsAdjustments = true
+    }
+
+    /// For a button that stays in sight beside its panel: opens the panel, in place of
+    /// another that is open, or closes it.
+    func togglePanel(_ content: SidePanelContent) {
+        if showsAdjustments, sidePanelContent.panel == content.panel {
+            hideAdjustments()
+        } else {
+            sidePanelContent = content
+            showsAdjustments = true
+        }
     }
 
     func showInfo() {

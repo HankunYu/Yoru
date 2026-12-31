@@ -2,8 +2,7 @@ import SwiftUI
 
 /// Settings as the headset has them: the list of pages at the left and the page chosen
 /// beside it, so that going from one to another is one pinch and nothing is pushed.
-/// The list and the pages of options are the app's own controls. A page that edits a
-/// list or a text (the shaders, a configuration file) is the system's form and editor.
+/// All of it is the system's: the split view, the list, the forms and their controls.
 struct SettingsColumns<Page: View>: View {
     @Binding var interface: YoruOptions
     /// Reads the files again: one may have been edited as text on another page.
@@ -11,7 +10,7 @@ struct SettingsColumns<Page: View>: View {
     @ViewBuilder let page: (SettingsCategory) -> Page
 
     @Environment(\.dismiss) private var dismiss
-    @State private var destination = Destination.category(.playback)
+    @State private var destination: Destination? = .category(.playback)
 
     private enum Destination: Hashable {
         case category(SettingsCategory)
@@ -20,10 +19,34 @@ struct SettingsColumns<Page: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            list
-                .frame(width: 320)
-            Divider()
+        NavigationSplitView {
+            List(selection: $destination) {
+                Section {
+                    ForEach(SettingsCategory.allCases) { category in
+                        Label(category.title, systemImage: category.symbol)
+                            .tag(Destination.category(category))
+                    }
+                }
+                Section("Configuration Files") {
+                    ForEach(ConfigFile.allCases) { file in
+                        Label(file.title, systemImage: file.symbol)
+                            .tag(Destination.file(file))
+                    }
+                }
+                Section {
+                    Label("About", systemImage: "info.circle")
+                        .tag(Destination.about)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationSplitViewColumnWidth(320)
+            .toolbar(removing: .sidebarToggle)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+            }
+        } detail: {
             NavigationStack {
                 shown
             }
@@ -34,75 +57,6 @@ struct SettingsColumns<Page: View>: View {
         .onChange(of: destination) { reload() }
     }
 
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Settings")
-                    .font(.title.weight(.semibold))
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .background(.white.opacity(0.1), in: .circle)
-                }
-                .buttonStyle(GazeButtonStyle())
-                .accessibilityLabel(Text("Done"))
-            }
-            .padding(.leading, 28)
-            .padding(.trailing, 20)
-            .padding(.top, 24)
-            .padding(.bottom, 12)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(SettingsCategory.allCases) { category in
-                        row(category.title, symbol: category.symbol, to: .category(category))
-                    }
-                    MenuHeading(title: "Configuration Files")
-                        .padding(.top, 16)
-                        .padding(.bottom, 2)
-                    ForEach(ConfigFile.allCases) { file in
-                        row(LocalizedStringKey(file.title), symbol: file.symbol, to: .file(file))
-                    }
-                    Divider()
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 14)
-                    row("About", symbol: "info.circle", to: .about)
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 20)
-            }
-        }
-    }
-
-    private func row(_ title: LocalizedStringKey, symbol: String, to target: Destination) -> some View {
-        let isChosen = destination == target
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return Button {
-            destination = target
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .medium))
-                    .frame(width: 28)
-                Text(title)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-            }
-            .fontWeight(isChosen ? .bold : .regular)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 56)
-            // Chosen is a plate with a rim that stays, never a color.
-            .background(.white.opacity(isChosen ? 0.18 : 0), in: shape)
-            .overlay { shape.strokeBorder(.white.opacity(isChosen ? 0.6 : 0), lineWidth: 1.5) }
-        }
-        .buttonStyle(GazePlateStyle(shape: shape, isChosen: isChosen))
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
-    }
-
     @ViewBuilder private var shown: some View {
         switch destination {
         case .category(let category):
@@ -110,11 +64,13 @@ struct SettingsColumns<Page: View>: View {
         case .file(let file):
             ConfigFileEditor(file: file)
         case .about:
-            SettingsPage(title: "About") {
+            SettingsForm(title: "About") {
                 SettingsSection {
                     AboutRows(interface: $interface)
                 }
             }
+        case nil:
+            EmptyView()
         }
     }
 }
@@ -159,15 +115,12 @@ struct SpaceSettingsSection: View {
                 }
             }
             .disabled(chosenFormats == 0)
-            .confirmationDialog(
-                "Forget the format chosen for every video?",
-                isPresented: $isConfirming,
-                titleVisibility: .visible
-            ) {
+            .alert("Forget the format chosen for every video?", isPresented: $isConfirming) {
                 Button("Restore Automatic Formats", role: .destructive) {
                     PresentationStore.forgetAll()
                     chosenFormats = PresentationStore.count()
                 }
+                Button("Cancel", role: .cancel) {}
             }
         }
     }
