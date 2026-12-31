@@ -47,9 +47,15 @@ struct SettingsView: View {
                 }
                 configurationSection
                 Section {
-                    AboutRows(interface: $interface)
-                } header: {
-                    Text("About")
+                    NavigationLink {
+                        AboutSettings(interface: $interface)
+                    } label: {
+                        SettingLabel(
+                            "About",
+                            detail: "Version, source code, contributors, licenses and diagnostics.",
+                            symbol: "info.circle"
+                        )
+                    }
                 }
             }
             .toolbar {

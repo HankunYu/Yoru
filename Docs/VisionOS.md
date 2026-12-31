@@ -1277,7 +1277,8 @@ headset; the configuration file editor stays.
 - **Two columns** (`SettingsColumns`): the pages' list at the left, the page chosen
   beside it. Going from one page to another is one pinch and nothing is pushed. The
   list has the categories, the three configuration files and About, which on iOS are
-  sections of the root form. iOS keeps its form and its navigation.
+  sections of the root form. iOS keeps its form and its navigation. The About page itself
+  is the same on both (`AboutSettings`, see Docs/Design.md).
 - **All of it is the system's (user, 2026-12-29).** The first version drew its own list,
   switches, sliders, and choices side by side; on the headset the user found many
   problems with it and asked for the system's way. Now it is a `NavigationSplitView`, and

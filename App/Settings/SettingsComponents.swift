@@ -168,27 +168,3 @@ struct SettingsSection<Content: View>: View {
         }
     }
 }
-
-/// The app's version, its core, and the switch of the diagnostics.
-struct AboutRows: View {
-    @Binding var interface: YoruOptions
-
-    var body: some View {
-        LabeledContent("Version", value: Self.version)
-        LabeledContent("Player Core", value: "mpv")
-        Toggle(isOn: $interface.diagnostics) {
-            SettingLabel(
-                "Diagnostics",
-                detail: "Adds an overlay to the player's menu showing the display and rendering state, for troubleshooting.",
-                symbol: "stethoscope"
-            )
-        }
-    }
-
-    private static var version: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "-"
-        let build = info?["CFBundleVersion"] as? String ?? "-"
-        return "\(version) (\(build))"
-    }
-}

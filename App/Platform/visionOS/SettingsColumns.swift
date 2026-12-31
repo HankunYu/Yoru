@@ -64,11 +64,7 @@ struct SettingsColumns<Page: View>: View {
         case .file(let file):
             ConfigFileEditor(file: file)
         case .about:
-            SettingsForm(title: "About") {
-                SettingsSection {
-                    AboutRows(interface: $interface)
-                }
-            }
+            AboutSettings(interface: $interface)
         case nil:
             EmptyView()
         }
