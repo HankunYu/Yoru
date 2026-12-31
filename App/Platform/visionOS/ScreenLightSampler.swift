@@ -68,7 +68,7 @@ final class ScreenLightSampler: @unchecked Sendable {
         lock.withLock { insets = [x, y, x, y] }
     }
 
-    func sample(_ texture: MTLTexture, time: Double, done: @escaping @Sendable () -> Void) {
+    func sample(_ texture: MTLTexture, gain: Float, time: Double, done: @escaping @Sendable () -> Void) {
         guard texture.device === queue.device, let buffer = queue.makeCommandBuffer(),
               let encoder = buffer.makeComputeCommandEncoder() else {
             done()
@@ -77,8 +77,10 @@ final class ScreenLightSampler: @unchecked Sendable {
         let sides = Edge.allCases.count
         var region = crop
         var insets = lock.withLock { self.insets }
+        var gain = gain
         encoder.setTexture(texture, index: 0)
         encoder.setBytes(&region, length: MemoryLayout.size(ofValue: region), index: 0)
+        encoder.setBytes(&gain, length: MemoryLayout.size(ofValue: gain), index: 3)
         encoder.setComputePipelineState(colorPipeline)
         encoder.setBuffer(colors, offset: 0, index: 1)
         encoder.setBytes(&insets, length: MemoryLayout.size(ofValue: insets), index: 2)

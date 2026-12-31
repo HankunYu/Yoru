@@ -9,7 +9,7 @@ def Xform "Root"
 {
     # Samples one part of the frame for each eye: uv * scale + offset, switched on the
     # camera index. Unlit and without the system's tone mapping: the frame is shown as
-    # mpv wrote it.
+    # mpv wrote it, times Gain, which brings its white to the interface's.
     def Material "Stereo"
     {
         asset inputs:Frame
@@ -17,14 +17,23 @@ def Xform "Root"
         float2 inputs:LeftOffset = (0, 0)
         float2 inputs:RightScale = (0.5, 1)
         float2 inputs:RightOffset = (0.5, 0)
+        float inputs:Gain = 1
         token outputs:mtlx:surface.connect = </Root/Stereo/Unlit.outputs:out>
 
         def Shader "Unlit"
         {
             uniform token info:id = "ND_realitykit_unlit_surfaceshader"
             bool inputs:applyPostProcessToneMap = 0
-            color3f inputs:color.connect = </Root/Stereo/Image.outputs:out>
+            color3f inputs:color.connect = </Root/Stereo/Gained.outputs:out>
             token outputs:out
+        }
+
+        def Shader "Gained"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/Stereo/Image.outputs:out>
+            float inputs:in2.connect = </Root/Stereo.inputs:Gain>
+            color3f outputs:out
         }
 
         def Shader "UV"

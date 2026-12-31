@@ -113,6 +113,8 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var spaceLoss: Task<Void, Never>?
     @ObservationIgnored private var handWatch: Task<Void, Never>?
     @ObservationIgnored private var stereoTag: String?
+    // What mpv draws now.
+    @ObservationIgnored private var shown: PictureFrame?
     @ObservationIgnored private let pace = PaceKeeper()
     var reading: PresentationReading { picture.reading }
     var chosenParts: Set<PresentationPart> { picture.chosenParts }
@@ -145,6 +147,13 @@ final class PlaybackCoordinator {
         stage = SpaceStage(tracking: tracking)
         output.onTargetChange = { [weak self] in self?.session?.player?.outputTexturesChanged() }
         picture.onChange = { [weak self] old in self?.presentationChanged(from: old) }
+        #if DEBUG
+        let white = UserDefaults.standard.float(forKey: "hdrWhite")
+        if white > 0 {
+            hdrWhite = white
+            output.whiteNits = white
+        }
+        #endif
     }
 
     // MARK: - Playing
@@ -590,7 +599,8 @@ final class PlaybackCoordinator {
             }
             guard !Task.isCancelled, self.session === session else { return }
             stereoTag = nil
-            let options = [("gpu-context", "moltenvk-texture")] + PaceKeeper.options
+            output.allowsHDR = PlayerOptions.load().outputsHDR
+            let options = [("gpu-context", "moltenvk-texture")] + DisplayP3Textures.options + PaceKeeper.options
             let speed = carriedSpeed
             carriedSpeed = nil
             session.start(output: .textures(output.host), options: options, resuming: snapshot) { [pace] player in
@@ -644,11 +654,31 @@ final class PlaybackCoordinator {
         [output.report, pace.report].compactMap { $0 }
     }
 
+    private func apply(_ settings: [(name: String, value: String)]) {
+        for setting in settings { session?.player?.setProperty(setting.name, setting.value) }
+    }
+
+    #if DEBUG
+    /// For choosing how bright HDR is shown, on the headset: which light in the file is
+    /// the interface's white. Kept, and taken from the command line too: `-hdrWhite 140`.
+    private(set) var hdrWhite = DisplayP3Textures.whiteNits
+
+    func setHDRWhite(_ nits: Float) {
+        hdrWhite = nits
+        UserDefaults.standard.set(nits, forKey: "hdrWhite")
+        output.whiteNits = nits
+        if let shown { apply(output.settings(for: shown)) }
+        lighting.refresh()
+    }
+    #endif
+
     private func intercept(_ event: MPVEvent) -> Bool {
         if pace.handle(event, of: session?.player) { return true }
         switch event {
         case .propertyChanged("video-out-params", let value):
             if let frame = PictureFrame(videoOutParams: value) {
+                shown = frame
+                apply(output.settings(for: frame))
                 output.frameChanged(frame)
             }
             return true

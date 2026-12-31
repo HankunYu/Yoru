@@ -554,7 +554,8 @@ the list at the end is what the headset still has to show.
   to hold about 14 frames of an 8192×8192 video, and the iOS figure refused files that
   play.
 - An HDR picture (PQ or HLG) gets float textures with linear values and a headroom of
-  2; anything else 8 bit sRGB.
+  2; anything else 8 bit with sRGB's curve. The primaries are Display P3's in both, see
+  "HDR in the headset".
 - A frame that finds no texture to draw to is asked for again a tenth of a second
   later. Without that a file that starts paused stays black: its first frame comes
   before anything shows the new textures, and nothing draws a second one.
@@ -1557,6 +1558,87 @@ documentation and the sources:
   smaller targets (7168², 6144²) by eye; only then try the atlas, for 360° only.
 
 Nothing decided.
+
+### HDR in the headset (2026-12-30)
+
+The first round of what is asked for under "Future work" below: files of patches with
+known light and color, played by mpv into a texture whose values were read
+(`DisplayP3TexturesTests` keeps the outcome), and the simulator's screen next to colors the
+system drew itself. 1 is the white of the interface; mpv puts 203 nits there.
+
+| Light in the file | Before | Now | In proportion |
+|---|---|---|---|
+| 0 nits | 0.0020 | 0 | 0 |
+| 1 | 0.0105 | 0.0048 | 0.0049 |
+| 18 | 0.092 | 0.089 | 0.089 |
+| 100 | 0.40 | 0.49 | 0.49 |
+| 203 | 0.68 | 0.99 | 1.00 |
+| 1000 (the file's peak) | 1.97 | 1.99 | the display ends at 2 |
+| 100, in a file with a peak of 4000 | 0.25 | 0.44 | 0.49 |
+
+- **RealityKit takes a texture's values for Display P3** and has no way to say otherwise
+  for a `DrawableQueue` (`TextureResource.Format.ColorSpace` knows only `displayP3`).
+  mpv wrote BT.709, so **every video was too saturated, SDR too**: sRGB 200/50/50 was shown
+  as that in P3, where the system shows 184/63/57. mpv now writes Display P3
+  (`target-prim`), and eight colors agree with the system's to within one step of 255. It
+  also keeps what HDR files have beyond BT.709. A matrix in the material was tried first
+  and cannot do that: the material cuts values below zero.
+- **Black was lifted** to 0.4 nits, since mpv supposes a contrast of 1000:1 for a linear
+  target: `target-contrast=inf`, for HDR pictures only.
+- **Ordinary things were too dark**, up to a stop in files with a high peak: mpv's own
+  curve (spline) starts to press at a few nits. `tone-mapping=bt.2390` leaves the light as
+  it is up to about white in a file of 1000 nits, 100 in one of 4000, and presses the
+  highlights only. BT.2446a and ST 2094-40 were darker than the spline or like it, clipping
+  loses the highlights. `hdr-compute-peak=no`: by the file's peak and not each scene's,
+  so that a scene's light does not depend on what else is in it.
+- **HDR Output in the settings did nothing here**; off now means 8-bit textures and mpv
+  bringing the picture down to white, from the next time the player is opened. Black stays
+  black; the darkest greys come out a little lighter than in the file (1 nit as 22 of 255
+  where 13 would be exact), since mpv writes 8 bits with a gamma of 2.2.
+- The lamps of Screen Lighting read the same textures and take them for Display P3 now.
+- `DisplayP3Textures` holds the settings. They come before `mpv.conf`, which can change
+  them, but for the ones set for each picture (below).
+
+**White at 100 nits (user, 2026-12-30).** The table above has 203 nits for white, after
+BT.2408. That left the ordinary things in an HDR picture at half of what they are in SDR,
+which is made with its white at 100. The aim now: as bright as in SDR, and HDR adds what is
+brighter. The system's player is not the measure (user): its HDR is not what the user
+wants, except in Apple's Immersive titles. iOS has had 100 all along
+(`MetalLayer.whiteNits`), and both use that one now.
+
+| Light in the file, white being 1 | White 203 | White 140 | White 100 |
+|---|---|---|---|
+| 18 nits | 0.09 | 0.13 | 0.18 |
+| 100 | 0.49 | 0.70 | 0.86 |
+| 203 | 0.99 | 1.20 | 1.33 |
+| 406 | 1.59 | 1.70 | 1.75 |
+| 1000 (the file's peak) | 1.99 | 1.99 | 2.00 |
+
+- The price is in the highlights: from 400 to 1000 nits there is less between them.
+- mpv is given the peak (`target-peak=200`) and the material multiplies by 2.03 (`Gain`),
+  since 1 in mpv's linear texture is always 203 nits. The lamps go by the same gain.
+  Text subtitles stay at the interface's white (`sub-hdr-peak`).
+- **HLG** (what iPhones record) is right with it, the same as PQ to within 3 %. libplacebo
+  fits HLG to the peak of an HDR display, which made it half as bright; a peak of up to 203
+  nits it does not count as one. With a white above 101 nits HLG would be dark again.
+- `target-contrast`, `target-peak` and the two subtitle peaks are set for each picture, so
+  `mpv.conf` cannot change them here.
+- For choosing on the headset, debug builds have 203, 140 and 100 on the panel's Space page
+  (`-hdrWhite 140` from the command line). HLG is only right at 100. The switch goes when
+  one is chosen.
+
+Open:
+
+- **Which white it stays with**: for the user to choose on the headset.
+- **The 203 and 406 nits are mpv's scale, not what reaches the eye** (looked up
+  2026-12-30). Apple publishes no figure in nits. The workflows for Apple Immersive Video
+  take 108 nits for the headset's peak, and Karl Guttag
+  [works out about 100](https://kguttag.com/2024/04/30/apple-vision-pro-discussion-video-by-karl-guttag-and-jason-mcdowall/)
+  from the panel and the optics; no measurement was found. With a headroom of 2, white
+  would be near 54 nits, if both figures hold for a RealityKit material.
+- Everything on the headset itself: that it takes the values as the simulator does, both
+  eyes, and what it looks like.
+- iOS's surrounding pictures still have the lifted black and the spline.
 
 ### Future work — HDR in the headset (user, 2026-12-28)
 

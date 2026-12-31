@@ -142,15 +142,16 @@ final class PointStrip {
     private func lampColor(_ rgb: SIMD4<Float>) -> (UIColor, Float) {
         let peak = max(rgb.x, rgb.y, rgb.z)
         guard peak.isFinite, peak > 0.001 else { return (.white, 0) }
-        // Encode normalized chromaticity for UIColor, keeping energy in intensity.
+        // Encode normalized chromaticity for UIColor, keeping energy in intensity. The
+        // picture's textures are in Display P3 (`DisplayP3Textures`).
         func channel(_ value: Float) -> CGFloat {
             let c = max(0, value / peak)
             return CGFloat(c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055)
         }
-        let color = UIColor(red: channel(rgb.x), green: channel(rgb.y), blue: channel(rgb.z), alpha: 1)
+        let color = UIColor(displayP3Red: channel(rgb.x), green: channel(rgb.y), blue: channel(rgb.z), alpha: 1)
         // Red and blue look darker than white at the same peak and get up to 30 % more.
         // Taken at unit peak, so that dark scenes stay dark.
-        let luminance = (0.2126 * max(0, rgb.x) + 0.7152 * max(0, rgb.y) + 0.0722 * max(0, rgb.z)) / peak
+        let luminance = (0.2290 * max(0, rgb.x) + 0.6917 * max(0, rgb.y) + 0.0793 * max(0, rgb.z)) / peak
         // Out in the last steps above black, where there is only noise to raise.
         let fade = min(1, max(0, (peak - 0.001) / 0.004))
         return (color, pow(min(peak, 1), Self.curve) * fade * min(1.30, pow(luminance, -0.12)))

@@ -22,6 +22,7 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
 
     private var sampler: ScreenLightSampler?
     private var lastSample = 0.0
+    private var gain: Float = 1
     private var pending: [TextureResource.Drawable] = []
 
     func setSampler(_ sampler: ScreenLightSampler?) {
@@ -30,6 +31,11 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
             lastSample = 0
         }
         if sampler != nil { retry?() }
+    }
+
+    /// What the material multiplies the textures by; the light goes by the same.
+    func setGain(_ gain: Float) {
+        lock.withLock { self.gain = gain }
     }
 
     func refreshLight() {
@@ -128,17 +134,19 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
         guard let finished else { return }
         let now = CACurrentMediaTime()
         var read: ScreenLightSampler?
+        var gain: Float = 1
         let queued = lock.withLock {
             if pending.isEmpty {
                 guard isPresented, let sampler, now - lastSample >= 1.0 / 15 else { return false }
                 read = sampler
+                gain = self.gain
                 lastSample = now
             }
             pending.append(finished)
             return true
         }
         if !queued { finished.present() }
-        read?.sample(finished.texture, time: now) { [self] in presentPending() }
+        read?.sample(finished.texture, gain: gain, time: now) { [self] in presentPending() }
     }
 
     // A later frame must never overtake a frame the light is still sampling.

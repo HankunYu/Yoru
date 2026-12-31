@@ -3,7 +3,8 @@ using namespace metal;
 
 // The input is linear after hardware sRGB decoding, or already linear FP16. Places on the
 // picture run from the top left of the visible eye, 0 to 1. `crop` takes them to the
-// texture, `insets` are the black bars in the file: left, top, right, bottom.
+// texture, `insets` are the black bars in the file: left, top, right, bottom. `gain` is
+// what the material shows the values times.
 
 static float2 place(float2 uv, constant float4 &crop, float2 halfTexel) {
     // Clamp to the outermost texel center inside this eye, including SBS/TB seams.
@@ -17,6 +18,7 @@ kernel void sampleScreenEdges(texture2d<float> frame [[texture(0)]],
                               constant float4 &crop [[buffer(0)]],
                               device float4 *colors [[buffer(1)]],
                               constant float4 &insets [[buffer(2)]],
+                              constant float &gain [[buffer(3)]],
                               uint2 id [[thread_position_in_grid]],
                               uint2 grid [[threads_per_grid]]) {
     constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
@@ -37,7 +39,7 @@ kernel void sampleScreenEdges(texture2d<float> frame [[texture(0)]],
     for (int j = 0; j < 8; ++j) {
         for (int i = 0; i < 12; ++i) {
             float2 uv = edge + tangent * (((i + 0.5) / 12 - 0.5) * 0.1) + inward * ((j + 0.5) / 8 * 0.1);
-            float3 rgb = max(frame.sample(smooth, place(clamp(uv, low, high), crop, halfTexel), level(0)).rgb, 0.0);
+            float3 rgb = max(frame.sample(smooth, place(clamp(uv, low, high), crop, halfTexel), level(0)).rgb * gain, 0.0);
             float peak = max3(rgb.r, rgb.g, rgb.b);
             float limited = min(peak, 1.0);
             mean += rgb * (limited / max(peak, 1e-6));
@@ -47,7 +49,7 @@ kernel void sampleScreenEdges(texture2d<float> frame [[texture(0)]],
     mean /= 96;
     brightness /= 96;
 
-    float3 pixel = max(frame.sample(nearest, place(edge, crop, halfTexel), level(0)).rgb, 0.0);
+    float3 pixel = max(frame.sample(nearest, place(edge, crop, halfTexel), level(0)).rgb * gain, 0.0);
     float pixelPeak = max3(pixel.r, pixel.g, pixel.b);
     float meanPeak = max3(mean.r, mean.g, mean.b);
     // A pixel far darker than what is around it has no hue worth showing.
@@ -62,6 +64,7 @@ kernel void sampleScreenEdges(texture2d<float> frame [[texture(0)]],
 kernel void findBlackBars(texture2d<float> frame [[texture(0)]],
                           constant float4 &crop [[buffer(0)]],
                           device float *depths [[buffer(1)]],
+                          constant float &gain [[buffer(3)]],
                           uint2 id [[thread_position_in_grid]],
                           uint2 grid [[threads_per_grid]]) {
     constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
@@ -80,7 +83,7 @@ kernel void findBlackBars(texture2d<float> frame [[texture(0)]],
         float across = (i + 0.5) / total;
         if (id.y & 1) { across = 1 - across; }
         float2 uv = isHorizontal ? float2(line, across) : float2(across, line);
-        float3 rgb = frame.sample(nearest, place(uv, crop, 0.5 / size), level(0)).rgb;
+        float3 rgb = frame.sample(nearest, place(uv, crop, 0.5 / size), level(0)).rgb * gain;
         if (max3(rgb.r, rgb.g, rgb.b) > black) {
             depth = float(i) / total;
             break;

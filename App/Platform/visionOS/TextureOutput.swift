@@ -21,10 +21,16 @@ final class TextureOutput {
     }
     /// The textures were replaced, which mpv has to be told.
     @ObservationIgnored var onTargetChange: (() -> Void)?
+    /// Whether an HDR picture may go above white; mpv brings it down to white otherwise.
+    /// Read as a player starts, like mpv's own rendering options.
+    @ObservationIgnored var allowsHDR = true
 
-    /// How far above white an HDR picture goes. The headset was measured to show up to
-    /// about twice white; what is written above that is cut off.
-    private static let headroom: Float = 2
+    /// The light in an HDR file shown as white, in nits; see `DisplayP3Textures`.
+    @ObservationIgnored var whiteNits = DisplayP3Textures.whiteNits {
+        didSet {
+            if whiteNits != oldValue { layOut() }
+        }
+    }
     /// The textures a drawable queue was measured to hold.
     private static let textureCount = 3
 
@@ -61,6 +67,11 @@ final class TextureOutput {
         layOut()
     }
 
+    /// What mpv is told while it draws this frame.
+    func settings(for frame: Frame) -> [(name: String, value: String)] {
+        DisplayP3Textures.settings(isHDR: frame.isHDR, isExtendedRange: frame.isHDR && allowsHDR, whiteNits: whiteNits)
+    }
+
     /// Another file is being loaded into the same player: its size is decided anew.
     func fileChanged() {
         frame = nil
@@ -95,7 +106,7 @@ final class TextureOutput {
 
     private func layOut() {
         guard let frame, let texture, var material = template else { return }
-        let format = FrameTargetHost.Format(isExtendedRange: frame.isHDR, headroom: Self.headroom)
+        let format = FrameTargetHost.Format(isExtendedRange: frame.isHDR && allowsHDR, headroom: DisplayP3Textures.headroom)
         if pixelLimit == nil {
             // The textures in use now are given back when the new ones take their place.
             let available = os_proc_available_memory()
@@ -125,6 +136,9 @@ final class TextureOutput {
                 onTargetChange?()
                 Log.player.info("Frame target \(wanted.width)×\(wanted.height), \(format.isExtendedRange ? "float" : "8 bit", privacy: .public), frame \(frame.width)×\(frame.height)")
             }
+            let gain = DisplayP3Textures.gain(isExtendedRange: format.isExtendedRange, whiteNits: whiteNits)
+            host.setGain(gain)
+            try material.setParameter(name: "Gain", value: .float(gain))
             try material.setParameter(name: "Frame", value: .textureResource(texture))
             try material.setParameter(name: "LeftScale", value: .simd2Float(geometry.scale))
             try material.setParameter(name: "RightScale", value: .simd2Float(geometry.scale))

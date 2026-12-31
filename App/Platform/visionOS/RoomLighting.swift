@@ -54,6 +54,11 @@ final class RoomLighting {
         clear()
     }
 
+    /// The same frame is shown in another way.
+    func refresh() {
+        if geometry != nil { host.refreshLight() }
+    }
+
     func fileChanged() {
         clear()
     }

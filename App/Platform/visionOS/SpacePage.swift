@@ -49,6 +49,19 @@ struct SpacePage: View {
                 ScreenLightingControls(coordinator: coordinator)
             }
         }
+        #if DEBUG
+        // For trying out on the headset; goes when one is chosen.
+        Section {
+            Picker(selection: Binding(get: { coordinator.hdrWhite }, set: { coordinator.setHDRWhite($0) })) {
+                ForEach([Float(203), 140, 100], id: \.self) { Text(verbatim: "\(Int($0))").tag($0) }
+            } label: {
+                Text(verbatim: "HDR 白色亮度")
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text(verbatim: "HDR 白色亮度（测试）")
+        }
+        #endif
         Section {
             FormatSummary(presentation: presentation) { choosesFormat = true }
             if let undrawn = coordinator.undrawnProjection, coordinator.source(of: .projection) != .choice {
