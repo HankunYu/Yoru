@@ -212,6 +212,43 @@ struct PresentationTests {
         #expect(PresentationStore.choice(forLocation: "/b.mp4", in: defaults) != nil)
     }
 
+    @Test func aLabelSaysHowFarAPictureReaches() {
+        #expect(PresentationNames.reach(of: .flat) == nil)
+        #expect(PresentationNames.reach(of: .equirectangular180) == "180°")
+        #expect(PresentationNames.reach(of: .equirectangular360) == "360°")
+        #expect(PresentationNames.reach(of: .fisheye(fieldOfView: 200)) == "180°")
+        #expect(PresentationNames.reach(of: .cubemap(.standard, inset: 0)) == "360°")
+    }
+
+    /// Beside a picture all around, or a flat one, there is no opening to look through.
+    @Test func onlyAPartOfTheSphereLeavesTheRoomOpen() {
+        #expect(Projection.equirectangular180.isPartlyOpen)
+        #expect(Projection.fisheye(fieldOfView: 200).isPartlyOpen)
+        #expect(!Projection.equirectangular360.isPartlyOpen)
+        #expect(!Projection.cubemap(.standard, inset: 0).isPartlyOpen)
+        #expect(!Projection.flat.isPartlyOpen)
+    }
+
+    /// The browser says of a file what the player will do with it.
+    @MainActor @Test func aFormatIsKnownWithoutPlaying() throws {
+        let defaults = try #require(UserDefaults(suiteName: "PresentationTests.\(UUID().uuidString)"))
+        let formats = KnownFormats(defaults: defaults)
+        func projection(_ name: String, _ evidence: PictureEvidence? = nil) -> Projection {
+            formats.presentation(ofFileNamed: name, at: "/" + name, evidence: evidence).projection
+        }
+        #expect(projection("Trip_180_SBS.mp4") == .equirectangular180)
+        #expect(projection("Trip.mp4") == .flat)
+        // The file's word comes before its name, and the user's before both.
+        let declared = PictureEvidence(declaration: PictureDeclaration(projection: "equirectangular"), frameWidth: 3840, frameHeight: 1920)
+        #expect(projection("Trip.mp4", declared) == .equirectangular360)
+        formats.save(.init(presentation: Presentation(), parts: [.projection]), forLocation: "/Trip.mp4")
+        #expect(projection("Trip.mp4", declared) == .flat)
+        #expect(KnownFormats(defaults: defaults).count == 1)
+        formats.forgetAll()
+        #expect(projection("Trip.mp4", declared) == .equirectangular360)
+        #expect(KnownFormats(defaults: defaults).count == 0)
+    }
+
     @Test func eachPartSaysWhatItRestsOn() {
         // The file's word for the surface, the name's for the eyes.
         let mixed = Presentation.reading(ofFileNamed: "Trip_LR.mp4", declaration: PictureDeclaration(projection: "fisheye", horizontalFieldOfView: 190))

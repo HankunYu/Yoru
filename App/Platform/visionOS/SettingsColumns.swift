@@ -75,11 +75,11 @@ struct SettingsColumns<Page: View>: View {
 /// about a flat picture there, and the formats chosen by hand for single videos.
 struct SpaceSettingsSection: View {
     @Environment(PlaybackCoordinator.self) private var coordinator
-    @State private var chosenFormats = PresentationStore.count()
     @State private var isConfirming = false
 
     var body: some View {
         @Bindable var coordinator = coordinator
+        let chosenFormats = KnownFormats.shared.count
         SettingsSection(header: "In the Space") {
             Toggle(isOn: $coordinator.usesHandPoses) {
                 SettingLabel(
@@ -113,8 +113,7 @@ struct SpaceSettingsSection: View {
             .disabled(chosenFormats == 0)
             .alert("Forget the format chosen for every video?", isPresented: $isConfirming) {
                 Button("Restore Automatic Formats", role: .destructive) {
-                    PresentationStore.forgetAll()
-                    chosenFormats = PresentationStore.count()
+                    KnownFormats.shared.forgetAll()
                 }
                 Button("Cancel", role: .cancel) {}
             }

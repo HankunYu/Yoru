@@ -36,7 +36,7 @@ final class FilePresentation {
     /// `onChange` is not called.
     func adopt(_ target: PlaybackTarget) {
         self.target = target
-        let choice = PresentationStore.choice(forLocation: target.location)
+        let choice = KnownFormats.shared.choice(forLocation: target.location)
         reading = Presentation.reading(ofFileNamed: Self.name(of: target))
         chosenParts = choice?.parts ?? []
         presentation = reading.presentation.taking(chosenParts, from: choice?.presentation ?? reading.presentation)
@@ -83,7 +83,7 @@ final class FilePresentation {
                 wantsFrame: Self.wantsFrame(of: target), decodesLargePictures: decodesLargePictures
             )
             if let evidence, Self.suffices(evidence, for: target), let item = Self.item(of: target) {
-                MediaPreviewStore.shared.keep(evidence, for: item)
+                KnownFormats.shared.keep(evidence, for: item)
             }
         }
         guard unread == target.id, self.target?.id == target.id else { return }
@@ -116,7 +116,7 @@ final class FilePresentation {
         let parts = presentation.parts(differingFrom: self.presentation)
         guard !parts.isEmpty, let target else { return }
         chosenParts.formUnion(parts)
-        PresentationStore.save(.init(presentation: presentation, parts: chosenParts), forLocation: target.location)
+        KnownFormats.shared.save(.init(presentation: presentation, parts: chosenParts), forLocation: target.location)
         show(presentation)
     }
 
@@ -148,7 +148,7 @@ final class FilePresentation {
     func restoreAutomatic() {
         guard !chosenParts.isEmpty, let target else { return }
         chosenParts = []
-        PresentationStore.forget(location: target.location)
+        KnownFormats.shared.forget(location: target.location)
         show(reading.presentation)
         // A file whose every part was chosen was never looked into.
         guard !wasRead, unread == nil else { return }

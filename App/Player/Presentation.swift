@@ -81,6 +81,10 @@ enum Projection: Equatable, Sendable {
         case .cubemap: (360, 0)
         }
     }
+
+    /// Whether the picture is around the viewer and leaves a part of what is there open, so
+    /// that it matters what that is.
+    var isPartlyOpen: Bool { horizontalSpan.map { $0.span < 350 } ?? false }
 }
 
 /// The kinds of projection there are to choose from, without what each is set to.
@@ -637,8 +641,7 @@ enum PresentationStore {
     }
 
     static func choice(forLocation location: String, in defaults: UserDefaults = .standard) -> Choice? {
-        guard let entry = entries(in: defaults).last(where: { $0.location == location }) else { return nil }
-        return Choice(presentation: entry.presentation, parts: entry.parts ?? Set(PresentationPart.allCases))
+        entries(in: defaults).last { $0.location == location }.map(choice(of:))
     }
 
     static func save(_ choice: Choice, forLocation location: String, in defaults: UserDefaults = .standard) {
@@ -652,9 +655,13 @@ enum PresentationStore {
         write(entries(in: defaults).filter { $0.location != location }, in: defaults)
     }
 
-    /// How many files have something chosen for them.
-    static func count(in defaults: UserDefaults = .standard) -> Int {
-        entries(in: defaults).count
+    /// What the user chose, for every file by its location.
+    static func choices(in defaults: UserDefaults = .standard) -> [String: Choice] {
+        entries(in: defaults).reduce(into: [:]) { $0[$1.location] = choice(of: $1) }
+    }
+
+    private static func choice(of entry: Entry) -> Choice {
+        Choice(presentation: entry.presentation, parts: entry.parts ?? Set(PresentationPart.allCases))
     }
 
     /// Lets go of what was chosen for every file.

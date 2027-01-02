@@ -241,6 +241,13 @@ both choices are app UI state in UserDefaults. One `UICollectionView` serves bot
   video (AVFoundation) to within a few levels. Drawn plainly, PQ clips; a hand-written
   mapping with HLG's diffuse white at SDR white came out over a stop brighter than the
   system's.
+- **180° and 360° have a label** beside HDR's (user, 2027-01-01), for what the player will
+  do with the file and by the same rules: the user's choice, then what the file declares,
+  its name, and the look of a frame. `KnownFormats` tells it without playing, from the
+  facts kept with the thumbnail, and has the browser follow when a format is chosen or
+  found out by playing. A fisheye's 190° to 220° are called 180°. A file on a server with
+  remote thumbnails off is judged by its name alone. No label for flat 3D yet. On
+  visionOS both labels are white and a size up: the accent was hardly seen on the glass.
 - **Placeholders**: files without a thumbnail show a symbol and color
   for their `MediaKind`, judged by extension, over the extension itself. Subtitles and
   unknown types are dimmed and do not open.

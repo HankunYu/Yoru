@@ -41,6 +41,13 @@ enum PresentationNames {
         }
     }
 
+    /// How far around the viewer a picture reaches, in a word for a label; nil for a flat
+    /// one. A fisheye sees a little more than half, and is called 180° all the same.
+    static func reach(of projection: Projection) -> String? {
+        if case .fisheye = projection { return "180°" }
+        return projection.horizontalSpan.map { "\(Int($0.span.rounded()))°" }
+    }
+
     static func name(of layout: StereoLayout) -> String {
         switch layout {
         case .mono: String(localized: "Mono (2D)")

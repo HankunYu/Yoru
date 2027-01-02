@@ -42,7 +42,9 @@ private struct FileCell: View {
     let mode: BrowserViewMode
 
     @State private var preview: MediaPreview?
+    @State private var evidence: PictureEvidence?
     private let history = WatchHistory.shared
+    private let formats = KnownFormats.shared
 
     var body: some View {
         BrowserCellLayout(mode: mode, title: item.title) {
@@ -62,19 +64,36 @@ private struct FileCell: View {
                 Text(detail)
                     .lineLimit(1)
                 if preview?.info.isHDR == true {
-                    HDRTag()
+                    FactTag(text: "HDR")
+                }
+                if let reach {
+                    FactTag(text: reach)
                 }
             }
         }
-        .task {
+        .task(id: formats.findings) {
             preview = MediaPreviewStore.shared.cachedPreview(for: item)
             if preview == nil {
                 preview = await MediaPreviewStore.shared.preview(for: item)
             }
+            guard hasPicture else { return }
+            // Known from the making of the preview, or from playing the file.
+            evidence = await Task.detached { [item] in MediaPreviewStore.shared.evidence(for: item) }.value
         }
         .animation(.easeOut(duration: 0.2), value: preview?.image != nil)
         // Files that cannot be opened recede.
         .opacity(item.mediaKind.isPlayable ? 1 : 0.5)
+    }
+
+    private var hasPicture: Bool { item.mediaKind == .video || item.mediaKind == .image }
+
+    /// How far around the viewer the picture will be shown, if it is not flat.
+    private var reach: String? {
+        guard hasPicture else { return nil }
+        let location = MediaSources.source(for: item.url).playback(of: item.url).location
+        return PresentationNames.reach(
+            of: formats.presentation(ofFileNamed: item.name, at: location, evidence: evidence).projection
+        )
     }
 
     private var detail: String {
@@ -107,16 +126,30 @@ private struct FileCell: View {
     }
 }
 
-private struct HDRTag: View {
+/// A fact of a file that is looked for among others. Never cut: the text beside it gives way.
+private struct FactTag: View {
+    let text: String
+
+    // On the window's glass, which is as light as what is behind it, the accent was too faint
+    // to be found: there it is told by being brighter and larger than the text beside it.
+    #if os(visionOS)
+    private static let size: CGFloat = 12
+    private static let color = Color.white
+    #else
+    private static let size: CGFloat = 9
+    private static let color = Theme.accent
+    #endif
+
     var body: some View {
-        Text(verbatim: "HDR")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(Theme.accent)
-            .padding(.horizontal, 4)
+        Text(verbatim: text)
+            .font(.system(size: Self.size, weight: .bold))
+            .fixedSize()
+            .foregroundStyle(Self.color)
+            .padding(.horizontal, Self.size * 0.45)
             .padding(.vertical, 1.5)
             .overlay {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Theme.accent.opacity(0.7), lineWidth: 1)
+                RoundedRectangle(cornerRadius: Self.size * 0.45, style: .continuous)
+                    .strokeBorder(Self.color.opacity(0.7), lineWidth: 1)
             }
     }
 }
