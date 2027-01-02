@@ -20,7 +20,8 @@ protocol PictureSurface: AnyObject {
 
 /// Looking at the picture and pinching does what touching it does on iOS, through the
 /// same keys: a tap, a double tap by thirds, a drag sideways to scrub, a hold. A drag up
-/// or down, which has nothing to do here otherwise, tips a picture that can be tipped.
+/// or down, which has nothing to do here otherwise, tips a picture that can be tipped;
+/// `PinchDrag` tells them apart. Both hands pull it larger or smaller where it has room.
 ///
 /// The picture's entities take these themselves, with a collision shape and an input
 /// target: the window and the space go one way.
@@ -29,12 +30,15 @@ struct PictureGestures: ViewModifier {
     let surface: any PictureSurface
 
     private struct Drag {
+        /// Where the pinch began, and then where it became clear what it does: the travel
+        /// counts from there, so that nothing jumps.
         var origin: SIMD3<Float>
-        /// The direction the hand's travel is measured along.
-        var axis: SIMD3<Float>
-        /// Sideways scrubs; up and down tips the picture, from this tilt.
-        var scrubs: Bool
-        var tilt: Float
+        /// The viewer's directions as the pinch began.
+        let right, up: SIMD3<Float>
+        /// What it does, once that is clear, until the fingers part.
+        var kind: PinchDrag?
+        /// The tilt it tips the picture from.
+        var tilt: Float = 0
     }
 
     // How far a meter of the hand's travel tips the picture, in radians: a forearm's
@@ -49,24 +53,41 @@ struct PictureGestures: ViewModifier {
     // Both fall back by themselves when a gesture ends or the system takes it away.
     @GestureState private var isDragging = false
     @GestureState private var isHolding = false
+    @GestureState private var isResizing = false
+    // How wide the screen was as both hands took it.
+    @State private var widthBefore: Float?
+    // Both hands have had it since this one began to move, which so does nothing else.
+    @State private var isSpent = false
 
     func body(content: Content) -> some View {
         content
             .gesture(doubleTap.exclusively(before: tap))
             .simultaneousGesture(scrub)
             .simultaneousGesture(hold)
+            .simultaneousGesture(resize)
             .onChange(of: isDragging) { _, isDragging in
-                guard !isDragging, let drag else { return }
-                if drag.scrubs { coordinator.model?.handle(.ended) }
-                self.drag = nil
+                guard !isDragging else { return }
+                endDrag()
+                if !isResizing { isSpent = false }
+            }
+            .onChange(of: isResizing) { _, isResizing in
+                guard !isResizing else { return }
+                widthBefore = nil
+                // The hands do not part at once: what the later one still does is not meant.
+                if !isDragging { isSpent = false }
             }
             .onChange(of: isHolding) { _, isHolding in
                 if isHolding {
-                    coordinator.press(.hold)
+                    if !isSpent { coordinator.press(.hold) }
                 } else {
                     coordinator.model?.endHoldSpeed()
                 }
             }
+    }
+
+    private func endDrag() {
+        if drag?.kind == .scrub { coordinator.model?.handle(.ended) }
+        drag = nil
     }
 
     private var tap: some Gesture {
@@ -87,27 +108,49 @@ struct PictureGestures: ViewModifier {
         DragGesture(minimumDistance: 20).targetedToAnyEntity()
             .updating($isDragging) { _, isDragging, _ in isDragging = true }
             .onChanged { value in
-                guard !isHolding else { return }
-                let hand = value.convert(
-                    value.inputDevicePose3D?.position ?? value.location3D, from: .local, to: surface.root
+                guard !isHolding, !isSpent else { return }
+                // Where the hand began and is; without a hand, where the pinch did and does.
+                var (start, now) = (value.startLocation3D, value.location3D)
+                if let first = value.startInputDevicePose3D, let pose = value.inputDevicePose3D {
+                    (start, now) = (first.position, pose.position)
+                }
+                let hand = value.convert(now, from: .local, to: surface.root)
+                var drag = drag ?? Drag(
+                    origin: value.convert(start, from: .local, to: surface.root),
+                    right: surface.viewerRight, up: surface.viewerUp
                 )
-                if drag == nil {
-                    // The axis is that of the first movement, for the whole gesture.
-                    let travel = value.translation3D
-                    let scrubs = abs(travel.x) >= abs(travel.y)
-                    drag = Drag(
-                        origin: hand, axis: scrubs ? surface.viewerRight : surface.viewerUp,
-                        scrubs: scrubs, tilt: surface.tilt ?? 0
-                    )
-                    if scrubs { coordinator.model?.handle(.began) }
+                defer { self.drag = drag }
+                let travel = hand - drag.origin
+                let right = simd_dot(travel, drag.right), up = simd_dot(travel, drag.up)
+                switch drag.kind {
+                case .scrub:
+                    coordinator.model?.handle(.moved(points: CGFloat(right * Self.pointsPerMeter)))
+                case .tip:
+                    surface.setTilt(drag.tilt + up * Self.tiltPerMeter)
+                case nil:
+                    guard let kind = PinchDrag(right: right, up: up) else { return }
+                    drag.kind = kind
+                    drag.origin = hand
+                    drag.tilt = surface.tilt ?? 0
+                    if kind == .scrub { coordinator.model?.handle(.began) }
                 }
-                guard let drag else { return }
-                let meters = simd_dot(hand - drag.origin, drag.axis)
-                if drag.scrubs {
-                    coordinator.model?.handle(.moved(points: CGFloat(meters * Self.pointsPerMeter)))
-                } else if surface.tilt != nil {
-                    surface.setTilt(drag.tilt + meters * Self.tiltPerMeter)
+            }
+    }
+
+    /// Both hands pinching the picture and moved apart or together. Whatever one of them has
+    /// begun alone is over.
+    private var resize: some Gesture {
+        MagnifyGesture(minimumScaleDelta: 0.03).targetedToAnyEntity()
+            .updating($isResizing) { _, isResizing, _ in isResizing = true }
+            .onChanged { value in
+                guard coordinator.canResizeScreen else { return }
+                if widthBefore == nil {
+                    widthBefore = coordinator.screenWidth
+                    isSpent = true
+                    endDrag()
+                    coordinator.model?.endHoldSpeed()
                 }
+                coordinator.resizeScreen(to: (widthBefore ?? coordinator.screenWidth) * Float(value.magnification))
             }
     }
 

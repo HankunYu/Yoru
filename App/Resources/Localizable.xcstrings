@@ -2,6 +2,34 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "A format set by hand on a video's Picture page is remembered for that video. Restoring reads every video from its file again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在视频的画面页手动设置的格式会为该视频记住。恢复后,每个视频都重新从文件识别。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在影片的畫面頁手動設定的格式會為該影片記住。恢復後,每部影片都重新從檔案識別。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオの画質ページで手動設定したフォーマットは、そのビデオ用に記憶されます。戻すと、すべてのビデオをファイルから読み直します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비디오의 화면 페이지에서 직접 설정한 형식은 해당 비디오에 기억됩니다. 복원하면 모든 비디오를 파일에서 다시 읽습니다."
+          }
+        }
+      }
+    },
     "About": {
       "localizations": {
         "zh-Hans": {
@@ -138,6 +166,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld초 뒤로"
+          }
+        }
+      }
+    },
+    "Black": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全黑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全黑"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真っ暗"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완전한 어둠"
           }
         }
       }
@@ -506,6 +562,34 @@
         }
       }
     },
+    "Desert": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荒原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荒原"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荒野"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "황야"
+          }
+        }
+      }
+    },
     "Diagnostics": {
       "localizations": {
         "zh-Hans": {
@@ -530,6 +614,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "진단"
+          }
+        }
+      }
+    },
+    "Don't Show Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再提示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再提示"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今後表示しない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 보지 않기"
           }
         }
       }
@@ -726,6 +838,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld초 앞으로"
+          }
+        }
+      }
+    },
+    "Gallery": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展厅"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展廳"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギャラリー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "갤러리"
           }
         }
       }
@@ -1486,6 +1626,34 @@
         }
       }
     },
+    "Scene": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シーン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "장면"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "场景"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "場景"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "zh-Hans": {
@@ -1986,6 +2154,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "비디오"
+          }
+        }
+      }
+    },
+    "Watching HDR video in the immersive space is recommended, for the right contrast.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐在沉浸空间中观看HDR视频，以获得正确的亮度对比。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推薦在沉浸空間中觀看HDR影片，以獲得正確的亮度對比。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正しい明暗のコントラストを得るため、HDRビデオはイマーシブ空間での視聴をおすすめします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "올바른 명암 대비를 위해 몰입형 공간에서 HDR 비디오를 시청하는 것을 권장합니다."
           }
         }
       }
@@ -2592,6 +2788,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "연결할 수 없음"
+          }
+        }
+      }
+    },
+    "Window": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "윈도우"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視窗"
           }
         }
       }
@@ -8441,58 +8665,58 @@
         }
       }
     },
-    "Dim Room": {
+    "Real Room": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调暗透视环境"
+            "value": "真实房间"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "調暗透視環境"
+            "value": "真實房間"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "周囲を少し暗くする"
+            "value": "現実の部屋"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "주변 밝기 낮추기"
+            "value": "실제 방"
           }
         }
       }
     },
-    "Dark Surroundings": {
+    "Room Brightness": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "环境变暗"
+            "value": "房间亮度"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "環境變暗"
+            "value": "房間亮度"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "周囲を暗くする"
+            "value": "部屋の明るさ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "주변 어둡게"
+            "value": "방 밝기"
           }
         }
       }
@@ -8521,34 +8745,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "손 제스처"
-          }
-        }
-      }
-    },
-    "Space": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "空间"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "空間"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "空間"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "공간"
           }
         }
       }
@@ -8973,34 +9169,6 @@
         }
       }
     },
-    "Viewing": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "观看"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "觀看"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "視聴"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시청"
-          }
-        }
-      }
-    },
     "Watch in the Space": {
       "localizations": {
         "zh-Hans": {
@@ -9025,34 +9193,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "공간에서 보기"
-          }
-        }
-      }
-    },
-    "The picture stays flat": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画面保持平面"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "畫面保持平面"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "映像は平面のまま"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면은 평면 그대로"
           }
         }
       }
@@ -9701,34 +9841,6 @@
         }
       }
     },
-    "Darken the room around a flat picture.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "观看平面画面时把周围环境变暗。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "觀看平面畫面時把周圍環境變暗。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "平面の映像を見るとき、周囲を暗くします。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "평면 영상을 볼 때 주변을 어둡게 합니다."
-          }
-        }
-      }
-    },
     "Restore Automatic Formats": {
       "localizations": {
         "zh-Hans": {
@@ -9753,34 +9865,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "형식을 자동으로 복원"
-          }
-        }
-      }
-    },
-    "A format set by hand on a video's Space page is remembered for that video. Restoring reads every video from its file again.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在视频的空间页手动设置的格式会为该视频记住。恢复后,每个视频都重新从文件识别。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在影片的空間頁手動設定的格式會為該影片記住。恢復後,每部影片都重新從檔案識別。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ビデオの空間ページで手動設定したフォーマットは、そのビデオ用に記憶されます。戻すと、すべてのビデオをファイルから読み直します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비디오의 공간 페이지에서 직접 설정한 형식은 해당 비디오에 기억됩니다. 복원하면 모든 비디오를 파일에서 다시 읽습니다."
           }
         }
       }

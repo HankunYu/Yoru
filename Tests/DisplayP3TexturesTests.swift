@@ -8,29 +8,48 @@ import Testing
 @Suite(.serialized) struct DisplayP3TexturesTests {
     @Test func hdrKeepsItsLightAndItsColors() async throws {
         let values = try await play("hdr10-patches", into: FrameTargetFormat(isExtendedRange: true, headroom: 2))
-        // Greys of 0, 1, 18, 100, 203 and 1000 nits, with 100 for white. Black is black, the
-        // dark is as it is in the file, white is close to it, and the peak is where the
-        // display ends.
+        // Greys of 0, 1, 18, 100, 203 and 1000 nits, with 203 for white. Black is black,
+        // everything up to white is as it is in the file, and the peak is where the display
+        // ends.
         #expect(values[0].x < 0.0002)
-        for (index, nits) in [(1, Float(1)), (2, 18)] {
-            #expect(abs(values[index].x / (nits / 100) - 1) < 0.03, "\(nits) nits: \(values[index])")
+        for (index, nits) in [(1, Float(1)), (2, 18), (3, 100), (4, 203)] {
+            #expect(abs(values[index].x / (nits / 203) - 1) < 0.03, "\(nits) nits: \(values[index])")
         }
-        #expect(values[3].x > 0.8 && values[3].x < 1, "100 nits: \(values[3])")
-        #expect(values[4].x > 1.2 && values[4].x < 1.5, "203 nits: \(values[4])")
         #expect(values[5].x > 1.95 && values[5].x <= 2.01, "1000 nits: \(values[5])")
         // The red and the green of Display P3 at 100 nits, which BT.709 does not have.
         for (color, channel) in [(values[6], 0), (values[7], 1)] {
-            #expect(color[channel] > 0.8 && color[channel] < 1, "\(color)")
+            #expect(color[channel] > 0.4 && color[channel] < 0.55, "\(color)")
             #expect((0..<3).allSatisfy { $0 == channel || abs(color[$0]) < 0.03 }, "\(color)")
         }
     }
 
-    @Test func hlgIsAsBrightAsPQ() async throws {
+    /// In a window: the same textures, with nothing in them above white.
+    @Test func hdrInAWindowStaysWithinWhite() async throws {
         let format = FrameTargetFormat(isExtendedRange: true, headroom: 2)
-        let hlg = try await play("hlg-patches", into: format), pq = try await play("hdr10-patches", into: format)
+        let values = try await play("hdr10-patches", into: format, headroom: DisplayP3Textures.roomHeadroom)
+        #expect(values[0].x < 0.0002, "black: \(values[0])")
+        #expect(abs(values[2].x / (Float(18) / 203) - 1) < 0.05, "18 nits: \(values[2])")
+        #expect(zip(values[2...4], values[3...5]).allSatisfy { $0.x + 0.03 < $1.x }, "\(values)")
+        #expect(values[5].x > 0.95)
+        #expect(values.allSatisfy { $0.max() <= 1.01 }, "\(values)")
+    }
+
+    @Test func hlgIsAsBrightAsPQInAWindow() async throws {
+        let format = FrameTargetFormat(isExtendedRange: true, headroom: 2)
+        let window = DisplayP3Textures.roomHeadroom
+        let hlg = try await play("hlg-patches", into: format, headroom: window)
+        let pq = try await play("hdr10-patches", into: format, headroom: window)
         for index in 0..<6 {
             #expect(abs(hlg[index].x - pq[index].x) < 0.01 + pq[index].x * 0.03, "\(hlg[index]), \(pq[index])")
         }
+    }
+
+    /// Above white mpv fits HLG to the peak: a quarter of it for its white, none of it pressed.
+    @Test func hlgIsFittedToThePeakInTheSpace() async throws {
+        let values = try await play("hlg-patches", into: FrameTargetFormat(isExtendedRange: true, headroom: 2))
+        #expect(values[0].x < 0.0002, "black: \(values[0])")
+        #expect(values[4].x > 0.45 && values[4].x < 0.55, "its white: \(values[4])")
+        #expect(values[5].x > 1.95 && values[5].x <= 2.01, "its peak: \(values[5])")
     }
 
     @Test func hdrTurnedOffStaysWithinWhite() async throws {
@@ -58,13 +77,16 @@ import Testing
     }
 
     /// The middle of each of the eight patches of a file in Fixtures.
-    private func play(_ name: String, isHDR: Bool = true, into format: FrameTargetFormat) async throws -> [SIMD3<Float>] {
+    private func play(
+        _ name: String, isHDR: Bool = true, into format: FrameTargetFormat,
+        headroom: Float = DisplayP3Textures.headroom
+    ) async throws -> [SIMD3<Float>] {
         let file = try #require(Bundle(for: ReadableTarget.self).path(forResource: name, ofType: "mkv"))
         let target = try #require(ReadableTarget(width: 512, height: 64, format: format))
         let options = [
             ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk-texture"), ("keep-open", "yes"),
         ].map { (name: $0.0, value: $0.1) } + DisplayP3Textures.options
-            + DisplayP3Textures.settings(isHDR: isHDR, isExtendedRange: format.isExtendedRange)
+            + DisplayP3Textures.settings(isHDR: isHDR, isExtendedRange: format.isExtendedRange, headroom: headroom)
         let config = FileManager.default.temporaryDirectory.appending(path: "mpv-\(UUID().uuidString)")
         let player = try MPVPlayer(output: .textures(target), configDirectory: config, options: options)
         player.command("loadfile", file)

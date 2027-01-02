@@ -6,11 +6,11 @@ import SwiftUI
 /// is not there at all.
 ///
 /// On it is only what playing takes: back and forward, play, the place in the file,
-/// and three ways on: the tracks, the list, the adjustments. Everything else is in the
-/// panel beside the picture. At its start is the way out, back to the browser; it does
+/// and the ways on: the scenes, the tracks, the list, the adjustments. Everything else is
+/// in the panel beside the picture. At its start is the way out, back to the browser; it does
 /// what the window's own close button under the bar does (the user wanted both).
 ///
-/// The buttons are the system's, lit its way when looked at. The three that open something
+/// The buttons are the system's, lit its way when looked at. Those that open something
 /// are switches, which stay lit while it is open. The accent color marks only the place in
 /// the file.
 struct PlayerBar: View {
@@ -20,15 +20,19 @@ struct PlayerBar: View {
     /// the passing messages, waiting. For when the picture is not in the window.
     var showsStatus = false
 
-    static let width: CGFloat = 960
+    static let width: CGFloat = 1000
     static let height: CGFloat = 72
     /// How much the glass is darkened: what is on it is white, and with the picture in the
     /// space the glass takes the color of whatever is behind it, snow included. Over a
     /// picture all white this leaves the symbols a contrast of 3.4 to 1 (0.18 left 2.5).
-    private static let shade = 0.3
+    static let shade = 0.3
 
-    // Whether the tracks are being chosen from; the bar stays while they are.
-    @State private var showsTracks = false
+    private enum Choice {
+        case scene, tracks
+    }
+
+    // What is being chosen from in a popover; the bar stays while one is open.
+    @State private var choice: Choice?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -43,9 +47,17 @@ struct PlayerBar: View {
                 PlayPauseButton(model: model)
                 SkipButton(model: model, direction: .forward)
                 timeline
-                Toggle("Subtitles and Audio", systemImage: "captions.bubble", isOn: $showsTracks)
-                    .popover(isPresented: $showsTracks, arrowEdge: .bottom) {
-                        TrackChoices(model: model) { showsTracks = false }
+                // A picture all around the viewer has nothing else around it.
+                if coordinator.hasScenes {
+                    Toggle("Scene", systemImage: "mountain.2", isOn: isChoosing(.scene))
+                        .popover(isPresented: isChoosing(.scene), arrowEdge: .bottom) {
+                            SceneChoices(coordinator: coordinator) { choice = nil }
+                        }
+                        .onDisappear { if choice == .scene { choice = nil } }
+                }
+                Toggle("Subtitles and Audio", systemImage: "captions.bubble", isOn: isChoosing(.tracks))
+                    .popover(isPresented: isChoosing(.tracks), arrowEdge: .bottom) {
+                        TrackChoices(model: model) { choice = nil }
                     }
                 Toggle("Playlist and Chapters", systemImage: "list.bullet", isOn: isOpen(.contents))
                 // Not the gear: in the browser that is the app's settings.
@@ -60,10 +72,10 @@ struct PlayerBar: View {
             .background(.black.opacity(Self.shade), in: .capsule)
             .glassBackgroundEffect(in: .capsule)
         }
-        .onChange(of: showsTracks) { _, isShown in
+        .onChange(of: choice) { _, choice in
             // It opens where the panel stands: one of them at a time.
-            if isShown { model.hideAdjustments() }
-            model.holdControls(.menu, isShown)
+            if choice != nil { model.hideAdjustments() }
+            model.holdControls(.menu, choice != nil)
         }
         .onDisappear {
             model.holdControls(.menu, false)
@@ -75,8 +87,16 @@ struct PlayerBar: View {
         Binding {
             model.showsAdjustments && model.sidePanelContent.panel == content.panel
         } set: { _ in
-            showsTracks = false
+            choice = nil
             model.togglePanel(content)
+        }
+    }
+
+    private func isChoosing(_ wanted: Choice) -> Binding<Bool> {
+        Binding {
+            choice == wanted
+        } set: { isShown in
+            if isShown { choice = wanted } else if choice == wanted { choice = nil }
         }
     }
 

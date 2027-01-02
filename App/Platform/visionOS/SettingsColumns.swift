@@ -71,8 +71,8 @@ struct SettingsColumns<Page: View>: View {
     }
 }
 
-/// What the headset alone has to set: how the hands are used in the space, what is
-/// about a flat picture there, and the formats chosen by hand for single videos.
+/// What the headset alone has to set: how the hands are used in the space, and the
+/// formats chosen by hand for single videos.
 struct SpaceSettingsSection: View {
     @Environment(PlaybackCoordinator.self) private var coordinator
     @State private var isConfirming = false
@@ -88,16 +88,9 @@ struct SpaceSettingsSection: View {
                     symbol: "hand.raised"
                 )
             }
-            Toggle(isOn: $coordinator.darkensSurroundings) {
-                SettingLabel(
-                    "Dark Surroundings",
-                    detail: "Darken the room around a flat picture.",
-                    symbol: "moon"
-                )
-            }
         }
         SettingsSection(
-            footer: "A format set by hand on a video's Space page is remembered for that video. Restoring reads every video from its file again."
+            footer: "A format set by hand on a video's Picture page is remembered for that video. Restoring reads every video from its file again."
         ) {
             Button(role: .destructive) {
                 isConfirming = true

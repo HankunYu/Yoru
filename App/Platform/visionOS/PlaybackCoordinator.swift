@@ -37,17 +37,24 @@ final class PlaybackCoordinator {
 
     private(set) var session: PlayerSession?
     private(set) var place = Place.window {
-        didSet { if place != oldValue { arrangeSpace() } }
+        didSet {
+            guard place != oldValue else { return }
+            isHDRTipDue = false
+            followRoom()
+            arrangeSpace()
+        }
     }
     /// How the current file's frames are to be shown, and what that rests on.
     let picture = FilePresentation()
     var presentation: Presentation { picture.presentation }
-    /// Whether a flat screen in the space stands in the dark or in the viewer's room.
-    var darkensSurroundings = UserDefaults.standard.bool(forKey: "darkensSurroundings") {
-        didSet { UserDefaults.standard.set(darkensSurroundings, forKey: "darkensSurroundings") }
+    /// What a flat screen in the space stands in.
+    var surroundings = UserDefaults.standard.string(forKey: "surroundings").flatMap(Surroundings.init) ?? .gallery {
+        didSet { UserDefaults.standard.set(surroundings.rawValue, forKey: "surroundings") }
     }
-    /// Whether the room is dimmed while it is seen around the screen in the space.
-    var dimsRoom = false
+    /// How wide the viewer has made the screen where there is room for it to grow.
+    private(set) var screenWidth = UserDefaults.standard.object(forKey: "screenWidth") as? Float ?? ScreenFit.usualWidth {
+        didSet { UserDefaults.standard.set(screenWidth, forKey: "screenWidth") }
+    }
     /// Whether the picture in the window lights the real surfaces near it.
     var screenLighting = UserDefaults.standard.bool(forKey: "screenLighting") {
         didSet { UserDefaults.standard.set(screenLighting, forKey: "screenLighting") }
@@ -57,9 +64,35 @@ final class PlaybackCoordinator {
     }
     var thermalState = ProcessInfo.processInfo.thermalState
 
-    /// Whether the real room is seen around a flat screen in the space.
-    var showsRoom: Bool {
-        place == .space && isSpaceOpen && session != nil && !presentation.isImmersive && !darkensSurroundings
+    /// What a flat picture is watched in: nil for the window, in the viewer's room.
+    var watchedIn: Surroundings? { place == .space ? surroundings : nil }
+
+    /// Whether what a picture around the viewer leaves open shows the real room, and not
+    /// black. Apart from what a flat picture is watched in: they are chosen for other reasons.
+    var showsRoom = UserDefaults.standard.bool(forKey: "showsRoom") {
+        didSet {
+            guard showsRoom != oldValue else { return }
+            UserDefaults.standard.set(showsRoom, forKey: "showsRoom")
+            followRoom()
+        }
+    }
+    /// How much of the room's light is left beside such a picture, 1 for all of it.
+    var roomBrightness: Double = UserDefaults.standard.object(forKey: "roomBrightness") as? Double ?? 1 {
+        didSet { UserDefaults.standard.set(roomBrightness, forKey: "roomBrightness") }
+    }
+    static let roomBrightnessRange = 0.1...1.0
+
+    /// Whether the real room is there beside the picture in the space.
+    var seesRoom: Bool { place == .space && showsRoom && presentation.projection.isPartlyOpen }
+
+    /// Whether there is anything to choose for what is around the picture.
+    var hasScenes: Bool { !presentation.isImmersive || presentation.projection.isPartlyOpen }
+
+    /// The place the app has built around it, if that is what is seen.
+    var scenery: Surroundings? { surroundings.isBuilt && showsFlatInSpace ? surroundings : nil }
+
+    private var showsFlatInSpace: Bool {
+        place == .space && isSpaceOpen && session != nil && !presentation.isImmersive
     }
 
     /// The lamps the picture in the window may have now, nil for none.
@@ -84,15 +117,12 @@ final class PlaybackCoordinator {
 
     let output = TextureOutput()
     @ObservationIgnored let lighting: RoomLighting
+    @ObservationIgnored let sceneryStage: SceneryStage
     @ObservationIgnored let stage: SpaceStage
     @ObservationIgnored private let tracking = HeadsetTracking()
 
     var model: PlayerModel? { session?.model }
     var isActive: Bool { opened != nil }
-    /// The surroundings the space is to have for what it shows.
-    var immersion: any ImmersionStyle {
-        presentation.isImmersive || darkensSurroundings ? .full : .mixed
-    }
 
     // The target playback was opened with, which holds the access to its file.
     private var opened: PlaybackTarget?
@@ -144,16 +174,10 @@ final class PlaybackCoordinator {
 
     init() {
         lighting = RoomLighting(host: output.host)
-        stage = SpaceStage(tracking: tracking)
+        sceneryStage = SceneryStage(host: output.host)
+        stage = SpaceStage(tracking: tracking, scenery: sceneryStage)
         output.onTargetChange = { [weak self] in self?.session?.player?.outputTexturesChanged() }
         picture.onChange = { [weak self] old in self?.presentationChanged(from: old) }
-        #if DEBUG
-        let white = UserDefaults.standard.float(forKey: "hdrWhite")
-        if white > 0 {
-            hdrWhite = white
-            output.whiteNits = white
-        }
-        #endif
     }
 
     // MARK: - Playing
@@ -187,18 +211,10 @@ final class PlaybackCoordinator {
         arrangeWindows()
     }
 
-    /// Shows the frames another way; see `FilePresentation.choose`.
-    func setPresentation(_ presentation: Presentation) {
-        picture.choose(presentation)
-    }
-
     /// What a part of the presentation rests on.
     func source(of part: PresentationPart) -> PresentationSource {
         picture.source(of: part)
     }
-
-    /// Whether the current file is still being looked into.
-    var isReadingFile: Bool { picture.isUnread }
 
     /// Lets go of what the user chose for the file, and shows it as it is taken for
     /// by itself.
@@ -209,6 +225,7 @@ final class PlaybackCoordinator {
     /// The file is to be shown another way than it was.
     private func presentationChanged(from old: Presentation) {
         output.presentation = presentation
+        followRoom()
         applyStereoTag()
         leaveFrameAsItIs()
         // A picture made to surround the viewer says nothing on a flat screen.
@@ -449,6 +466,71 @@ final class PlaybackCoordinator {
         }
     }
 
+    // MARK: - What is around the picture
+
+    func watch(in surroundings: Surroundings?) {
+        if let surroundings { self.surroundings = surroundings }
+        setPlace(surroundings == nil ? .window : .space)
+    }
+
+    /// Whether the picture can be pulled larger and smaller now.
+    var canResizeScreen: Bool { showsFlatInSpace && surroundings.isOpen }
+
+    func resizeScreen(to width: Float) {
+        screenWidth = ScreenFit.width(pulledTo: width)
+        guard let geometry = output.geometry else { return }
+        let screen = surroundings.screen(grownTo: screenWidth)
+        let meters = Measurement(
+            value: Double(geometry.screenSize(maxWidth: screen.width, maxHeight: screen.height).x), unit: UnitLength.meters
+        )
+        model?.say(
+            meters.formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0)))),
+            symbol: "arrow.up.left.and.arrow.down.right", for: .seconds(1.2)
+        )
+    }
+
+    // MARK: - HDR
+
+    /// The picture has the real room around it, or no longer: in the window, and beside a
+    /// picture in the space that leaves it open.
+    private func followRoom() {
+        let headroom = place == .window || seesRoom ? DisplayP3Textures.roomHeadroom : DisplayP3Textures.headroom
+        guard output.headroom != headroom else { return }
+        output.headroom = headroom
+        refreshHDR()
+    }
+
+    /// How HDR is shown changed: mpv draws the frame anew, and what it lights follows.
+    private func refreshHDR() {
+        guard let shown, shown.isHDR else { return }
+        apply(output.settings(for: shown))
+        output.host.refreshLight()
+    }
+
+    /// Whether what plays goes above white.
+    private(set) var showsHDR = false {
+        didSet {
+            // Once for each time something is opened, not for every file of its folder.
+            guard showsHDR, !oldValue, tippedPlayback != playback, !UserDefaults.standard.bool(forKey: Self.hidesHDRTipKey) else { return }
+            tippedPlayback = playback
+            isHDRTipDue = true
+        }
+    }
+
+    private var isHDRTipDue = false
+    @ObservationIgnored private var tippedPlayback: Int?
+    private static let hidesHDRTipKey = "hidesHDRTip"
+
+    /// Whether to say now that HDR is better watched in the space.
+    var showsHDRTip: Bool {
+        isHDRTipDue && showsHDR && isActive && place == .window && !presentation.isImmersive
+    }
+
+    func endHDRTip(forGood: Bool = false) {
+        isHDRTipDue = false
+        if forGood { UserDefaults.standard.set(true, forKey: Self.hidesHDRTipKey) }
+    }
+
     // MARK: - Recentering
 
     /// The system recentered the world (the crown held): its windows are ahead of the
@@ -555,8 +637,13 @@ final class PlaybackCoordinator {
             await tracking.run()
             guard !Task.isCancelled, let updates = tracking.handUpdates else { return }
             var watches: [HandAnchor.Chirality: HandPoseWatch] = [:]
+            var pinches: [HandAnchor.Chirality: PinchingHand] = [:]
             for await update in updates {
                 guard !Task.isCancelled, let self else { return }
+                let hand = update.anchor
+                if pinches[hand.chirality, default: PinchingHand()].record(
+                    thumb: hand.position(of: .thumbTip), index: hand.position(of: .indexFingerTip)
+                ) { controlsCarried(by: .hand) }
                 let pose = tracking.head.flatMap { HandShape(update.anchor)?.pose(head: $0) }
                 switch watches[update.anchor.chirality, default: HandPoseWatch()].record(pose, at: CACurrentMediaTime()) {
                 case .fist: press(.fist)
@@ -565,6 +652,33 @@ final class PlaybackCoordinator {
                 }
             }
         }
+    }
+
+    /// What says that the user is carrying the controls about by the system's bar, which
+    /// the system itself does not tell.
+    enum CarrySign: String, CaseIterable {
+        /// The window is told to be elsewhere.
+        case told
+        /// The window is found elsewhere when asked.
+        case found
+        /// A hand in the space moves while it pinches.
+        case hand
+    }
+
+    @ObservationIgnored private var carrySigns: [CarrySign: Int] = [:]
+
+    func controlsCarried(by sign: CarrySign) {
+        guard let model, model.controlsVisible else { return }
+        carrySigns[sign, default: 0] += 1
+        model.controlsMoved()
+    }
+
+    /// The controls went. Says for the log what had kept them: how the system behaves
+    /// while a window is carried is only seen on the headset.
+    func controlsDidHide(windowPlace: String) {
+        let signs = CarrySign.allCases.map { "\($0.rawValue) \(carrySigns[$0] ?? 0)" }.joined(separator: ", ")
+        Log.scene("The controls left; carried: \(signs); the window at \(windowPlace), hands \(tracking.handUpdates != nil)")
+        carrySigns = [:]
     }
 
     // MARK: - mpv
@@ -646,6 +760,8 @@ final class PlaybackCoordinator {
         suspended = nil
         carriedSpeed = nil
         asked = nil
+        showsHDR = false
+        isHDRTipDue = false
         place = .window
     }
 
@@ -658,26 +774,13 @@ final class PlaybackCoordinator {
         for setting in settings { session?.player?.setProperty(setting.name, setting.value) }
     }
 
-    #if DEBUG
-    /// For choosing how bright HDR is shown, on the headset: which light in the file is
-    /// the interface's white. Kept, and taken from the command line too: `-hdrWhite 140`.
-    private(set) var hdrWhite = DisplayP3Textures.whiteNits
-
-    func setHDRWhite(_ nits: Float) {
-        hdrWhite = nits
-        UserDefaults.standard.set(nits, forKey: "hdrWhite")
-        output.whiteNits = nits
-        if let shown { apply(output.settings(for: shown)) }
-        lighting.refresh()
-    }
-    #endif
-
     private func intercept(_ event: MPVEvent) -> Bool {
         if pace.handle(event, of: session?.player) { return true }
         switch event {
         case .propertyChanged("video-out-params", let value):
             if let frame = PictureFrame(videoOutParams: value) {
                 shown = frame
+                showsHDR = frame.isHDR && output.allowsHDR
                 apply(output.settings(for: frame))
                 output.frameChanged(frame)
             }
@@ -740,6 +843,7 @@ final class PlaybackCoordinator {
     private func adoptPresentation(of target: PlaybackTarget) {
         picture.adopt(target)
         output.presentation = presentation
+        followRoom()
     }
 
     private static func milliseconds(since start: CFTimeInterval) -> Int {

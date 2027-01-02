@@ -14,12 +14,17 @@ struct PictureSpace: View {
         let geometry = coordinator.output.geometry
         let projection = coordinator.presentation.projection
         let pose = coordinator.presentation.pose
+        let screen = coordinator.surroundings.screen(grownTo: coordinator.screenWidth)
+        let scenery = coordinator.scenery
+        let roomLight = coordinator.seesRoom ? Float(coordinator.roomBrightness) : nil
         RealityView { content in
             content.add(coordinator.stage.root)
         } update: { _ in
-            coordinator.stage.show(material: material, geometry: geometry, projection: projection, pose: pose)
+            coordinator.stage.show(material: material, geometry: geometry, projection: projection, pose: pose,
+                                   on: screen)
+            coordinator.stage.dimRoom(to: roomLight)
+            coordinator.sceneryStage.show(scenery, geometry: geometry)
         }
-        .preferredSurroundingsEffect(coordinator.showsRoom && coordinator.dimsRoom ? .dim(intensity: 0.3) : nil)
         .modifier(PictureGestures(coordinator: coordinator, surface: coordinator.stage))
         .onWorldRecenter { phase in coordinator.worldRecenter(phase) }
         .onAppear { coordinator.spaceDidOpen(id) }

@@ -27,6 +27,7 @@ struct PlayerWindowView: View {
             coordinator.thermalState = ProcessInfo.processInfo.thermalState
         }
         .background { PlayerWindowShape(shape: shape).allowsHitTesting(false) }
+        .modifier(WindowMoves(coordinator: coordinator))
         // Under the window and clear of it: nothing lies over the picture. The system
         // moves its own bar and close button to under this one. With nothing done with
         // it the bar is gone altogether; a pinch on the picture brings it back.
@@ -58,6 +59,12 @@ struct PlayerWindowView: View {
         .modifier(PanelOrnament(
             coordinator: coordinator, panel: .adjustments, size: CGSize(width: 640, height: 600), isInWindow: isInWindow
         ))
+        .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) {
+            FadingContent(isShown: coordinator.showsHDRTip, size: Self.tipSize) {
+                HDRTip(coordinator: coordinator)
+                    .padding(.bottom, Self.barDrop)
+            }
+        }
         // With the picture away there is nowhere else for them: at the head of the
         // window, which is empty then, and inside it.
         .ornament(
@@ -73,19 +80,89 @@ struct PlayerWindowView: View {
     }
 }
 
+/// Tells when the window is moved in the room. The system says nothing of its bar being
+/// held, but it does say where the window is, in the shared space too. Asked for that while
+/// the controls are there, as well as told: a window carried about need not be laid out.
+private struct WindowMoves: ViewModifier {
+    let coordinator: PlaybackCoordinator
+
+    // In meters: less than a hand moves it, and more than a window at rest may seem to.
+    private static let least: Float = 0.005
+    @State private var told = Carrying(least: Self.least)
+
+    private var isWatched: Bool { coordinator.model?.controlsVisible == true }
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange3D(for: SIMD3<Float>?.self, of: Self.place) { place in
+                if told.record(place) { coordinator.controlsCarried(by: .told) }
+            }
+            .background {
+                GeometryReader3D { proxy in
+                    Color.clear
+                        .task(id: isWatched) {
+                            guard isWatched else { return }
+                            var found = Carrying(least: Self.least)
+                            while !Task.isCancelled {
+                                if found.record(Self.place(proxy)) { coordinator.controlsCarried(by: .found) }
+                                try? await Task.sleep(for: .milliseconds(250))
+                            }
+                        }
+                        .onChange(of: isWatched) { _, isWatched in
+                            guard !isWatched, coordinator.model != nil else { return }
+                            coordinator.controlsDidHide(windowPlace: Self.place(proxy).map { "\($0)" } ?? "no known place")
+                        }
+                }
+                .allowsHitTesting(false)
+            }
+    }
+
+    private nonisolated static func place(_ proxy: GeometryProxy3D) -> SIMD3<Float>? {
+        guard let place = try? proxy.coordinateSpace3D().convert(value: Point3D.zero, to: .worldReference) else { return nil }
+        return SIMD3<Float>(place.vector)
+    }
+}
+
+/// What comes and goes in an ornament: made when it is shown, and faded both ways. An
+/// ornament that is itself hidden and shown keeps its old content and cuts.
+private struct FadingContent<Content: View>: View {
+    let isShown: Bool
+    let size: CGSize
+    @ViewBuilder let content: Content
+    // The ornament cuts off what is outside its content's size, and a view that is
+    // leaving no longer counts for that: its room is kept until it has faded.
+    @State private var keepsRoom = false
+
+    private static var fade: Double { 0.2 }
+
+    var body: some View {
+        let hasRoom = isShown || keepsRoom
+        ZStack {
+            if isShown {
+                content.transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: Self.fade), value: isShown)
+        .frame(height: hasRoom ? size.height : nil, alignment: .bottom)
+        .frame(width: hasRoom ? size.width : nil)
+        .task(id: isShown) {
+            if isShown {
+                keepsRoom = true
+            } else {
+                try? await Task.sleep(for: .seconds(Self.fade + 0.1))
+                if !Task.isCancelled { keepsRoom = false }
+            }
+        }
+    }
+}
+
 /// One of the panels over the bar's right end, there while the model shows it. It is made
-/// when it is opened, so that it opens on what the file has by then, and fades both ways;
-/// an ornament that is hidden and shown keeps its old content and cuts.
+/// when it is opened, so that it opens on what the file has by then.
 private struct PanelOrnament: ViewModifier {
     let coordinator: PlaybackCoordinator
     let panel: SidePanelContent
     let size: CGSize
     let isInWindow: Bool
-    // The ornament cuts off what is outside its content's size, and a view that is
-    // leaving no longer counts for that: its room is kept until it has faded.
-    @State private var keepsRoom = false
-
-    private static let fade = 0.2
 
     func body(content: Content) -> some View {
         let model = coordinator.model
@@ -95,26 +172,14 @@ private struct PanelOrnament: ViewModifier {
         let isShown = model?.showsAdjustments == true && model?.sidePanelContent.panel == panel
         content
             .ornament(attachmentAnchor: .scene(.bottom), contentAlignment: .bottom) {
-                ZStack {
-                    if isShown, let model {
+                FadingContent(isShown: isShown, size: CGSize(width: PlayerBar.width, height: size.height + clearance)) {
+                    if let model {
                         SidePanel(model: model, content: model.sidePanelContent)
                             .environment(coordinator)
                             .environment(coordinator.picture)
                             .frame(width: size.width, height: size.height)
                             .frame(width: PlayerBar.width, alignment: .trailing)
                             .padding(.bottom, clearance)
-                            .transition(.opacity)
-                    }
-                }
-                .animation(.easeInOut(duration: Self.fade), value: isShown)
-                .frame(height: isShown || keepsRoom ? size.height + clearance : nil, alignment: .bottom)
-                .frame(width: isShown || keepsRoom ? PlayerBar.width : nil)
-                .task(id: isShown) {
-                    if isShown {
-                        keepsRoom = true
-                    } else {
-                        try? await Task.sleep(for: .seconds(Self.fade + 0.1))
-                        if !Task.isCancelled { keepsRoom = false }
                     }
                 }
             }
@@ -124,6 +189,8 @@ private struct PanelOrnament: ViewModifier {
 private extension PlayerWindowView {
     /// How far under the window's edge the bar hangs.
     static let barDrop: CGFloat = 24
+    /// The most the word on HDR takes over the window.
+    static let tipSize = CGSize(width: 680, height: 260)
 
     var shape: PlayerWindowShape.Shape {
         if coordinator.place == .space { return .controls }

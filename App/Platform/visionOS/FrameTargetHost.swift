@@ -4,6 +4,14 @@ import Metal
 import QuartzCore
 import RealityKit
 
+/// Reads a frame on its way to being shown: for the light it throws.
+protocol FrameSampler: AnyObject, Sendable {
+    /// The shortest time between two frames it wants, in seconds.
+    var interval: Double { get }
+    /// `done` once the texture is no longer read: only then is the frame shown.
+    func sample(_ texture: MTLTexture, gain: Float, time: Double, done: @escaping @Sendable () -> Void)
+}
+
 /// What mpv draws to on visionOS: a queue of textures RealityKit shows, handed out one
 /// frame at a time (`FrameTarget`).
 final class FrameTargetHost: FrameTarget, @unchecked Sendable {
@@ -17,20 +25,26 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
     private var generation: UInt64 = 0
     private var drawable: TextureResource.Drawable?
     private var token: UInt64 = 0
-    private var presented = 0
     private var isRetryPending = false
 
-    private var sampler: ScreenLightSampler?
+    private var sampler: (any FrameSampler)?
     private var lastSample = 0.0
     private var gain: Float = 1
     private var pending: [TextureResource.Drawable] = []
 
-    func setSampler(_ sampler: ScreenLightSampler?) {
+    func setSampler(_ sampler: any FrameSampler) {
         lock.withLock {
             self.sampler = sampler
             lastSample = 0
         }
-        if sampler != nil { retry?() }
+        retry?()
+    }
+
+    /// Nothing happens if another has taken its place.
+    func removeSampler(_ sampler: (any FrameSampler)?) {
+        lock.withLock {
+            if let sampler, self.sampler === sampler { self.sampler = nil }
+        }
     }
 
     /// What the material multiplies the textures by; the light goes by the same.
@@ -71,14 +85,6 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
             width = 0
             height = 0
             generation += 1
-        }
-    }
-
-    /// Frames drawn since the last call.
-    func takePresentedCount() -> Int {
-        lock.withLock {
-            defer { presented = 0 }
-            return presented
         }
     }
 
@@ -127,17 +133,16 @@ final class FrameTargetHost: FrameTarget, @unchecked Sendable {
         let finished: TextureResource.Drawable? = lock.withLock {
             guard token == self.token, let drawable else { return nil }
             self.drawable = nil
-            if isPresented { presented += 1 }
             return drawable
         }
         // There is no way to give a drawable back but to present it, drawn or not.
         guard let finished else { return }
         let now = CACurrentMediaTime()
-        var read: ScreenLightSampler?
+        var read: (any FrameSampler)?
         var gain: Float = 1
         let queued = lock.withLock {
             if pending.isEmpty {
-                guard isPresented, let sampler, now - lastSample >= 1.0 / 15 else { return false }
+                guard isPresented, let sampler, now - lastSample >= sampler.interval else { return false }
                 read = sampler
                 gain = self.gain
                 lastSample = now

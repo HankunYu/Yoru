@@ -25,12 +25,9 @@ final class TextureOutput {
     /// Read as a player starts, like mpv's own rendering options.
     @ObservationIgnored var allowsHDR = true
 
-    /// The light in an HDR file shown as white, in nits; see `DisplayP3Textures`.
-    @ObservationIgnored var whiteNits = DisplayP3Textures.whiteNits {
-        didSet {
-            if whiteNits != oldValue { layOut() }
-        }
-    }
+    /// How far above white HDR goes where the picture is now; see `DisplayP3Textures`. Only
+    /// mpv has to know: the textures are made for the most of it and stay as they are.
+    @ObservationIgnored var headroom = DisplayP3Textures.roomHeadroom
     /// The textures a drawable queue was measured to hold.
     private static let textureCount = 3
 
@@ -69,7 +66,7 @@ final class TextureOutput {
 
     /// What mpv is told while it draws this frame.
     func settings(for frame: Frame) -> [(name: String, value: String)] {
-        DisplayP3Textures.settings(isHDR: frame.isHDR, isExtendedRange: frame.isHDR && allowsHDR, whiteNits: whiteNits)
+        DisplayP3Textures.settings(isHDR: frame.isHDR, isExtendedRange: frame.isHDR && allowsHDR, headroom: headroom)
     }
 
     /// Another file is being loaded into the same player: its size is decided anew.
@@ -136,7 +133,7 @@ final class TextureOutput {
                 onTargetChange?()
                 Log.player.info("Frame target \(wanted.width)×\(wanted.height), \(format.isExtendedRange ? "float" : "8 bit", privacy: .public), frame \(frame.width)×\(frame.height)")
             }
-            let gain = DisplayP3Textures.gain(isExtendedRange: format.isExtendedRange, whiteNits: whiteNits)
+            let gain = DisplayP3Textures.gain(isExtendedRange: format.isExtendedRange)
             host.setGain(gain)
             try material.setParameter(name: "Gain", value: .float(gain))
             try material.setParameter(name: "Frame", value: .textureResource(texture))

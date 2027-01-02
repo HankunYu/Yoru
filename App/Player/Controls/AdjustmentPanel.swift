@@ -158,14 +158,10 @@ struct AdjustmentPanel: View {
     @State private var tab = Self.lastTab
 
     // The page last looked at, for as long as the app runs: the panel opens where it
-    // was left. At first on its first page; on visionOS that is the headset's own.
+    // was left.
     private static var lastTab = Tab.allCases[0]
 
     private enum Tab: CaseIterable {
-        #if os(visionOS)
-        /// What the frames are and where the picture stands: the headset's own page.
-        case space
-        #endif
         case subtitles
         case audio
         case picture
@@ -173,9 +169,6 @@ struct AdjustmentPanel: View {
 
         var title: LocalizedStringKey {
             switch self {
-            #if os(visionOS)
-            case .space: "Space"
-            #endif
             case .subtitles: "Subtitles"
             case .audio: "Audio"
             case .picture: "Picture"
@@ -209,9 +202,6 @@ struct AdjustmentPanel: View {
 
     @ViewBuilder private var page: some View {
         switch tab {
-        #if os(visionOS)
-        case .space: SpacePage()
-        #endif
         case .subtitles: SubtitleAdjustments(model: model)
         case .audio: AudioAdjustments(model: model)
         case .picture: PictureAdjustments(model: model)
@@ -471,11 +461,25 @@ private struct PictureAdjustments: View {
     // turning its frame only breaks it.
     private var hasShapeToSet: Bool { !picture.presentation.isImmersive }
 
+    #if os(visionOS)
+    @State private var choosesFormat = false
+
     var body: some View {
-        #if !os(visionOS)
-        // On visionOS the page of the space has these.
+        if choosesFormat {
+            FormatChoices { choosesFormat = false }
+        } else {
+            FormatSection { choosesFormat = true }
+            adjustments
+        }
+    }
+    #else
+    var body: some View {
         VideoFormat(model: model)
-        #endif
+        adjustments
+    }
+    #endif
+
+    @ViewBuilder private var adjustments: some View {
         if hasShapeToSet {
             PanelSection { shape }
         }
@@ -813,8 +817,25 @@ private struct PlaybackAdjustments: View {
                     .tint(Theme.accent)
             }
         }
+        handGestures
         #endif
     }
+
+    #if os(visionOS)
+    @Environment(PlaybackCoordinator.self) private var coordinator
+
+    /// Only with the picture in the space, where alone the hands are watched.
+    @ViewBuilder private var handGestures: some View {
+        if coordinator.place == .space {
+            Section {
+                NotedToggle(
+                    title: "Hand Gestures", note: "Hold up a fist to pause and an open hand to play.",
+                    isOn: Binding(get: { coordinator.usesHandPoses }, set: { coordinator.usesHandPoses = $0 })
+                )
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder private var loop: some View {
         #if os(visionOS)

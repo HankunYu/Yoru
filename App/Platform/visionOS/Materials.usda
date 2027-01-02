@@ -94,4 +94,698 @@ def Xform "Root"
             color3f outputs:out
         }
     }
+
+    # A surface of the hall: the light that falls on it, from its cell of the shared map,
+    # times the drawing of its material: how light it is, in red, and how it rises towards
+    # the light, in green, times Bump, with Level to have none where it is even.
+    # Unlit: the light is the app's own (Gallery.metal).
+    def Material "Gallery"
+    {
+        asset inputs:Light
+        asset inputs:Drawing
+        float2 inputs:LightScale = (1, 1)
+        float2 inputs:LightOffset = (0, 0)
+        float2 inputs:DrawingScale = (1, 1)
+        float2 inputs:DrawingOffset = (0, 0)
+        float inputs:Bump = 0
+        float inputs:Level = 0
+        token outputs:mtlx:surface.connect = </Root/Gallery/Unlit.outputs:out>
+
+        def Shader "Unlit"
+        {
+            uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+            bool inputs:applyPostProcessToneMap = 0
+            color3f inputs:color.connect = </Root/Gallery/Lit.outputs:out>
+            token outputs:out
+        }
+
+        def Shader "Lit"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/Gallery/LightImage.outputs:out>
+            float inputs:in2.connect = </Root/Gallery/Drawn.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "Drawn"
+        {
+            uniform token info:id = "ND_add_float"
+            float inputs:in1.connect = </Root/Gallery/Shade.outputs:out>
+            float inputs:in2.connect = </Root/Gallery/Uneven.outputs:out>
+            float outputs:out
+        }
+
+        def Shader "Uneven"
+        {
+            uniform token info:id = "ND_add_float"
+            float inputs:in1.connect = </Root/Gallery/Raised.outputs:out>
+            float inputs:in2.connect = </Root/Gallery.inputs:Level>
+            float outputs:out
+        }
+
+        def Shader "Raised"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Gallery/Rise.outputs:out>
+            float inputs:in2.connect = </Root/Gallery.inputs:Bump>
+            float outputs:out
+        }
+
+        def Shader "Shade"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Gallery/DrawingImage.outputs:out>
+            string inputs:channels = "r"
+            float outputs:out
+        }
+
+        def Shader "Rise"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Gallery/DrawingImage.outputs:out>
+            string inputs:channels = "g"
+            float outputs:out
+        }
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            float2 outputs:out
+        }
+
+        def Shader "LightScaled"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Gallery/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/Gallery.inputs:LightScale>
+            float2 outputs:out
+        }
+
+        def Shader "LightUV"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/Gallery/LightScaled.outputs:out>
+            float2 inputs:in2.connect = </Root/Gallery.inputs:LightOffset>
+            float2 outputs:out
+        }
+
+        def Shader "DrawingScaled"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Gallery/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/Gallery.inputs:DrawingScale>
+            float2 outputs:out
+        }
+
+        def Shader "DrawingUV"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/Gallery/DrawingScaled.outputs:out>
+            float2 inputs:in2.connect = </Root/Gallery.inputs:DrawingOffset>
+            float2 outputs:out
+        }
+
+        def Shader "LightImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Gallery.inputs:Light>
+            string inputs:mip_filter = "none"
+            float2 inputs:texcoord.connect = </Root/Gallery/LightUV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "DrawingImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Gallery.inputs:Drawing>
+            string inputs:u_wrap_mode = "repeat"
+            string inputs:v_wrap_mode = "repeat"
+            int inputs:max_anisotropy = 8
+            float2 inputs:texcoord.connect = </Root/Gallery/DrawingUV.outputs:out>
+            color3f outputs:out
+        }
+    }
+
+    # The ground of the lake bed: its light, from the map, times three drawings laid by the
+    # place on the ground: the mud, its dust, seen from close by, and broad patches. Red is how
+    # light they are; green and blue, how they rise along x and z, are lit by Toward, which
+    # says what a slope gets more there. The patches are read without anisotropy, to be gone
+    # where the ground is seen flat.
+    def Material "Ground"
+    {
+        asset inputs:Light
+        asset inputs:Toward
+        asset inputs:Drawing
+        asset inputs:Detail
+        asset inputs:Patches
+        float2 inputs:DrawingScale = (1, 1)
+        float2 inputs:DetailScale = (1, 1)
+        float2 inputs:PatchScale = (1, 1)
+        float inputs:Mean = 1
+        float inputs:Relief = 0
+        float inputs:DetailRelief = 0
+        float2 inputs:Level = (0, 0)
+        token outputs:mtlx:surface.connect = </Root/Ground/Unlit.outputs:out>
+
+        def Shader "Unlit"
+        {
+            uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+            bool inputs:applyPostProcessToneMap = 0
+            color3f inputs:color.connect = </Root/Ground/Lit.outputs:out>
+            token outputs:out
+        }
+
+        def Shader "Lit"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/Ground/LightImage.outputs:out>
+            float inputs:in2.connect = </Root/Ground/Drawn.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "Drawn"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Ground/Tone.outputs:out>
+            float inputs:in2.connect = </Root/Ground/Facing.outputs:out>
+            float outputs:out
+        }
+
+        def Shader "Facing"
+        {
+            uniform token info:id = "ND_max_float"
+            float inputs:in1.connect = </Root/Ground/Turned.outputs:out>
+            float inputs:in2 = 0
+            float outputs:out
+        }
+
+        def Shader "Turned"
+        {
+            uniform token info:id = "ND_add_float"
+            float inputs:in1.connect = </Root/Ground/More.outputs:out>
+            float inputs:in2 = 1
+            float outputs:out
+        }
+
+        def Shader "More"
+        {
+            uniform token info:id = "ND_dotproduct_vector2"
+            float2 inputs:in1.connect = </Root/Ground/Slope.outputs:out>
+            float2 inputs:in2.connect = </Root/Ground/TowardLight.outputs:out>
+            float outputs:out
+        }
+
+        def Shader "Slope"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/Ground/Slopes.outputs:out>
+            float2 inputs:in2.connect = </Root/Ground.inputs:Level>
+            float2 outputs:out
+        }
+
+        def Shader "Slopes"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/Ground/NearSlope.outputs:out>
+            float2 inputs:in2.connect = </Root/Ground/FineSlope.outputs:out>
+            float2 outputs:out
+        }
+
+        def Shader "FineSlope"
+        {
+            uniform token info:id = "ND_multiply_vector2FA"
+            float2 inputs:in1.connect = </Root/Ground/FineRise.outputs:out>
+            float inputs:in2.connect = </Root/Ground.inputs:DetailRelief>
+            float2 outputs:out
+        }
+
+        def Shader "FineRise"
+        {
+            uniform token info:id = "ND_swizzle_color3_vector2"
+            color3f inputs:in.connect = </Root/Ground/FineImage.outputs:out>
+            string inputs:channels = "gb"
+            float2 outputs:out
+        }
+
+        def Shader "NearSlope"
+        {
+            uniform token info:id = "ND_multiply_vector2FA"
+            float2 inputs:in1.connect = </Root/Ground/NearRise.outputs:out>
+            float inputs:in2.connect = </Root/Ground.inputs:Relief>
+            float2 outputs:out
+        }
+
+        def Shader "NearRise"
+        {
+            uniform token info:id = "ND_swizzle_color3_vector2"
+            color3f inputs:in.connect = </Root/Ground/NearImage.outputs:out>
+            string inputs:channels = "gb"
+            float2 outputs:out
+        }
+
+        def Shader "TowardLight"
+        {
+            uniform token info:id = "ND_swizzle_color3_vector2"
+            color3f inputs:in.connect = </Root/Ground/TowardImage.outputs:out>
+            string inputs:channels = "rg"
+            float2 outputs:out
+        }
+
+        def Shader "Tone"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Ground/Fine.outputs:out>
+            float inputs:in2.connect = </Root/Ground/Even.outputs:out>
+            float outputs:out
+        }
+
+        def Shader "Even"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Ground/Near.outputs:out>
+            float inputs:in2.connect = </Root/Ground/Broad.outputs:out>
+            float outputs:out
+        }
+
+        def Shader "Broad"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Ground/Wide.outputs:out>
+            float inputs:in2.connect = </Root/Ground.inputs:Mean>
+            float outputs:out
+        }
+
+        def Shader "Fine"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Ground/FineImage.outputs:out>
+            string inputs:channels = "r"
+            float outputs:out
+        }
+
+        def Shader "Wide"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Ground/WideImage.outputs:out>
+            string inputs:channels = "r"
+            float outputs:out
+        }
+
+        def Shader "Near"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Ground/NearImage.outputs:out>
+            string inputs:channels = "r"
+            float outputs:out
+        }
+
+        def Shader "Place"
+        {
+            uniform token info:id = "ND_position_vector3"
+            string inputs:space = "object"
+            float3 outputs:out
+        }
+
+        def Shader "Flat"
+        {
+            uniform token info:id = "ND_swizzle_vector3_vector2"
+            float3 inputs:in.connect = </Root/Ground/Place.outputs:out>
+            string inputs:channels = "xz"
+            float2 outputs:out
+        }
+
+        def Shader "NearUV"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Ground/Flat.outputs:out>
+            float2 inputs:in2.connect = </Root/Ground.inputs:DrawingScale>
+            float2 outputs:out
+        }
+
+        def Shader "FineUV"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Ground/Flat.outputs:out>
+            float2 inputs:in2.connect = </Root/Ground.inputs:DetailScale>
+            float2 outputs:out
+        }
+
+        def Shader "WideUV"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Ground/Flat.outputs:out>
+            float2 inputs:in2.connect = </Root/Ground.inputs:PatchScale>
+            float2 outputs:out
+        }
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            float2 outputs:out
+        }
+
+        def Shader "LightImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Ground.inputs:Light>
+            string inputs:mip_filter = "none"
+            float2 inputs:texcoord.connect = </Root/Ground/UV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "TowardImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Ground.inputs:Toward>
+            string inputs:mip_filter = "none"
+            float2 inputs:texcoord.connect = </Root/Ground/UV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "NearImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Ground.inputs:Drawing>
+            string inputs:u_wrap_mode = "repeat"
+            string inputs:v_wrap_mode = "repeat"
+            int inputs:max_anisotropy = 8
+            float2 inputs:texcoord.connect = </Root/Ground/NearUV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "FineImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Ground.inputs:Detail>
+            string inputs:u_wrap_mode = "repeat"
+            string inputs:v_wrap_mode = "repeat"
+            int inputs:max_anisotropy = 8
+            float2 inputs:texcoord.connect = </Root/Ground/FineUV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "WideImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Ground.inputs:Patches>
+            string inputs:u_wrap_mode = "repeat"
+            string inputs:v_wrap_mode = "repeat"
+            float2 inputs:texcoord.connect = </Root/Ground/WideUV.outputs:out>
+            color3f outputs:out
+        }
+    }
+
+    # As Ground, with one drawing laid by the stone's own part of the map.
+    def Material "Stone"
+    {
+        asset inputs:Light
+        asset inputs:Toward
+        asset inputs:Drawing
+        float2 inputs:DrawingScale = (1, 1)
+        float inputs:Mean = 1
+        float inputs:Relief = 0
+        float2 inputs:Level = (0, 0)
+        token outputs:mtlx:surface.connect = </Root/Stone/Unlit.outputs:out>
+
+        def Shader "Unlit"
+        {
+            uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+            bool inputs:applyPostProcessToneMap = 0
+            color3f inputs:color.connect = </Root/Stone/Lit.outputs:out>
+            token outputs:out
+        }
+
+        def Shader "Lit"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/Stone/LightImage.outputs:out>
+            float inputs:in2.connect = </Root/Stone/Drawn.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "Drawn"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Stone/Tone.outputs:out>
+            float inputs:in2.connect = </Root/Stone/Facing.outputs:out>
+            float outputs:out
+        }
+
+        def Shader "Facing"
+        {
+            uniform token info:id = "ND_max_float"
+            float inputs:in1.connect = </Root/Stone/Turned.outputs:out>
+            float inputs:in2 = 0
+            float outputs:out
+        }
+
+        def Shader "Turned"
+        {
+            uniform token info:id = "ND_add_float"
+            float inputs:in1.connect = </Root/Stone/More.outputs:out>
+            float inputs:in2 = 1
+            float outputs:out
+        }
+
+        def Shader "More"
+        {
+            uniform token info:id = "ND_dotproduct_vector2"
+            float2 inputs:in1.connect = </Root/Stone/Slope.outputs:out>
+            float2 inputs:in2.connect = </Root/Stone/TowardLight.outputs:out>
+            float outputs:out
+        }
+
+        def Shader "Slope"
+        {
+            uniform token info:id = "ND_add_vector2"
+            float2 inputs:in1.connect = </Root/Stone/NearSlope.outputs:out>
+            float2 inputs:in2.connect = </Root/Stone.inputs:Level>
+            float2 outputs:out
+        }
+
+        def Shader "NearSlope"
+        {
+            uniform token info:id = "ND_multiply_vector2FA"
+            float2 inputs:in1.connect = </Root/Stone/NearRise.outputs:out>
+            float inputs:in2.connect = </Root/Stone.inputs:Relief>
+            float2 outputs:out
+        }
+
+        def Shader "NearRise"
+        {
+            uniform token info:id = "ND_swizzle_color3_vector2"
+            color3f inputs:in.connect = </Root/Stone/NearImage.outputs:out>
+            string inputs:channels = "gb"
+            float2 outputs:out
+        }
+
+        def Shader "TowardLight"
+        {
+            uniform token info:id = "ND_swizzle_color3_vector2"
+            color3f inputs:in.connect = </Root/Stone/TowardImage.outputs:out>
+            string inputs:channels = "rg"
+            float2 outputs:out
+        }
+
+        def Shader "Tone"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Stone/Near.outputs:out>
+            float inputs:in2.connect = </Root/Stone.inputs:Mean>
+            float outputs:out
+        }
+
+        def Shader "Near"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Stone/NearImage.outputs:out>
+            string inputs:channels = "r"
+            float outputs:out
+        }
+
+        def Shader "NearUV"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Stone/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/Stone.inputs:DrawingScale>
+            float2 outputs:out
+        }
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            float2 outputs:out
+        }
+
+        def Shader "LightImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Stone.inputs:Light>
+            string inputs:mip_filter = "none"
+            float2 inputs:texcoord.connect = </Root/Stone/UV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "TowardImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Stone.inputs:Toward>
+            string inputs:mip_filter = "none"
+            float2 inputs:texcoord.connect = </Root/Stone/UV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "NearImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Stone.inputs:Drawing>
+            string inputs:u_wrap_mode = "repeat"
+            string inputs:v_wrap_mode = "repeat"
+            int inputs:max_anisotropy = 8
+            float2 inputs:texcoord.connect = </Root/Stone/NearUV.outputs:out>
+            color3f outputs:out
+        }
+    }
+
+    # The sky and the hills: a drawing with fine noise over it, which hides the steps between
+    # tones as dark as these, times how much of it is seen.
+    def Material "Distant"
+    {
+        asset inputs:Image
+        asset inputs:Grain
+        float2 inputs:GrainScale = (1, 1)
+        float inputs:GrainAmount = 0.0007
+        float inputs:Visible = 0
+        token outputs:mtlx:surface.connect = </Root/Distant/Unlit.outputs:out>
+
+        def Shader "Unlit"
+        {
+            uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+            bool inputs:applyPostProcessToneMap = 0
+            color3f inputs:color.connect = </Root/Distant/Seen.outputs:out>
+            token outputs:out
+        }
+
+        def Shader "Seen"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/Distant/Grained.outputs:out>
+            float inputs:in2.connect = </Root/Distant.inputs:Visible>
+            color3f outputs:out
+        }
+
+        def Shader "Grained"
+        {
+            uniform token info:id = "ND_add_color3FA"
+            color3f inputs:in1.connect = </Root/Distant/Drawn.outputs:out>
+            float inputs:in2.connect = </Root/Distant/Grains.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "Grains"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Distant/Centered.outputs:out>
+            float inputs:in2.connect = </Root/Distant.inputs:GrainAmount>
+            float outputs:out
+        }
+
+        def Shader "Centered"
+        {
+            uniform token info:id = "ND_subtract_float"
+            float inputs:in1.connect = </Root/Distant/GrainValue.outputs:out>
+            float inputs:in2 = 0.5
+            float outputs:out
+        }
+
+        def Shader "GrainValue"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Distant/GrainImage.outputs:out>
+            string inputs:channels = "r"
+            float outputs:out
+        }
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            float2 outputs:out
+        }
+
+        def Shader "GrainUV"
+        {
+            uniform token info:id = "ND_multiply_vector2"
+            float2 inputs:in1.connect = </Root/Distant/UV.outputs:out>
+            float2 inputs:in2.connect = </Root/Distant.inputs:GrainScale>
+            float2 outputs:out
+        }
+
+        def Shader "Drawn"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Distant.inputs:Image>
+            string inputs:u_wrap_mode = "repeat"
+            string inputs:mip_filter = "none"
+            float2 inputs:texcoord.connect = </Root/Distant/UV.outputs:out>
+            color3f outputs:out
+        }
+
+        def Shader "GrainImage"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Distant.inputs:Grain>
+            string inputs:u_wrap_mode = "repeat"
+            string inputs:v_wrap_mode = "repeat"
+            string inputs:mip_filter = "none"
+            float2 inputs:texcoord.connect = </Root/Distant/GrainUV.outputs:out>
+            color3f outputs:out
+        }
+    }
+
+    # The stars: white, as much of it as the dot at that place says.
+    def Material "Star"
+    {
+        asset inputs:Dots
+        float inputs:Visible = 0
+        token outputs:mtlx:surface.connect = </Root/Star/Unlit.outputs:out>
+
+        def Shader "Unlit"
+        {
+            uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+            bool inputs:applyPostProcessToneMap = 0
+            color3f inputs:color = (0.95, 0.98, 1)
+            float inputs:opacity.connect = </Root/Star/Seen.outputs:out>
+            token outputs:out
+        }
+
+        def Shader "Seen"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/Star/Dot.outputs:out>
+            float inputs:in2.connect = </Root/Star.inputs:Visible>
+            float outputs:out
+        }
+
+        def Shader "Dot"
+        {
+            uniform token info:id = "ND_swizzle_color3_float"
+            color3f inputs:in.connect = </Root/Star/Image.outputs:out>
+            string inputs:channels = "r"
+            float outputs:out
+        }
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            float2 outputs:out
+        }
+
+        def Shader "Image"
+        {
+            uniform token info:id = "ND_RealityKitTexture2D_color3"
+            asset inputs:file.connect = </Root/Star.inputs:Dots>
+            float2 inputs:texcoord.connect = </Root/Star/UV.outputs:out>
+            color3f outputs:out
+        }
+    }
 }

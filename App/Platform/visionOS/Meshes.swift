@@ -1,5 +1,11 @@
 import RealityKit
 
+extension PictureGeometry {
+    /// Where the left eye's picture is in the texture as Metal counts it, from the top
+    /// left: the scale, then the offset.
+    var leftCrop: SIMD4<Float> { [scale.x, scale.y, leftOffset.x, 1 - scale.y - leftOffset.y] }
+}
+
 enum Meshes {
     /// A flat screen one unit wide and high facing +z, centered on the origin; scaled to
     /// the picture's shape by whoever shows it. Texture coordinates run from the bottom

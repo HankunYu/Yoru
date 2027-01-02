@@ -85,7 +85,10 @@ struct YoruApp: App {
         ImmersiveSpace(id: PictureSpace.id) {
             PictureSpace(coordinator: coordinator)
         }
-        .immersionStyle(selection: Binding(get: { coordinator.immersion }, set: { _ in }), in: .mixed, .full)
+        // What is chosen in the app alone: the other one is never the system's doing.
+        .immersionStyle(
+            selection: Binding { coordinator.seesRoom ? .mixed : .full } set: { _ in }, in: .mixed, .full
+        )
     }
 
     /// One window takes the other's place: where the viewer already looks, not beside it.

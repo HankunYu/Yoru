@@ -1,69 +1,15 @@
 import SwiftUI
 
-/// The settings panel's page for what only the headset has: how the picture is watched
-/// in the space, and what the file's frames are taken for. Sections of the panel's form.
-///
-/// The second is found out by itself and seldom changed, so it is one line that says
-/// what it is; choosing another, and what each part rests on, is a page further in.
-struct SpacePage: View {
+/// What the file's frames are taken for, as a section of the settings panel's Picture page.
+/// It is found out by itself and seldom changed, so it is one line that says what it is;
+/// choosing another, and what each part rests on, is a page further in (`FormatChoices`).
+struct FormatSection: View {
     @Environment(PlaybackCoordinator.self) private var coordinator
-    @State private var choosesFormat = false
+    let choose: () -> Void
 
     var body: some View {
-        if choosesFormat {
-            FormatChoices { choosesFormat = false }
-        } else {
-            home
-        }
-    }
-
-    @ViewBuilder private var home: some View {
-        let presentation = coordinator.presentation
-        let isInSpace = coordinator.place == .space
-        Section("Viewing") {
-            if !presentation.isImmersive {
-                SpaceToggle(
-                    title: "Watch in the Space", detail: "The picture stays flat", symbol: "visionpro",
-                    isOn: Binding(get: { isInSpace }, set: { coordinator.setPlace($0 ? .space : .window) })
-                )
-            }
-            if isInSpace {
-                if !presentation.isImmersive {
-                    SpaceToggle(
-                        title: "Dark Surroundings", symbol: "moon",
-                        isOn: Binding(get: { coordinator.darkensSurroundings }, set: { coordinator.darkensSurroundings = $0 })
-                    )
-                }
-                if coordinator.showsRoom {
-                    SpaceToggle(
-                        title: "Dim Room", symbol: "moon.haze",
-                        isOn: Binding(get: { coordinator.dimsRoom }, set: { coordinator.dimsRoom = $0 })
-                    )
-                }
-                SpaceToggle(
-                    title: "Hand Gestures", symbol: "hand.raised",
-                    isOn: Binding(get: { coordinator.usesHandPoses }, set: { coordinator.usesHandPoses = $0 })
-                )
-            }
-            if #available(visionOS 27, *), !presentation.isImmersive, !isInSpace {
-                ScreenLightingControls(coordinator: coordinator)
-            }
-        }
-        #if DEBUG
-        // For trying out on the headset; goes when one is chosen.
         Section {
-            Picker(selection: Binding(get: { coordinator.hdrWhite }, set: { coordinator.setHDRWhite($0) })) {
-                ForEach([Float(203), 140, 100], id: \.self) { Text(verbatim: "\(Int($0))").tag($0) }
-            } label: {
-                Text(verbatim: "HDR 白色亮度")
-            }
-            .pickerStyle(.segmented)
-        } header: {
-            Text(verbatim: "HDR 白色亮度（测试）")
-        }
-        #endif
-        Section {
-            FormatSummary(presentation: presentation) { choosesFormat = true }
+            FormatSummary(presentation: coordinator.presentation, action: choose)
             if let undrawn = coordinator.undrawnProjection, coordinator.source(of: .projection) != .choice {
                 Label("This file says its projection is “\(undrawn)”, which Yoru cannot show yet.", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
@@ -73,12 +19,10 @@ struct SpacePage: View {
     }
 }
 
-// MARK: - Further in
-
 /// The whole format on one page: the surface, then how the eyes are packed on it, so that
 /// setting both takes no way back between them. Those two never move; what only some of
 /// their values can be set to comes under both. Each choice shows at once.
-private struct FormatChoices: View {
+struct FormatChoices: View {
     @Environment(PlaybackCoordinator.self) private var coordinator
     let back: () -> Void
 
@@ -97,7 +41,7 @@ private struct FormatChoices: View {
         } header: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    Button("Space", systemImage: "chevron.left", action: back)
+                    Button("Picture", systemImage: "chevron.left", action: back)
                         .labelStyle(.iconOnly)
                         .buttonBorderShape(.circle)
                         .quietButton()
@@ -200,21 +144,6 @@ private struct FormatChoices: View {
 
 // MARK: - Parts
 
-/// A switch with a symbol, and a line under its name where there is more to say.
-private struct SpaceToggle: View {
-    let title: LocalizedStringKey
-    var detail: LocalizedStringKey?
-    let symbol: String
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Toggle(isOn: $isOn) {
-            SettingLabel(title, detail: detail, symbol: symbol)
-        }
-        .tint(Theme.accent)
-    }
-}
-
 /// The format as it is now, both its parts in a line, and the way to change it.
 private struct FormatSummary: View {
     let presentation: Presentation
@@ -258,9 +187,9 @@ private struct PartHeader: View {
     }
 }
 
-/// A surface to choose, with a drawing of it over its name. The one chosen
-/// is told by a brighter plate, a rim, a tick and heavier writing: never by color, and
-/// not by the look of being looked at.
+/// A surface to choose, with a drawing of it over its name. The one chosen is told by a
+/// brighter plate, a rim, a tick and heavier writing: never by color, and not by the look of
+/// being looked at.
 private struct ProjectionTile: View {
     let kind: ProjectionKind
     let isChosen: Bool
@@ -281,17 +210,8 @@ private struct ProjectionTile: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 84)
-            .overlay(alignment: .topTrailing) {
-                if isChosen {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.black.opacity(0.75), .white)
-                        .padding(8)
-                }
-            }
             .background(.white.opacity(isChosen ? 0.22 : 0.08), in: Self.plate)
-            .overlay { Self.plate.strokeBorder(.white.opacity(isChosen ? 0.85 : 0), lineWidth: 1.5) }
+            .choiceMark(isChosen, in: Self.plate)
             .contentShape([.interaction, .hoverEffect], Self.plate)
         }
         .buttonStyle(.plain)
@@ -380,25 +300,6 @@ private struct ProjectionGlyph: View {
                 }
             }
             stroke(lines, faint: true, in: &context)
-        }
-    }
-}
-
-@available(visionOS 27, *)
-private struct ScreenLightingControls: View {
-    @Bindable var coordinator: PlaybackCoordinator
-
-    var body: some View {
-        SpaceToggle(title: "Screen Lighting", symbol: "lightbulb", isOn: $coordinator.screenLighting)
-        if coordinator.screenLighting {
-            Slider(value: $coordinator.lightStrength, in: 0.1...3, step: 0.1) {
-                Text("Screen Lighting")
-            } minimumValueLabel: {
-                Image(systemName: "sun.min")
-            } maximumValueLabel: {
-                Image(systemName: "sun.max")
-            }
-            .labelsHidden()
         }
     }
 }

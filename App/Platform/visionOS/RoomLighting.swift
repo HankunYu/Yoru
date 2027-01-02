@@ -48,15 +48,10 @@ final class RoomLighting {
 
     func stop() {
         strip.root.removeFromParent()
-        host.setSampler(nil)
+        host.removeSampler(sampler)
         sampler = nil
         geometry = nil
         clear()
-    }
-
-    /// The same frame is shown in another way.
-    func refresh() {
-        if geometry != nil { host.refreshLight() }
     }
 
     func fileChanged() {

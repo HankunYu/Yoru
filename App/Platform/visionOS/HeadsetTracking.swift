@@ -65,24 +65,26 @@ final class HeadsetTracking {
     }
 }
 
+extension HandAnchor {
+    /// Where a joint is, in the space's coordinates; nil when it is not seen.
+    func position(of name: HandSkeleton.JointName) -> SIMD3<Float>? {
+        guard isTracked, let joint = handSkeleton?.joint(name), joint.isTracked else { return nil }
+        let place = (originFromAnchorTransform * joint.anchorFromJointTransform).columns.3
+        return SIMD3(place.x, place.y, place.z)
+    }
+}
+
 extension HandShape {
     /// The shape of a tracked hand, in the space's coordinates.
     init?(_ anchor: HandAnchor) {
-        guard anchor.isTracked, let skeleton = anchor.handSkeleton else { return nil }
-        func position(_ name: HandSkeleton.JointName) -> SIMD3<Float>? {
-            let joint = skeleton.joint(name)
-            guard joint.isTracked else { return nil }
-            let transform = anchor.originFromAnchorTransform * joint.anchorFromJointTransform
-            return SIMD3(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
-        }
         let names: [(HandSkeleton.JointName, HandSkeleton.JointName)] = [
             (.indexFingerKnuckle, .indexFingerTip), (.middleFingerKnuckle, .middleFingerTip),
             (.ringFingerKnuckle, .ringFingerTip), (.littleFingerKnuckle, .littleFingerTip),
         ]
-        guard let wrist = position(.wrist) else { return nil }
+        guard let wrist = anchor.position(of: .wrist) else { return nil }
         var fingers: [Finger] = []
         for (knuckle, tip) in names {
-            guard let knuckle = position(knuckle), let tip = position(tip) else { return nil }
+            guard let knuckle = anchor.position(of: knuckle), let tip = anchor.position(of: tip) else { return nil }
             fingers.append(Finger(knuckle: knuckle, tip: tip))
         }
         self.init(wrist: wrist, fingers: fingers)

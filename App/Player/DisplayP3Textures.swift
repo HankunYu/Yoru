@@ -17,37 +17,43 @@ enum DisplayP3Textures {
         ("hdr-compute-peak", "no"),
     ]
 
-    /// The light in an HDR file that is shown as the interface's white, in nits. SDR is made
-    /// with its white at 100, so the ordinary things in a picture are as bright in HDR as
-    /// they are in SDR, and HDR adds what is brighter. The same as on iOS.
-    static let whiteNits = Float(MetalLayer.whiteNits)
-    /// How far above white an HDR picture goes. The headset was measured to show up to
-    /// about twice white; what is above that is cut off.
+    /// The light in an HDR file that is shown as the interface's white, in nits: the
+    /// reference white of BT.2408. The ordinary things in a picture are about half as bright
+    /// as in SDR, which leaves the highlights their room (the user's choice). iOS has 100,
+    /// where the system fits the highlights to what the display has.
+    static let whiteNits: Float = 203
+    /// How far above white an HDR picture goes with nothing but the app's own dark around
+    /// it. The headset was measured to show up to about twice white there; what is above
+    /// that is cut off. The textures are made for this much.
     static let headroom: Float = 2
+    /// The same with the real room in sight, as around a window: up to white and no
+    /// further. The brighter the room, the less the display has left above white, down to
+    /// nothing, and an app is not told how much.
+    static let roomHeadroom: Float = 1
     /// The light that is 1 in a linear texture of mpv's.
     private static let unitNits: Float = 203
 
     /// What mpv is told while it draws this kind of picture into this kind of texture.
-    static func settings(isHDR: Bool, isExtendedRange: Bool, whiteNits: Float = whiteNits) -> [(name: String, value: String)] {
-        let isAboveWhite = isHDR && isExtendedRange
-        func nits(_ value: Float) -> String { isAboveWhite ? String(Int(value.rounded())) : "auto" }
+    static func settings(isHDR: Bool, isExtendedRange: Bool, headroom: Float) -> [(name: String, value: String)] {
+        let isLinear = isHDR && isExtendedRange
+        func nits(_ value: Float) -> String { isLinear ? String(Int(value.rounded())) : "auto" }
         return [
             // HDR gives its light in absolute terms, down to true black, which the textures
             // reach: left to suppose 1000:1, mpv lifts black to match. An SDR picture is
             // black where its values are zero, and is left alone.
             ("target-contrast", isHDR ? "inf" : "auto"),
-            // Below 203 nits mpv also takes HLG for what it is on a display of 1000 nits,
-            // the same light as in PQ. Above, it would fit HLG to the peak given here and
-            // show it half as bright.
+            // Up to 203 nits mpv takes HLG for what it is on a display of 1000 nits, the
+            // same light as in PQ. Above, it fits HLG to the peak given here, as HLG is
+            // meant to be: darker as a whole, with nothing pressed.
             ("target-peak", nits(whiteNits * headroom)),
             // Subtitles at the white of the interface.
             ("sub-hdr-peak", nits(whiteNits)),
-            ("image-subs-hdr-peak", isAboveWhite ? nits(whiteNits) : "1000"),
+            ("image-subs-hdr-peak", isLinear ? nits(whiteNits) : "1000"),
         ]
     }
 
     /// What the values of such a texture are multiplied by for 1 to be the interface's white.
-    static func gain(isExtendedRange: Bool, whiteNits: Float = whiteNits) -> Float {
+    static func gain(isExtendedRange: Bool) -> Float {
         isExtendedRange ? unitNits / whiteNits : 1
     }
 }

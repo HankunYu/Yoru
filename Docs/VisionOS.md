@@ -527,8 +527,8 @@ the list at the end is what the headset still has to show.
   and the like; a number alone means nothing), or for a name that says nothing from the
   file itself (see "Found on the headset" below). Where the picture is shown, window or
   space, is a separate state and is not stored. A 180° or 360° picture goes to the
-  space by itself; a flat one goes there when asked ("Show Around Me", later "Watch in the Space"), in the room or
-  in the dark.
+  space by itself; a flat one goes there when asked ("Show Around Me", later "Watch in the Space"), in
+  the dark or one of the app's surroundings.
 - With the picture in the space the window is the controls and nothing else: no
   attachment floats in the space. It is the model's "controls have their own area"
   state, the same one the half-folded phone uses, so the controls stay up. Closing the
@@ -553,8 +553,8 @@ the list at the end is what the headset still has to show.
 - `PlaybackMemory.framesHeld` is 16 on visionOS (36 on iOS): the headset was measured
   to hold about 14 frames of an 8192×8192 video, and the iOS figure refused files that
   play.
-- An HDR picture (PQ or HLG) gets float textures with linear values and a headroom of
-  2; anything else 8 bit with sRGB's curve. The primaries are Display P3's in both, see
+- An HDR picture (PQ or HLG) gets float textures with linear values, made for a
+  headroom of 2; anything else 8 bit with sRGB's curve. The primaries are Display P3's in both, see
   "HDR in the headset".
 - A frame that finds no texture to draw to is asked for again a tenth of a second
   later. Without that a file that starts paused stays black: its first frame comes
@@ -617,8 +617,14 @@ sideways.
   not sure to hit it).
 - **Scrubbing goes by the hand's own travel**, read from the gesture's device pose and
   measured along the viewer's right: what a drag covers on the picture depends on how
-  far away that is. A meter of the hand counts as 2000 points of a touch drag. The
-  axis is locked by the first movement.
+  far away that is. A meter of the hand counts as 2000 points of a touch drag.
+- **Which of the two a pinch does** was settled by its first 20 points, split at 45°. The
+  two got mixed up on the headset (user, 2027-01-01): closing the fingers moves the hand
+  by itself. `PinchDrag` now goes by the hand's own travel since the pinch began: 2 cm
+  more sideways than not seeks; 6 cm within 25° of straight up or down tips; anything else
+  waits. It counts from there, so that nothing jumps, and holds until the fingers part.
+  The numbers are first guesses. Should they still get mixed up, tipping is to get a
+  handle of its own under the picture.
 - **A pinch moved up or down tips the picture** about the viewer (decided with the
   user, who asked how a 180° picture is to be turned; lying back, its middle is
   otherwise on the horizon). The same hand travel, along the top of the head, 3 rad a
@@ -1153,7 +1159,7 @@ in the choosing pages. The bar gets no button for it.
   on, the value large, and the way in. A surrounding picture: hand gestures as a
   switch. A flat picture in the window: only "Watch in the Space" (it was "Show Around
   Me", which sounded like the film being bent around the viewer). A flat one in the
-  space: that switch, dark surroundings, hand gestures.
+  space: that switch, the surroundings, hand gestures.
 - **No recentering and no levelling of the app's own** (the user, on seeing the page:
   not wanted). The two buttons went, and with them the wait of two seconds and its
   notices. The picture is recentered by the system's own way, the crown held, and set
@@ -1287,8 +1293,7 @@ headset; the configuration file editor stays.
   What asks before it deletes or restores is an alert with a Cancel of its own, on iOS
   too: a `confirmationDialog` shown as a popover leaves it out (the user missed it).
 - **Space & Gestures** takes the place of Gestures on the headset:
-  - what the headset alone has: Hand Gestures and Dark Surroundings (the same two
-    switches the player's Space page has), and Restore Automatic Formats, which
+  - what the headset alone has: Hand Gestures, and Restore Automatic Formats, which
     forgets the format chosen for every video, with their number and a confirmation;
   - what it shares with iOS and does read (Codex's correction of Claude, who had said
     the page did nothing here): the double tap's step, the hold's speed, the swipe's
@@ -1624,13 +1629,10 @@ wants, except in Apple's Immersive titles. iOS has had 100 all along
   nits it does not count as one. With a white above 101 nits HLG would be dark again.
 - `target-contrast`, `target-peak` and the two subtitle peaks are set for each picture, so
   `mpv.conf` cannot change them here.
-- For choosing on the headset, debug builds have 203, 140 and 100 on the panel's Space page
-  (`-hdrWhite 140` from the command line). HLG is only right at 100. The switch goes when
-  one is chosen.
+- On visionOS white is back at 203 since 2026-12-31, see "The values" in the next section.
 
 Open:
 
-- **Which white it stays with**: for the user to choose on the headset.
 - **The 203 and 406 nits are mpv's scale, not what reaches the eye** (looked up
   2026-12-30). Apple publishes no figure in nits. The workflows for Apple Immersive Video
   take 108 nits for the headset's peak, and Karl Guttag
@@ -1640,6 +1642,251 @@ Open:
 - Everything on the headset itself: that it takes the values as the simulator does, both
   eyes, and what it looks like.
 - iOS's surrounding pictures still have the lifted black and the spline.
+
+### HDR over the room is overexposed (2026-12-31)
+
+On the headset the highlights run together at every white, 203 too, over passthrough; in
+one of Apple's environments it looks more normal (user). The likely reason: the display's
+peak is fixed, a bright room raises the interface's white, and what is above the headroom
+that leaves is cut off. Apple describes that for its displays
+([WWDC21](https://developer.apple.com/videos/play/wwdc2021/10161/),
+[WWDC22](https://developer.apple.com/videos/play/wwdc2022/10113/)) and not for the headset
+by name. An app cannot read the headroom there. **The 2 in `DisplayP3Textures.headroom` was
+judged in an immersive space and never over the room.** No other app was found that has
+measured it.
+
+The aim (user): dark surroundings, the picture lower as a whole, and its brightest just at
+what the display can show.
+
+Debug builds had switches for white (300 to 100), the limit (2 to 1), the curve, a dimmed
+room and marking the window's layers for the high dynamic range. They are out again. The
+window's layers in the simulator are plain `CALayer`s with no Metal layer among them, so
+marking them may do nothing for a picture of RealityKit's.
+
+**Setting it by hand is stopped (user, 2026-12-31).** Over the room, in the dimmed room and
+in an environment each needed other values, so no fixed ones are right. Next is whether
+the system does it when it is given the PQ picture and what the file says of its peak.
+A comparison, not kept in the repository, showed one frame four ways in the same place: Yoru's
+texture, `VideoMaterial`, `VideoPlayerComponent` and `AVSampleBufferDisplayLayer`, the last
+three fed the untouched 10 bit frame with its mastering and light level data. In the simulator the
+layer looks much like Yoru's texture, while the two of RealityKit's come out grey, as if
+the PQ values were shown as they are; whether the headset does that too is open.
+
+**What came of it (user, 2026-12-31).** The system's three ways are not right either: over
+the room HDR cannot be shown properly by any of them, and it takes an immersive
+environment. Apple's own are no help: an app can only ask for its space to stay beside
+one, docking and the list of environments belong to `AVPlayerViewController`, and no
+interface was found that tells an app that one is on. So Yoru makes its own (below).
+
+**The values (user, 2026-12-31).** White is 203 nits (BT.2408) everywhere. In the window HDR
+goes up to white and no further (`roomHeadroom`, 1); in the immersive space, surrounding
+pictures included, up to twice white (`headroom`, 2). The limit follows
+`PlaybackCoordinator.place`: only mpv's `target-peak` changes, the textures stay, and a
+paused picture is drawn anew. Read from the textures, white being 1:
+
+| Light in the file | Window | Space |
+|---|---|---|
+| 18 nits | 0.09 | 0.09 |
+| 100 | 0.43 | 0.49 |
+| 203 | 0.66 | 0.99 |
+| 1000 (the file's peak) | 1.00 | 1.99 |
+
+- Ordinary things keep nearly the same light on the way into the space; the highlights
+  gain. They are about half as bright as in SDR, which is what leaves room for that.
+- **HLG** is the same as PQ in the window. In the space libplacebo fits it to the peak of
+  406 nits, as HLG is meant to be: 100 nits come out at 0.27 and its white at 0.50, so an
+  iPhone recording gets darker on the way in while its highlights reach 2. It does so for
+  every target above 203 nits, whatever peak the file or a filter states.
+- Not yet judged on the headset: the window with its limit of 1.
+
+**The room is no longer offered in the space, and HDR in the window says so (user,
+2026-12-31).** "Room" is gone from "Surroundings", and with it mixed immersion and "Dim
+Room"; a flat picture has the room around it in the window. Who had "Room", or never
+chose, gets the gallery. As an HDR video starts in the window a card over it (`HDRTip`)
+recommends the immersive space for the right contrast (the wording is the user's), with a button that goes there and one that
+ends the card for good (`hidesHDRTip`). It leaves after 10 s and on the way into the
+space, and comes once for each time something is opened, not for every file of the folder.
+Not with an SDR video, a surrounding picture, or HDR switched off in the settings.
+
+### The bar stays while its window is moved (user, 2027-01-01)
+
+Carried by the system's bar, the controls hid themselves after 3.5 s in the middle of it.
+The system says nothing of its bar being held. It does say where the window is in the room,
+in the shared space too (`worldReference`, visionOS 26), so `WindowMoves` starts the timer
+again with every 5 mm (`PlayerModel.controlsMoved`); controls that are away stay away. A
+window held quite still for 3.5 s cannot be told from one let go. In the simulator the
+place is in meters, does not waver at rest, and the controls hide as before.
+
+On the headset they hid all the same, with a 180° picture in the space (the user, same day).
+Why is not known yet, so there are more signs now and a record of them
+(`PlaybackCoordinator.CarrySign`): the window is also asked for its place four times a second
+while the controls are there, since a window carried about need not be laid out; and in the
+space a hand that pinches and moves counts (`PinchingHand`), one at rest in the lap does not.
+Each time the controls leave, debug builds write to `scene.log` how often each sign came and
+where the window was. What turns out never to come should be taken out again.
+
+### The real room beside a 180° picture (user, 2027-01-01)
+
+What a 180° picture leaves open was always black. The bar now has the scene button there too,
+with two places: **Black**, as before and still the default, and **Real Room**; under them the
+room's brightness, 10 to 100 %.
+
+- It is for every picture around the viewer that leaves a part open
+  (`Projection.isPartlyOpen`): 180°, fisheye, a declared part of the sphere. A full sphere
+  has no button.
+- The choice (`PlaybackCoordinator.showsRoom`) is kept apart from the flat picture's scene.
+- The space changes between full and mixed immersion while it is open; the picture stays an
+  opaque hemisphere, its edge a plain line, not faded.
+- The room is darkened by a veil of the app's own behind the picture (`SpaceStage.dimRoom`).
+  The system's way (`preferredSurroundingsEffect`) was tried first: back beside black, the
+  film itself stayed dark (simulator, `colorMultiply` at 30 %).
+- HDR goes up to white and no further while the room is in sight, as in the window and for the
+  same reason (`followRoom`); beside black it keeps its 2×.
+- The popover stays open when one is chosen: the bar stays where it is, and the brightness is
+  what one sets next. The slider is there but dimmed beside black, so that nothing moves.
+
+### Choosing the scene, and the Space page gone (user, with Codex, 2026-12-31)
+
+The scene could only be chosen once the picture was in the space: the panel, its Space
+page, the switch "Watch in the Space", then a menu of three words. Two drawings were made,
+a button on the bar and a page of the panel; the button was taken, since the panel covers
+most of the picture and opens on the page last looked at.
+
+- **A scene button on the bar** (`mountain.2`, before the tracks) opens a row of pictures
+  (`SceneChoices`): the window, black, the gallery, the desert. One pinch goes there and
+  closes the row; the window is the way back. In place of the switch and the menu there is
+  one choice (`PlaybackCoordinator.watchedIn`, `watch(in:)`). What was chosen last is where
+  the HDR card's button leads.
+- The bar is 1000 points wide (was 960). A picture all around the viewer has no scene, so
+  the button is not there and the seek bar takes its room.
+- **Screen Lighting** stands under the row while the picture is in the window (visionOS
+  27): it is what is around the picture there. One line with its name, strength in percent
+  and switch; the slider is dimmed while it is off, so that nothing moves.
+- The pictures of the gallery and the desert are rendered by the sceneries themselves, lit
+  by a white picture, lightened, and the screen darkened (`Scenes.xcassets`, 640 × 400). A
+  new scenery needs one, and `Surroundings.picture`. From the fifth place on the row
+  scrolls, with half of one showing.
+- What is chosen has a rim, a tick and heavier writing (`choiceMark`), as the projections.
+- **The Space page is gone**, and the panel has the iPhone's four pages. "Video Format" is
+  the first line of Picture (`FormatSection`, `FormatChoices`). "Hand Gestures" is at the
+  end of Playback while the picture is in the space, and in the app's settings. The
+  surroundings are out of the app's settings: they said the same as the player's choice.
+
+Seen in the simulator: from the window to the gallery and back through the row, by a
+temporary switch and not by pinching; the row over a bright picture; the Picture page with
+a flat and a 180° film. Still to do: the panel covers the picture and its small writing is
+faint; the second subtitle belongs with the tracks.
+
+### The gallery (user, with Codex, 2026-12-31)
+
+The first surroundings of the app's own: a dark hall of cast concrete built for one large
+picture. Chosen over a lake at night, the moon, a valley and a dome, since an empty hall
+lacks nothing, while a cinema or a living room looks cheap without much detail. "Dark
+Surroundings" became a choice, "Surroundings" (`Surroundings`).
+
+- **Built** in `GalleryPlan` from rectangles. The platform under the viewer is at the
+  height of the real floor, so the feet are where they seem to be. Beyond its edge the
+  floor is 3.6 m lower, and the walls step in by one large block a side. Evenly spaced
+  piers were dropped: they look like a car park (Codex).
+- **The picture hangs 9 m away** there, not 4, as large to the eye. At 4 m the walls it
+  lights are more than 58° off to the side and never seen. With 3D the larger picture
+  parts the eyes' images further in meters, which has to be looked at on the headset.
+- **Light** (`Gallery.metal`): the picture is read as 12 × 7 tiles, each taken for a flat
+  lamp, and every place on the surfaces lit by all of them by slant and distance, with
+  the shadows of the step and the platform, into one small map with a cell of 64² for
+  each rectangle. Highlights count as white. The light follows with a time constant of
+  0.12 s and rests when it is there. No lights of RealityKit's.
+- **It stays upright** when the picture is tipped, and no longer fades then (2027-01-01,
+  see "Room to tip the picture" below). It comes out of the dark in 0.8 s, once the light
+  of the first picture is drawn.
+
+Seen on the headset the same day: broadly right, wants more detail (user). Everything had
+looked made of one material, with edges as thin as paper. So:
+
+- **Three materials**, drawn on the GPU at the start (`drawMaterial`; no picture or model
+  files): cast concrete with tie holes, streaks and faint joints for the walls, polished
+  stone for the lower floor, dark matte stone for the platform. Told apart by grain and
+  by how light they are, never by hue. The concrete also has a slope, by which it takes
+  the light from the picture's side.
+- **A curb** 10 cm high along the platform's edge. A thicker slab was the first idea, but
+  its face looks away from the viewer and cannot be seen from behind the edge.
+- **One upright slot** in each lit wall, and the edges taken off.
+- **Turned down**: a bench (whose is it, and why not sit on it), beams, a second wall far
+  off, room sound (the film's own is not to be touched), more light while paused (a
+  picture is paused to be looked at).
+- **Left for later**: a reflection in the floor. Painted into the map it would stick to
+  the floor as the head moves; it needs the view's direction in the material, and the
+  platform hides most of where it would be from a seated viewer.
+The user passed this version on the headset the same day.
+
+**Room to tip the picture (user, 2027-01-01).** Found on the headset: tipped down, the
+picture went under the floor, where it could neither be seen nor pinched, and nothing
+brought it back. Upwards it went behind the ceiling, from about 40°; the hall had faded by
+60°, but a black ceiling still covers what is behind it. The user wanted the hall itself
+changed for the way up.
+
+- **Up**: the hall is 14.4 m high over the viewer (was 10) and 10 m beyond the step, where
+  the picture hangs, with a wall over the way through. The corners of the picture swing
+  9.6 m about the eyes. The hall no longer fades, and lights the walls from wherever the
+  picture is; `Scenery.visibility` is gone. The new wall shades the high ceiling, and the
+  curb shades the platform only from a picture that is beyond it.
+- **Down**: the picture stops with its lower edge 15 cm over the lower floor
+  (`Surroundings.ground`, `SpaceStage.lowestAngle`): about 9° down for a seated viewer, 12°
+  standing. What the viewer chose is kept, and shown as far as there is room, so that
+  coming from another place, or sitting down, does not put it in the floor either. The
+  lake bed makes room by itself, and the black has nothing in the way.
+- The side walls by the picture are three rectangles high, each with a cell of the light
+  map: the light of a tipped picture ends on them in a slanting line, which was jagged.
+- Checked by numbers for eyes from 0.2 to 2.0 m and four shapes of picture, over the whole
+  way: at least 0.15 m to the floor, 2.8 m to the ceiling, 1.4 m beyond the step.
+
+### The lake bed (user, with Codex, 2026-12-31)
+
+A second place, open outdoors as the user asked: a dry lake bed at night, `Desert`, "荒原"
+in the app. Chosen over dunes (their shape needs shadows of its own), still water (looks
+false first) and snow (a white picture would light all of it).
+
+- **What the two places share** is `SceneryStage`: it reads the picture, follows it, brings
+  the place out of the dark and rests when nothing changes. A place is a `Scenery`: what
+  it is built of and how it takes the light. `Surroundings` makes them; another one needs nothing else changed.
+- **Ground** (`DesertPlan`, `Desert.metal`): a low shore at the height of the real floor
+  under the viewer, falling off ahead to the bed 1.1 m lower, which gives the picture the
+  room it takes below the eyes. Not flat, so every texel of its light map has a place and
+  a slant of its own, close together near the picture and far apart towards the horizon.
+  Broad patches fade out with distance: seen that flat they were stripes, as on water.
+- **Drawings** (`DesertDrawings.metal`), redone after the headset ("too coarse", user). A
+  texel had been 3 mm, and a pixel at one's feet is under 1: the mud is now 1.5 mm to a
+  texel, with a layer of sand and dust of 0.8 over it. Each is drawn as heights, from which
+  slopes and the dark of what lies deep are worked out. The light map also tells how much
+  more light a slope gets at each place (`Toward`), so the relief is lit from where the
+  picture is, not from one fixed side. The mud's drawing takes about 85 MB with its
+  smaller sizes. All of it is made when the place is first shown, in about 2 s in the
+  simulator.
+- **The picture** hangs 5 m away without a stand (one makes it a drive-in cinema). The
+  ground lies lower where the picture would cut into it, tipped down or for low eyes.
+- **A giant screen (user, 2027-01-01).** Here both hands pinching the picture and moved
+  apart or together make it larger or smaller (`PictureGestures.resize`), from 4 to 40 m
+  wide (24 at first, more by the user's wish); the usual 6.5 m is taken when close to it. `ScreenFit` says what a width means:
+  - growing, it goes away from 5 to 22 m, so that it only looks a little wider, 66° to
+    85°: what makes it large is the distance, the height and the ground it lights;
+  - its lower edge stays half a meter over the lake bed and the rest grows upwards, 22 m
+    at the most. Growing about its middle it would go into the ground, which would give
+    way, and the viewer would hang in the air;
+  - it stands upright, and turns to face the viewer again as they tip it up, lying back.
+  - The width is said in the passing message and kept for the next time. What one hand had
+    begun, a seek, a tip or the hold's speed, ends as both take the picture, and does not
+    begin again before the fingers part.
+  - Only here: the hall has no room (`Surroundings.isOpen`). How a 3D picture of that size
+    feels is left open until the user has one to try.
+- **Sky**: nearly black above, a little lighter at the horizon, so that land and sky can be
+  told apart with a black picture (2 and 6 of 255 in the simulator). Fine noise hides the
+  steps of the gradient. It stays when the picture is tipped up, unlike the hall.
+- **Stars**: up to 2800 soft dots 0.26° across, faint ones left out near the horizon, never
+  single pixels, which would flicker as the head turns. No Milky Way, moon or clouds.
+- **Hills**: three low ridges, open ahead; nothing on the ground but half-sunk stones to
+  either side, for scale. No plants, tents, fires or footprints.
+- **To be seen on the headset**: whether the stars flicker, bands in the sky, the cost
+  beside an 8K file, and whether the ground under the feet feels right.
 
 ### Future work — HDR in the headset (user, 2026-12-28)
 
@@ -1675,7 +1922,8 @@ projection, eye layout and HDR mapping. These are design notes.
   in Shared Space. Try an optional automatic preference during HDR playback.
   Clear the request when leaving playback. No need to open an immersive
   space just to dim the room.
-- For 180°, keep the opaque hemisphere. Offer the room, a dimmed room
+- (Done 2027-01-01, see "The real room beside a 180° picture".)
+  For 180°, keep the opaque hemisphere. Offer the room, a dimmed room
   (mixed immersion with [custom dimming](https://developer.apple.com/documentation/swiftui/surroundingseffect/dim%28intensity%3A%29))
   or the existing black surround (full immersion). Remember this choice
   separately from the flat screen. Check that gestures miss the uncovered
@@ -1718,7 +1966,7 @@ that something can stand around the screen.
 On visionOS 27 the picture in the window can light the real surfaces near it, by
 [physical space lighting](https://developer.apple.com/videos/play/wwdc2026/279/?time=433).
 The user wants the picture to look like a screen that gives off light: brightest at the
-screen, gone within some tens of centimeters. Screen Lighting is on the Space page while
+screen, gone within some tens of centimeters. Screen Lighting is under the bar's scene button while
 the picture is in the window, off by default. How it is done now is under "Yoru window
 trial with 40 point lights" below.
 
@@ -1730,9 +1978,7 @@ trial with 40 point lights" below.
   has drawn it. That frame is presented once the read has finished, later frames wait
   behind it, and mpv's thread never waits. The extra delay under load is not measured.
 - At serious thermal pressure eight lamps are left, at critical none.
-- **Dim Room** belongs to the space, not to the lamps: it asks for 0.3 dimming of the
-  room around a flat screen there, when the surroundings are not dark already. Off by
-  default and not remembered.
+- **Dim Room** is gone, with the room itself, from the space (2026-12-31).
 
 ### Native passthrough comparison (2026-12-28)
 

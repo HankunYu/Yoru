@@ -4,7 +4,7 @@ import Metal
 /// Reads the picture's colors along its edges, one small read in flight at a time. The
 /// video output thread never waits for the light or for RealityKit. The host retains the
 /// drawable until the read finishes.
-final class ScreenLightSampler: @unchecked Sendable {
+final class ScreenLightSampler: FrameSampler, @unchecked Sendable {
     /// In the order of the rows the kernel writes.
     enum Edge: Int, CaseIterable {
         case top, bottom, left, right
@@ -29,6 +29,8 @@ final class ScreenLightSampler: @unchecked Sendable {
     }
 
     private static let linesPerSide = 4
+
+    let interval = 1.0 / 15
 
     private let queue: MTLCommandQueue
     private let colorPipeline: MTLComputePipelineState
@@ -56,8 +58,7 @@ final class ScreenLightSampler: @unchecked Sendable {
         self.receive = receive
         colorPipeline = try device.makeComputePipelineState(function: edges)
         barPipeline = try device.makeComputePipelineState(function: bars)
-        let scale = geometry.scale, offset = geometry.leftOffset
-        crop = [scale.x, scale.y, offset.x, 1 - scale.y - offset.y]
+        crop = geometry.leftCrop
     }
 
     /// Has the colors taken from inside these bars, from the next frame on.
