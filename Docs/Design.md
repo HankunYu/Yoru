@@ -749,8 +749,9 @@ no view or controller checks a version itself:
 
 A picture made to surround the viewer is looked at as through a window: one eye of it,
 drawn on the projection's surface by a small Metal renderer, turned by a drag and widened
-by a pinch. The device's own turning is not followed (it was wrong on the Duo). The
-measurements, the decisions and what is built are in [MagicWindow.md](MagicWindow.md).
+by a pinch. Drags along the edges still seek and set brightness and volume. The device's
+own turning is not followed (it was wrong on the Duo). The measurements, the decisions and
+what is built are in [MagicWindow.md](MagicWindow.md).
 
 - **Two outputs, chosen with the player**: a flat picture goes straight to the layer
   (HDR as before); a surrounding one into textures the app owns (`SurfaceOutput`). Going

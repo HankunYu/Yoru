@@ -138,9 +138,20 @@ Built as decided above; what is in the code:
   into 8-bit sRGB ones. mpv's tone mapping is left as it is by default: which setting
   matches the direct output is still open.
 - **The view**: a drag turns and tilts, a pinch widens or narrows (30° to 120° across
-  the longer side). Scrubbing, volume, brightness and fill by gesture are not there on a
-  surface; taps, the double tap and the hold are. "Look Straight Ahead" is in the panel.
+  the longer side). Taps, the double tap and the hold are as on a flat picture; fill by
+  gesture is not there. "Look Straight Ahead" is in the panel.
   The device's own turning is not followed.
+- **The edges keep the video's own gestures** (the user, 2026-12-31, with Codex: with
+  every drag turning the view, seeking, brightness and volume were out of reach). Where
+  the finger comes down and the way it goes first settle the whole drag (`SurroundZones`):
+  across the upper and lower band it seeks, up and down the sides it is brightness and
+  volume through the same bindings, the corners have both, and everything else turns the
+  view. Codex would have every edge do all a flat picture does; a side does not seek here,
+  since a thumb coming in from the edge to turn the view would jump in the file. An edge
+  is 12 % of the picture, 44 to 80 pt wide, next to the 28 pt at the top and bottom of the
+  display left to the system. Half-folded they are those of the picture's half.
+  `SurroundHint` shows them once, over the first such picture, for 4 s or until a touch,
+  when no controls lie over it.
 - **The panel's Picture page** has the format on iOS: projection, field of view of a
   fisheye, stereo layout, swapped eyes, where each comes from, and the way back to
   automatic. Aspect and rotation are not offered for a surrounding picture.

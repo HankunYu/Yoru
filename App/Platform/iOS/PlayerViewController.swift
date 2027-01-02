@@ -45,6 +45,9 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
     // player is on its way out.
     private var isStarting = false
     private var isClosed = false
+    /// Where a drag does what, shown over the first surrounding picture.
+    private var surroundHint: (view: UIView, zones: SurroundZones)?
+    private var surroundHintTimer: Task<Void, Never>?
     private var fieldOfViewAtPinchStart = SurfaceRenderer.defaultFieldOfView
 
     init(target: PlaybackTarget, onClose: @escaping () -> Void) {
@@ -107,6 +110,7 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             scrub: { [weak self] scrub in self?.model.handle(scrub) },
             holdEnded: { [weak self] in self?.model.endHoldSpeed() }
         )
+        touchInput?.onTouch = { [weak self] in self?.endSurroundHint() }
 
         let monitor = PostureMonitor(view: playerView, source: displayRegions)
         monitor.onChange = { [weak self] posture in self?.apply(posture) }
@@ -285,12 +289,14 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             surface?.release()
             surface?.view.removeFromSuperview()
             surface = nil
+            endSurroundHint()
         }
         touchInput?.viewControl = surface.map { surface in
             TouchInput.ViewControl(
-                drag: { [weak self, weak surface] moved in
-                    guard let self else { return }
-                    surface?.renderer.drag(by: moved, extent: max(playerView.bounds.width, playerView.bounds.height))
+                drag: { [weak surface] moved in
+                    // The view's own size: half-folded it has half the display.
+                    guard let surface else { return }
+                    surface.renderer.drag(by: moved, extent: max(surface.view.bounds.width, surface.view.bounds.height))
                 },
                 pinch: { [weak self, weak surface] scale, hasBegun in
                     guard let self, let renderer = surface?.renderer else { return }
@@ -363,7 +369,10 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             return true
         case .propertyChanged(name: "video-out-params", let value):
             if let frame = PictureFrame(videoOutParams: value) {
-                surface?.frameChanged(frame)
+                if let surface {
+                    surface.frameChanged(frame)
+                    showSurroundHint()
+                }
                 // A large picture only fits with the hardware decoder: should that fail,
                 // mpv is not to go on in software (measured: 8K reached 3 GiB that way
                 // and the app was ended). 3 failures in a row is mpv's own default.
@@ -484,6 +493,8 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
         }
         if let surface, surface.view.frame != video { surface.view.frame = video }
         touchInput?.pictureRegion = videoRegion
+        // Turned or folded, the zones are elsewhere.
+        if let surroundHint, surroundHint.zones != touchInput?.surroundZones { endSurroundHint() }
         model.setDedicatedControlArea(controlRegion != nil)
     }
 
@@ -856,6 +867,47 @@ final class PlayerViewController: UIViewController, UIGestureRecognizerDelegate 
             host.isUserInteractionEnabled = showsFloating
         }
         splitPanel?.isUserInteractionEnabled = showsSplit
+        if showsFloating || adjusting { endSurroundHint() } else { showSurroundHint() }
+    }
+
+    // MARK: - The first look around
+
+    /// Shows where a drag does what, once: over the first surrounding picture, as soon as
+    /// no controls lie over it.
+    private func showSurroundHint() {
+        let isCovered = model.showsAdjustments || model.controlsVisible && !model.hasDedicatedControlArea
+        guard !SurroundHint.wasShown, surroundHint == nil, surface?.report != nil, !isCovered,
+              let zones = touchInput?.surroundZones else { return }
+        SurroundHint.wasShown = true
+        let hint = host(SurroundHint(middle: zones.middle), fillsItsFrame: true)
+        hint.isUserInteractionEnabled = false
+        NSLayoutConstraint.activate([
+            hint.topAnchor.constraint(equalTo: view.topAnchor),
+            hint.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            hint.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hint.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        hint.alpha = 0
+        UIView.animate(withDuration: 0.25) { hint.alpha = 1 }
+        surroundHint = (hint, zones)
+        surroundHintTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { self?.endSurroundHint() }
+        }
+    }
+
+    private func endSurroundHint() {
+        guard let hint = surroundHint?.view else { return }
+        surroundHint = nil
+        surroundHintTimer?.cancel()
+        UIView.animate(withDuration: 0.25, delay: 0, options: .beginFromCurrentState) {
+            hint.alpha = 0
+        } completion: { [weak self] _ in
+            let controller = self?.children.first { $0.viewIfLoaded === hint }
+            controller?.willMove(toParent: nil)
+            hint.removeFromSuperview()
+            controller?.removeFromParent()
+        }
     }
 
     // MARK: - Diagnostics

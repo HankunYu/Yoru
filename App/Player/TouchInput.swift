@@ -45,7 +45,8 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// What a drag and a pinch do where the picture is one to look around in: they
-    /// turn and widen the view, and are not keys.
+    /// turn and widen the view, and are not keys. A drag along an edge still does what it
+    /// does on a flat picture; see `SurroundZones`.
     struct ViewControl {
         /// Points moved since the last call.
         var drag: (CGPoint) -> Void
@@ -53,17 +54,10 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
         var pinch: (_ scale: CGFloat, _ hasBegun: Bool) -> Void
     }
 
-    private enum PanAxis {
-        case horizontal
-        case vertical(isLeftHalf: Bool)
-    }
-
     // Points of travel per emitted press.
     private static let slideStep: CGFloat = 9
     // Relative scale change per emitted press.
     private static let pinchStep: CGFloat = 0.04
-    // Pans starting this close to the top or bottom edge belong to system gestures.
-    private static let edgeInset: CGFloat = 28
 
     private let send: (Key) -> Void
     private let scrub: (Scrub) -> Void
@@ -76,7 +70,12 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
     var pictureRegion: CGRect?
     /// Set while a drag and a pinch on the picture move the view of it.
     var viewControl: ViewControl?
-    private var panAxis: PanAxis?
+    /// A finger came down on the picture.
+    var onTouch: (() -> Void)?
+    /// What the drag under way does, settled as it begins.
+    private var panAction: SurroundZones.Action?
+    // Where its finger came down: once the drag is recognized it has moved on.
+    private var panStart = CGPoint.zero
     private var panResidual: CGFloat = 0
     private var pinchReference: CGFloat = 1
 
@@ -111,13 +110,23 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        pictureRegion?.contains(touch.location(in: recognizer.view)) ?? true
+        let location = touch.location(in: recognizer.view)
+        guard pictureRegion?.contains(location) ?? true else { return false }
+        if recognizer is UIPanGestureRecognizer, recognizer.numberOfTouches == 0 {
+            panStart = location
+            onTouch?()
+        }
+        return true
+    }
+
+    /// Where drags on a picture to look around in do what.
+    var surroundZones: SurroundZones? {
+        view.map { SurroundZones(picture: pictureRegion ?? $0.bounds, in: $0.bounds) }
     }
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
         guard let view, recognizer is UIPanGestureRecognizer else { return true }
-        let y = recognizer.location(in: view).y
-        return y > Self.edgeInset && y < view.bounds.height - Self.edgeInset
+        return panStart.y > SurroundZones.systemInset && panStart.y < view.bounds.height - SurroundZones.systemInset
     }
 
     @objc private func handleTap() {
@@ -138,36 +147,33 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         guard let view else { return }
-        if let viewControl, panAxis == nil {
-            if recognizer.state == .changed {
-                viewControl.drag(recognizer.translation(in: view))
-            }
-            recognizer.setTranslation(.zero, in: view)
-            return
-        }
         switch recognizer.state {
         case .began:
-            // The axis is locked for the whole gesture by its initial direction.
+            // Locked for the whole gesture by its start and its initial direction.
             let velocity = recognizer.velocity(in: view)
-            let start = recognizer.location(in: view)
-            panAxis = abs(velocity.x) >= abs(velocity.y)
-                ? .horizontal
-                : .vertical(isLeftHalf: start.x < view.bounds.midX)
+            let isHorizontal = abs(velocity.x) >= abs(velocity.y)
+            if viewControl != nil, let surroundZones {
+                panAction = surroundZones.action(from: panStart, isHorizontal: isHorizontal)
+            } else {
+                panAction = isHorizontal ? .scrub : .slide(isLeftHalf: panStart.x < view.bounds.midX)
+            }
             panResidual = 0
             scrubTravel = 0
             recognizer.setTranslation(.zero, in: view)
-            if case .horizontal = panAxis {
+            if panAction == .scrub {
                 scrub(.began)
             }
         case .changed:
-            guard let panAxis else { return }
+            guard let panAction else { return }
             let translation = recognizer.translation(in: view)
             recognizer.setTranslation(.zero, in: view)
-            switch panAxis {
-            case .horizontal:
+            switch panAction {
+            case .turn:
+                viewControl?.drag(translation)
+            case .scrub:
                 scrubTravel += translation.x
                 scrub(.moved(points: scrubTravel))
-            case .vertical(let isLeftHalf):
+            case .slide(let isLeftHalf):
                 // Dragging up is negative y.
                 emitSteps(
                     -translation.y, step: Self.slideStep,
@@ -176,10 +182,10 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
                 )
             }
         default:
-            if case .horizontal = panAxis {
+            if panAction == .scrub {
                 scrub(.ended)
             }
-            panAxis = nil
+            panAction = nil
         }
     }
 

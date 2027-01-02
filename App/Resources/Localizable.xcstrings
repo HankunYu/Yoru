@@ -562,6 +562,34 @@
         }
       }
     },
+    "Edges: seek along the top and bottom, brightness and volume at the sides": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四周：上下边横滑调进度，左右边竖滑调亮度和音量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四周：上下邊橫滑調進度，左右邊直滑調亮度和音量"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端：上下の端を横にドラッグで再生位置、左右の端を縦にドラッグで明るさと音量"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장자리: 위아래는 가로로 재생 위치, 좌우는 세로로 밝기와 음량"
+          }
+        }
+      }
+    },
     "Edit the files directly for anything not listed above. They are the same files mpv uses on a desktop, and live in the mpv folder inside YORU in the Files app, next to fonts and scripts.": {
       "localizations": {
         "zh-Hans": {
@@ -922,6 +950,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "외부 자막 불러오기"
+          }
+        }
+      }
+    },
+    "Middle: drag to look around": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中间：拖动转动视角"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中間：拖動轉動視角"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中央：ドラッグで見回す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가운데: 드래그하여 둘러보기"
           }
         }
       }
