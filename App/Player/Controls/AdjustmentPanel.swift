@@ -318,12 +318,13 @@ private struct SubtitleAdjustments: View {
                         #endif
                         .frame(width: Self.dotTarget, height: Self.dotTarget)
                         #if os(visionOS)
-                        .contentShape([.interaction, .hoverEffect], .circle)
+                        .contentShape(.interaction, .circle)
+                        .litWhenLookedAt(in: .circle)
                         #else
                         .contentShape(.rect)
                         #endif
                 }
-                .buttonStyle(.plain)
+                .bareButtonStyle()
             }
         }
     }

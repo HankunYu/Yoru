@@ -104,8 +104,7 @@ struct SceneChoices: View {
                     .frame(width: Self.tile.width, height: Self.tile.height)
                     .clipShape(shape)
                     .choiceMark(isChosen, in: shape)
-                    .contentShape(.hoverEffect, shape)
-                    .hoverEffect()
+                    .litWhenLookedAt(in: shape)
                 Text(name)
                     .font(.subheadline)
                     .fontWeight(isChosen ? .bold : .medium)
@@ -115,7 +114,7 @@ struct SceneChoices: View {
             .frame(width: Self.tile.width)
             .contentShape(.interaction, Rectangle())
         }
-        .buttonStyle(.plain)
+        .bareButtonStyle()
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }

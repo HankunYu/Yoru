@@ -32,6 +32,18 @@ extension View {
         }
         #endif
     }
+
+    /// The style of a button that is all its label. On visionOS the label says itself what
+    /// of it is lit when looked at, by `litWhenLookedAt`: the plain style lights a shape of
+    /// its own there, over the label's.
+    @ViewBuilder
+    func bareButtonStyle() -> some View {
+        #if os(visionOS)
+        buttonStyle(BareButtonStyle())
+        #else
+        buttonStyle(.plain)
+        #endif
+    }
 }
 
 private struct Surface<Outline: Shape>: ViewModifier {
@@ -57,7 +69,18 @@ private struct Surface<Outline: Shape>: ViewModifier {
 }
 
 #if os(visionOS)
+private struct BareButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 extension View {
+    /// Lights this, in its own outline, when it is looked at.
+    func litWhenLookedAt(in shape: some Shape) -> some View {
+        contentShape(.hoverEffect, shape).hoverEffect()
+    }
+
     /// The system's bordered button without the app's accent, which would fill it: white
     /// writing on that pale yellow cannot be read, and the button is not what matters most.
     func quietButton() -> some View {

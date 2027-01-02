@@ -29,7 +29,7 @@ struct FormatChoices: View {
     var body: some View {
         let presentation = coordinator.presentation
         Section {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 10) {
                 ForEach(ProjectionKind.allCases) { kind in
                     ProjectionTile(kind: kind, isChosen: presentation.projection.kind == kind) {
                         coordinator.picture.choose(kind)
@@ -152,7 +152,7 @@ private struct FormatSummary: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 16) {
-                ProjectionGlyph(projection: presentation.projection)
+                ProjectionGlyph(projection: presentation.projection, size: .small)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Video Format")
                     Text(verbatim: "\(PresentationNames.name(of: presentation.projection)) · \(PresentationNames.summary(of: presentation))")
@@ -195,11 +195,12 @@ private struct ProjectionTile: View {
     let isChosen: Bool
     let action: () -> Void
 
-    private static let plate = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    // No tighter than the form's own corners, which would cut into the outer tiles.
+    private static let plate = RoundedRectangle(cornerRadius: 30, style: .continuous)
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 ProjectionGlyph(projection: Projection(kind))
                 Text(shortName)
                     .font(.subheadline)
@@ -209,12 +210,13 @@ private struct ProjectionTile: View {
                     .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 84)
+            .frame(maxWidth: .infinity, minHeight: 104)
             .background(.white.opacity(isChosen ? 0.22 : 0.08), in: Self.plate)
             .choiceMark(isChosen, in: Self.plate)
-            .contentShape([.interaction, .hoverEffect], Self.plate)
+            .contentShape(.interaction, Self.plate)
+            .litWhenLookedAt(in: Self.plate)
         }
-        .buttonStyle(.plain)
+        .bareButtonStyle()
         .accessibilityLabel(PresentationNames.name(of: kind))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
@@ -224,82 +226,6 @@ private struct ProjectionTile: View {
         case .cubemap: String(localized: "Cubemap")
         case .equiAngularCubemap: String(localized: "EAC")
         default: PresentationNames.name(of: kind)
-        }
-    }
-}
-
-/// A line drawing of a projection, 48 by 40: the surface's outline in white, what is
-/// only there to tell it apart fainter.
-private struct ProjectionGlyph: View {
-    let projection: Projection
-
-    var body: some View {
-        Canvas { context, _ in draw(in: &context) }
-            .frame(width: 48, height: 40)
-            .accessibilityHidden(true)
-    }
-
-    private static let line = StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round)
-
-    private func stroke(_ path: Path, faint: Bool = false, in context: inout GraphicsContext) {
-        context.stroke(path, with: .color(.white.opacity(faint ? 0.55 : 1)), style: Self.line)
-    }
-
-    private func draw(in context: inout GraphicsContext) {
-        switch projection {
-        case .flat:
-            stroke(Path(roundedRect: CGRect(x: 5, y: 8, width: 38, height: 24), cornerRadius: 4), in: &context)
-        case .equirectangular(let region) where region.longitudeSpan <= 180:
-            // The half ahead: a dome open toward the viewer.
-            var dome = Path()
-            dome.addArc(center: CGPoint(x: 24, y: 31), radius: 18, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
-            stroke(dome, in: &context)
-            var lines = Path()
-            lines.move(to: CGPoint(x: 6, y: 31))
-            lines.addQuadCurve(to: CGPoint(x: 42, y: 31), control: CGPoint(x: 24, y: 37))
-            lines.move(to: CGPoint(x: 24, y: 13))
-            lines.addQuadCurve(to: CGPoint(x: 24, y: 34), control: CGPoint(x: 33, y: 21))
-            lines.move(to: CGPoint(x: 9, y: 22))
-            lines.addQuadCurve(to: CGPoint(x: 39, y: 22), control: CGPoint(x: 24, y: 27))
-            stroke(lines, faint: true, in: &context)
-        case .equirectangular:
-            stroke(Path(ellipseIn: CGRect(x: 8, y: 4, width: 32, height: 32)), in: &context)
-            var lines = Path(ellipseIn: CGRect(x: 17, y: 4, width: 14, height: 32))
-            lines.addEllipse(in: CGRect(x: 8, y: 14.5, width: 32, height: 11))
-            stroke(lines, faint: true, in: &context)
-        case .fisheye:
-            // A grid bulging outward, as the lens bends it.
-            stroke(Path(ellipseIn: CGRect(x: 7, y: 3, width: 34, height: 34)), in: &context)
-            var lines = Path()
-            lines.move(to: CGPoint(x: 17, y: 5))
-            lines.addQuadCurve(to: CGPoint(x: 17, y: 35), control: CGPoint(x: 10, y: 20))
-            lines.move(to: CGPoint(x: 31, y: 5))
-            lines.addQuadCurve(to: CGPoint(x: 31, y: 35), control: CGPoint(x: 38, y: 20))
-            lines.move(to: CGPoint(x: 9, y: 13))
-            lines.addQuadCurve(to: CGPoint(x: 39, y: 13), control: CGPoint(x: 24, y: 6))
-            lines.move(to: CGPoint(x: 9, y: 27))
-            lines.addQuadCurve(to: CGPoint(x: 39, y: 27), control: CGPoint(x: 24, y: 34))
-            stroke(lines, faint: true, in: &context)
-            context.fill(Path(ellipseIn: CGRect(x: 22.6, y: 18.6, width: 2.8, height: 2.8)), with: .color(.white))
-        case .cubemap(let faces, _):
-            // Six faces, three across; the equi-angular one's are spaced by angle.
-            stroke(Path(roundedRect: CGRect(x: 6, y: 8, width: 36, height: 24), cornerRadius: 3), in: &context)
-            var lines = Path()
-            for x in [18.0, 30] {
-                lines.move(to: CGPoint(x: x, y: 8))
-                lines.addLine(to: CGPoint(x: x, y: 32))
-            }
-            lines.move(to: CGPoint(x: 6, y: 20))
-            lines.addLine(to: CGPoint(x: 42, y: 20))
-            if faces == .equiAngular {
-                for x in [8.0, 20, 32] {
-                    lines.move(to: CGPoint(x: x, y: 14))
-                    lines.addQuadCurve(to: CGPoint(x: x + 8, y: 14), control: CGPoint(x: x + 4, y: 12))
-                    lines.move(to: CGPoint(x: x, y: 26))
-                    lines.addQuadCurve(to: CGPoint(x: x + 8, y: 26), control: CGPoint(x: x + 4, y: 28))
-                }
-            }
-            stroke(lines, faint: true, in: &context)
         }
     }
 }

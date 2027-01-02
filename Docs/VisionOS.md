@@ -1779,6 +1779,16 @@ most of the picture and opens on the page last looked at.
   new scenery needs one, and `Surroundings.picture`. From the fifth place on the row
   scrolls, with half of one showing.
 - What is chosen has a rim, a tick and heavier writing (`choiceMark`), as the projections.
+- The drawings on the projection tiles are `ProjectionGlyph`, in code: the surface with the
+  viewer inside it, 64 pt high (they were 40, and could not be made out). Half a globe seen
+  from the side is 180°, a whole one 360°, the half in rings a fisheye, a box a cubemap, one
+  with divided faces EAC. The user chose them (2027-01-02) over pictures of how a frame lies
+  in the file, which Codex and Claude had advised: the three 360° kinds look the same once
+  played, so the drawing tells the choices apart, not which one a file is.
+- A tile looked at was lit twice on the headset, once in its own outline and once in a
+  rounder one (user, 2027-01-02). The second is taken to be the plain button style's own.
+  Buttons that are all label now go without a style of the system's (`bareButtonStyle`) and
+  are lit by `litWhenLookedAt` alone. To be confirmed on the headset.
 - **The Space page is gone**, and the panel has the iPhone's four pages. "Video Format" is
   the first line of Picture (`FormatSection`, `FormatChoices`). The surroundings are out of
   the app's settings: they said the same as the player's choice.
