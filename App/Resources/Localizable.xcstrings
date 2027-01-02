@@ -8721,34 +8721,6 @@
         }
       }
     },
-    "Hand Gestures": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "手势控制"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "手勢控制"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ハンドジェスチャー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "손 제스처"
-          }
-        }
-      }
-    },
     "Subtitles and Audio": {
       "localizations": {
         "zh-Hans": {
@@ -9781,62 +9753,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "공간 및 제스처"
-          }
-        }
-      }
-    },
-    "In the Space": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在空间中"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在空間中"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "空間内"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "공간에서"
-          }
-        }
-      }
-    },
-    "Hold up a fist to pause and an open hand to play.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "举起拳头暂停,张开手掌播放。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "舉起拳頭暫停,張開手掌播放。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "握りこぶしを上げると一時停止、手のひらを開くと再生します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "주먹을 들면 일시 정지하고 손바닥을 펴면 재생합니다."
           }
         }
       }

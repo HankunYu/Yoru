@@ -330,8 +330,7 @@ one line of `mpv.conf` or `script-opts/yoru.conf`.
   `TouchBindings` from `yoru.conf` (`double-tap-seek`, `brightness-gesture`,
   `volume-gesture`, `swap-gesture-sides`, `hold-speed`) instead of a bundled `touch.conf`.
   Bindings in the user's `input.conf` still win. On visionOS the same keys come from
-  look-and-pinch on the picture, and two more (`GESTURE_FIST`, `GESTURE_OPEN_PALM`) from
-  hand poses in the immersive space; see Docs/VisionOS.md.
+  look-and-pinch on the picture; see Docs/VisionOS.md.
 - **At the end of a file**: `at-end` in `yoru.conf`, see "Folder playback, endings and
   first subtitles". The app sets `keep-open=yes`; `keep-open=no` in `mpv.conf` still
   makes the player close itself.

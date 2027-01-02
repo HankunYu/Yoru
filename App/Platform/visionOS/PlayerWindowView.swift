@@ -27,7 +27,6 @@ struct PlayerWindowView: View {
             coordinator.thermalState = ProcessInfo.processInfo.thermalState
         }
         .background { PlayerWindowShape(shape: shape).allowsHitTesting(false) }
-        .modifier(WindowMoves(coordinator: coordinator))
         // Under the window and clear of it: nothing lies over the picture. The system
         // moves its own bar and close button to under this one. With nothing done with
         // it the bar is gone altogether; a pinch on the picture brings it back.
@@ -77,49 +76,6 @@ struct PlayerWindowView: View {
                     .padding(.top, 20)
             }
         }
-    }
-}
-
-/// Tells when the window is moved in the room. The system says nothing of its bar being
-/// held, but it does say where the window is, in the shared space too. Asked for that while
-/// the controls are there, as well as told: a window carried about need not be laid out.
-private struct WindowMoves: ViewModifier {
-    let coordinator: PlaybackCoordinator
-
-    // In meters: less than a hand moves it, and more than a window at rest may seem to.
-    private static let least: Float = 0.005
-    @State private var told = Carrying(least: Self.least)
-
-    private var isWatched: Bool { coordinator.model?.controlsVisible == true }
-
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange3D(for: SIMD3<Float>?.self, of: Self.place) { place in
-                if told.record(place) { coordinator.controlsCarried(by: .told) }
-            }
-            .background {
-                GeometryReader3D { proxy in
-                    Color.clear
-                        .task(id: isWatched) {
-                            guard isWatched else { return }
-                            var found = Carrying(least: Self.least)
-                            while !Task.isCancelled {
-                                if found.record(Self.place(proxy)) { coordinator.controlsCarried(by: .found) }
-                                try? await Task.sleep(for: .milliseconds(250))
-                            }
-                        }
-                        .onChange(of: isWatched) { _, isWatched in
-                            guard !isWatched, coordinator.model != nil else { return }
-                            coordinator.controlsDidHide(windowPlace: Self.place(proxy).map { "\($0)" } ?? "no known place")
-                        }
-                }
-                .allowsHitTesting(false)
-            }
-    }
-
-    private nonisolated static func place(_ proxy: GeometryProxy3D) -> SIMD3<Float>? {
-        guard let place = try? proxy.coordinateSpace3D().convert(value: Point3D.zero, to: .worldReference) else { return nil }
-        return SIMD3<Float>(place.vector)
     }
 }
 

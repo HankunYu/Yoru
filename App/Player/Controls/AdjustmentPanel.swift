@@ -817,25 +817,8 @@ private struct PlaybackAdjustments: View {
                     .tint(Theme.accent)
             }
         }
-        handGestures
         #endif
     }
-
-    #if os(visionOS)
-    @Environment(PlaybackCoordinator.self) private var coordinator
-
-    /// Only with the picture in the space, where alone the hands are watched.
-    @ViewBuilder private var handGestures: some View {
-        if coordinator.place == .space {
-            Section {
-                NotedToggle(
-                    title: "Hand Gestures", note: "Hold up a fist to pause and an open hand to play.",
-                    isOn: Binding(get: { coordinator.usesHandPoses }, set: { coordinator.usesHandPoses = $0 })
-                )
-            }
-        }
-    }
-    #endif
 
     @ViewBuilder private var loop: some View {
         #if os(visionOS)

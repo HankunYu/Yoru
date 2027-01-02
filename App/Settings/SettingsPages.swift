@@ -214,7 +214,7 @@ struct GestureSettings: View {
     var body: some View {
         SettingsForm(title: Self.title) {
             #if os(visionOS)
-            SpaceSettingsSection()
+            ChosenFormatsSection()
             #endif
             SettingsSection(footer: "A double tap in the middle always plays or pauses.") {
                 SettingChoice(

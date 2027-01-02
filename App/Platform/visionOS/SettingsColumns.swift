@@ -71,24 +71,12 @@ struct SettingsColumns<Page: View>: View {
     }
 }
 
-/// What the headset alone has to set: how the hands are used in the space, and the
-/// formats chosen by hand for single videos.
-struct SpaceSettingsSection: View {
-    @Environment(PlaybackCoordinator.self) private var coordinator
+/// What the headset alone has to set: the formats chosen by hand for single videos.
+struct ChosenFormatsSection: View {
     @State private var isConfirming = false
 
     var body: some View {
-        @Bindable var coordinator = coordinator
         let chosenFormats = KnownFormats.shared.count
-        SettingsSection(header: "In the Space") {
-            Toggle(isOn: $coordinator.usesHandPoses) {
-                SettingLabel(
-                    "Hand Gestures",
-                    detail: "Hold up a fist to pause and an open hand to play.",
-                    symbol: "hand.raised"
-                )
-            }
-        }
         SettingsSection(
             footer: "A format set by hand on a video's Picture page is remembered for that video. Restoring reads every video from its file again."
         ) {

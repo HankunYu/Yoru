@@ -604,8 +604,7 @@ the list at the end is what the headset still has to show.
 
 ### Gestures in the space (2026-12-26)
 
-Asked for by the user and decided with them: both kinds, and seeking by a pinch moved
-sideways.
+Asked for by the user and decided with them, seeking by a pinch moved sideways included.
 
 - **Look and pinch on the picture.** With the picture in the space it takes the same
   gestures as in the window, through the same keys: a pinch is `GESTURE_TAP`, two are a
@@ -632,27 +631,11 @@ sideways.
   every projection, stays through recentering, which still only turns the heading, and
   from file to file while the app runs; it is not saved. Offered and turned down:
   recentering onto where the viewer looks, pitch included.
-- **Hand poses.** A fist held up pauses (`GESTURE_FIST`), an open hand held up plays
-  (`GESTURE_OPEN_PALM`); the two keys are new in the fork's patch 0006, and bound in
-  `TouchBindings`, so input.conf can give them other commands. `HandShape` reads the
-  pose from the wrist, knuckles and tips of four fingers: each tip's distance from the
-  wrist in lengths of wrist to knuckle, over 1.6 for all is open, under 1.15 for all
-  is a fist. Only a hand held up counts: pointing the way the top of the head points
-  (so it holds lying down) and in front of the face. `HandPoseWatch` wants the pose
-  held 0.4 s and counts it once until the hand leaves it. Either hand.
-- Hands are only given to an app with an immersive space open, and after the user
-  allows it (`NSHandsTrackingUsageDescription`, put into the visionOS Info.plist by
-  the build script). "Hand Gestures" in the picture menu turns the poses off; then
-  hand tracking is not run. `HeadsetTracking` owns the one ARKit session, for the head
-  pose the stage places the picture by and for the hands.
-- Checked: the pose rules and the watch by unit tests; the app builds and still plays
-  the 180° file in the simulator with the new library, which knows the new keys.
-  **Nothing of this has been tried on the headset**: whether a pinch lands on the
-  walls, how the SwiftUI gestures get along (tap against double tap, hold against
-  drag), the feel of 2000 points a meter, and above all how often the poses fire by
-  mistake or fail to fire. The thresholds are first guesses.
-- Not done: gestures in the window by hand pose (the system does not allow it), a
-  two-hand pinch in the space, any feedback when a pose is taken.
+- **Hand poses are out again (user, 2027-01-02).** A fist held up paused and an open hand
+  played, by two keys of their own in the fork's patch 0006 (`GESTURE_FIST`,
+  `GESTURE_OPEN_PALM`) and a switch, "Hand Gestures". The user does not use them. The app
+  does not follow the hands at all any more and asks for no permission; `HeadsetTracking`
+  is there for the head pose the stage places the picture by.
 
 ### The interface made for the headset (2026-12-26)
 
@@ -918,8 +901,7 @@ set the picture toward the panel. Agreed with the user after Codex's review of t
   already has is kept (lying back), but not after the system recentered.
 - **"Level Picture"** sets the tilt back to level and keeps the heading: a thing of
   its own, not part of recentering.
-- The head is read at once when tracking runs, not after waiting on the hands'
-  authorization.
+- The head is read at once when tracking runs.
 - Not done: turning the picture's heading by a drag (sideways is the scrub).
 - Checked: builds, the iOS tests (175), and in the simulator that the picture stands
   in the space as before. The simulator has no head pose and no crown: the crown, the
@@ -1293,8 +1275,8 @@ headset; the configuration file editor stays.
   What asks before it deletes or restores is an alert with a Cancel of its own, on iOS
   too: a `confirmationDialog` shown as a popover leaves it out (the user missed it).
 - **Space & Gestures** takes the place of Gestures on the headset:
-  - what the headset alone has: Hand Gestures, and Restore Automatic Formats, which
-    forgets the format chosen for every video, with their number and a confirmation;
+  - what the headset alone has: Restore Automatic Formats, which forgets the format
+    chosen for every video, with their number and a confirmation;
   - what it shares with iOS and does read (Codex's correction of Claude, who had said
     the page did nothing here): the double tap's step, the hold's speed, the swipe's
     sensitivity;
@@ -1739,22 +1721,21 @@ ends the card for good (`hidesHDRTip`). It leaves after 10 s and on the way into
 space, and comes once for each time something is opened, not for every file of the folder.
 Not with an SDR video, a surrounding picture, or HDR switched off in the settings.
 
-### The bar stays while its window is moved (user, 2027-01-01)
+### The bar leaves while its window is moved (user, 2027-01-01 and 02)
 
-Carried by the system's bar, the controls hid themselves after 3.5 s in the middle of it.
-The system says nothing of its bar being held. It does say where the window is in the room,
-in the shared space too (`worldReference`, visionOS 26), so `WindowMoves` starts the timer
-again with every 5 mm (`PlayerModel.controlsMoved`); controls that are away stay away. A
-window held quite still for 3.5 s cannot be told from one let go. In the simulator the
-place is in meters, does not waver at rest, and the controls hide as before.
+Carried by the system's bar, the controls hide after 3.5 s in the middle of it. Two ways to
+keep them were tried and taken out again; the 3.5 s stay, as on the iPhone (the user).
 
-On the headset they hid all the same, with a 180° picture in the space (the user, same day).
-Why is not known yet, so there are more signs now and a record of them
-(`PlaybackCoordinator.CarrySign`): the window is also asked for its place four times a second
-while the controls are there, since a window carried about need not be laid out; and in the
-space a hand that pinches and moves counts (`PinchingHand`), one at rest in the lap does not.
-Each time the controls leave, debug builds write to `scene.log` how often each sign came and
-where the window was. What turns out never to come should be taken out again.
+- **The system does not say that a window is being moved.** `WindowDragGesture` is not for
+  visionOS, and no public interface of the 27.3 SDK was found that tells.
+- **Where the window is** (`worldReference`) is no help: in the simulator it is a place in
+  the room, on the headset it was half the window's own size every time.
+- **A pinching hand that moves** did show in the log, but hands are only given to an app with
+  its immersive space open and after the user allows it. That leaves out a picture in the
+  window, and the permission is not worth half an answer.
+
+Offered and turned down: hiding after 8 s on the headset, and trying whether the window's
+scale, which the system sets by its distance, tells of a move.
 
 ### The real room beside a 180° picture (user, 2027-01-01)
 
@@ -1799,9 +1780,8 @@ most of the picture and opens on the page last looked at.
   scrolls, with half of one showing.
 - What is chosen has a rim, a tick and heavier writing (`choiceMark`), as the projections.
 - **The Space page is gone**, and the panel has the iPhone's four pages. "Video Format" is
-  the first line of Picture (`FormatSection`, `FormatChoices`). "Hand Gestures" is at the
-  end of Playback while the picture is in the space, and in the app's settings. The
-  surroundings are out of the app's settings: they said the same as the player's choice.
+  the first line of Picture (`FormatSection`, `FormatChoices`). The surroundings are out of
+  the app's settings: they said the same as the player's choice.
 
 Seen in the simulator: from the window to the gallery and back through the row, by a
 temporary switch and not by pinching; the row over a bright picture; the Picture page with
@@ -1984,7 +1964,8 @@ the Vision Pro. Both are to be discussed once the basic features are done, and a
 part of M1 to M3:
 
 - Control by hand gestures: pause, play, seek and so on (the examples given: a fist
-  pauses, an open palm plays). Built on 2026-12-26, see above.
+  pauses, an open palm plays). Built on 2026-12-26; the two poses were taken out again on
+  2027-01-02, see above.
 - A virtual cinema.
 
 Until then the basics only have to leave room for them: input reaches the player

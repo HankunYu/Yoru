@@ -23,8 +23,6 @@ final class TouchInput: NSObject, UIGestureRecognizerDelegate {
         case pinchIn = "GESTURE_PINCH_IN"
         case pinchOut = "GESTURE_PINCH_OUT"
         case hold = "GESTURE_HOLD"
-        case fist = "GESTURE_FIST"
-        case openPalm = "GESTURE_OPEN_PALM"
 
         /// The key of a double tap at `fraction` of the way across the picture
         /// (0 leading, 1 trailing): that of the third it falls in.

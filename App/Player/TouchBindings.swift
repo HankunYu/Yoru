@@ -11,8 +11,6 @@ import Foundation
 /// - `GESTURE_LEFT_UP` / `_DOWN`, `GESTURE_RIGHT_UP` / `_DOWN`: vertical drag on one half, per step
 /// - `GESTURE_PINCH_IN` / `_OUT`: pinch, per step
 /// - `GESTURE_HOLD`: long press (fires when the hold begins)
-/// - `GESTURE_FIST` / `GESTURE_OPEN_PALM`: a hand held up closed or open (visionOS, with
-///   the picture in the immersive space)
 ///
 /// A horizontal drag is not a key: it scrubs continuously, like the seek bar.
 enum TouchBindings {
@@ -36,8 +34,6 @@ enum TouchBindings {
         }
 
         #if os(visionOS)
-        bindings.append("GESTURE_FIST set pause yes")
-        bindings.append("GESTURE_OPEN_PALM set pause no")
         // The headset has no display brightness or volume an app may set.
         bindings += drag(on: "LEFT", action: nil) + drag(on: "RIGHT", action: nil)
         #else

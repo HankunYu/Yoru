@@ -1196,13 +1196,6 @@ final class PlayerModel {
         scheduleControlsHide()
     }
 
-    /// The user is moving the controls about: those in sight do not leave under their hand.
-    /// There is no telling when it is over, so the timer only starts again every time.
-    func controlsMoved() {
-        guard controlsVisible else { return }
-        scheduleControlsHide()
-    }
-
     /// Something the user is in the middle of that the controls must not leave under:
     /// they stay until the last of these is over, and only then does the timer run.
     enum ControlsHold: Hashable {

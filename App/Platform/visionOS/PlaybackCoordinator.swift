@@ -1,4 +1,3 @@
-import ARKit
 import AVFAudio
 import QuartzCore
 import SwiftUI
@@ -105,13 +104,6 @@ final class PlaybackCoordinator {
         }
     }
 
-    /// Whether a fist or an open hand held up in the space pauses and plays.
-    var usesHandPoses = UserDefaults.standard.object(forKey: "usesHandPoses") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(usesHandPoses, forKey: "usesHandPoses")
-            followHands()
-        }
-    }
     /// Whether the immersive space is there right now, with its view.
     private(set) var isSpaceOpen = false
 
@@ -141,7 +133,6 @@ final class PlaybackCoordinator {
     @ObservationIgnored private var teardown: Task<Void, Never>?
     @ObservationIgnored private var startup: Task<Void, Never>?
     @ObservationIgnored private var spaceLoss: Task<Void, Never>?
-    @ObservationIgnored private var handWatch: Task<Void, Never>?
     @ObservationIgnored private var stereoTag: String?
     // What mpv draws now.
     @ObservationIgnored private var shown: PictureFrame?
@@ -432,7 +423,6 @@ final class PlaybackCoordinator {
         Log.scene("The space's view appeared; \(sceneState)")
         anchorSound()
         stage.enter()
-        followHands()
         // What the picture stands on a moment later: the place to look when a file
         // plays and is not seen.
         spaceReport?.cancel()
@@ -557,7 +547,6 @@ final class PlaybackCoordinator {
         anchorSound()
         spaceReport?.cancel()
         stage.leave()
-        followHands()
         // The app's own doing (a change is under way): the answer to it says the rest.
         guard spaceChange == nil else { return }
         isSpaceUp = false
@@ -624,61 +613,6 @@ final class PlaybackCoordinator {
     /// Presses the key of a gesture; what it does is up to the bindings.
     func press(_ key: TouchInput.Key) {
         session?.player?.command("keypress", key.rawValue)
-    }
-
-    /// Watches the hands for poses while the space is open and the setting is on. The
-    /// system offers hands only to an app with an immersive space.
-    private func followHands() {
-        handWatch?.cancel()
-        handWatch = nil
-        tracking.followsHands = usesHandPoses && isSpaceOpen
-        guard isSpaceOpen else { return }
-        handWatch = Task { [weak self, tracking] in
-            await tracking.run()
-            guard !Task.isCancelled, let updates = tracking.handUpdates else { return }
-            var watches: [HandAnchor.Chirality: HandPoseWatch] = [:]
-            var pinches: [HandAnchor.Chirality: PinchingHand] = [:]
-            for await update in updates {
-                guard !Task.isCancelled, let self else { return }
-                let hand = update.anchor
-                if pinches[hand.chirality, default: PinchingHand()].record(
-                    thumb: hand.position(of: .thumbTip), index: hand.position(of: .indexFingerTip)
-                ) { controlsCarried(by: .hand) }
-                let pose = tracking.head.flatMap { HandShape(update.anchor)?.pose(head: $0) }
-                switch watches[update.anchor.chirality, default: HandPoseWatch()].record(pose, at: CACurrentMediaTime()) {
-                case .fist: press(.fist)
-                case .openPalm: press(.openPalm)
-                case nil: break
-                }
-            }
-        }
-    }
-
-    /// What says that the user is carrying the controls about by the system's bar, which
-    /// the system itself does not tell.
-    enum CarrySign: String, CaseIterable {
-        /// The window is told to be elsewhere.
-        case told
-        /// The window is found elsewhere when asked.
-        case found
-        /// A hand in the space moves while it pinches.
-        case hand
-    }
-
-    @ObservationIgnored private var carrySigns: [CarrySign: Int] = [:]
-
-    func controlsCarried(by sign: CarrySign) {
-        guard let model, model.controlsVisible else { return }
-        carrySigns[sign, default: 0] += 1
-        model.controlsMoved()
-    }
-
-    /// The controls went. Says for the log what had kept them: how the system behaves
-    /// while a window is carried is only seen on the headset.
-    func controlsDidHide(windowPlace: String) {
-        let signs = CarrySign.allCases.map { "\($0.rawValue) \(carrySigns[$0] ?? 0)" }.joined(separator: ", ")
-        Log.scene("The controls left; carried: \(signs); the window at \(windowPlace), hands \(tracking.handUpdates != nil)")
-        carrySigns = [:]
     }
 
     // MARK: - mpv

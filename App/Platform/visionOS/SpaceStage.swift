@@ -268,7 +268,7 @@ final class SpaceStage: PictureSurface {
     /// It does not follow the head afterwards. False when the head could not be seen:
     /// a picture that has its place keeps it then, and does not jump to a made-up one.
     private func place() async -> Bool {
-        // Running already, the head is read at once: not after a wait for the hands.
+        // Running already, the head is read at once.
         if tracking.head == nil { await tracking.run() }
         var head: simd_float4x4?
         // The pose is not there in the first moments after tracking starts.

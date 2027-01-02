@@ -54,7 +54,6 @@ targets:
         script: |
           cp "$SRCROOT/App/Resources/Info.plist" "$DERIVED_FILE_DIR/Info-visionOS.plist"
           /usr/bin/plutil -replace UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes -bool true "$DERIVED_FILE_DIR/Info-visionOS.plist"
-          /usr/bin/plutil -replace NSHandsTrackingUsageDescription -string "YORU pauses and plays when you hold up a fist or an open hand." "$DERIVED_FILE_DIR/Info-visionOS.plist"
         inputFiles:
           - $(SRCROOT)/App/Resources/Info.plist
         outputFiles:
