@@ -1565,6 +1565,37 @@ documentation and the sources:
 
 Nothing decided.
 
+### Native video material, tried and not taken (2026-12-26 to 12-28)
+
+The question was whether RealityKit's `VideoMaterial` needs less memory than Yoru's own
+queue of textures. A probe (by Codex; its code is gone) gave it made-up frames: a fixed pool
+of P010 buffers in BT.2020 PQ, tagged with their eye packing and projection and enqueued
+into an `AVSampleBufferVideoRenderer`. There was no decoder in it. On the headset, each line
+a cold start, memory being the process footprint:
+
+- **Both eyes**: 8192×4096 side by side, 180°, 30 a second, pool of 4. The user saw each
+  eye get its own picture, the grid undistorted, the frames moving, the steps of brightness
+  apart. 30.0 enqueued a second, none blocked or late.
+- **The accounting sees the pool**: 8192×8192 over-under, 360°, 25 a second. Empty 74
+  to 75 MiB; with the pool filled 459, 844 and 1228 MiB for 2, 4 and 6 buffers, which
+  is 192 MiB a buffer, exactly its size. In the simulator the same buffers hardly count.
+- **Beyond the pool nothing**: while frames are enqueued the footprint stays within
+  −7 and +1 MiB of the filled pool, for a minute and with every pool size.
+- **Against Yoru's way**: a queue of RGBA16F at 8192×8192 takes 1619 MB. The native path
+  takes 769 MiB with 4 buffers, 385 MiB with 2.
+- **Taking the headset off and on, leaving the space and opening it again**: the picture
+  came back both times and the memory was given back, with nothing left over.
+
+Not measured: frames shown as opposed to enqueued, samples timed by a clock shared with the
+sound, HDR beyond the steps being apart, a real decoder. A real player has the decoder's
+surfaces in either path; how many of them a decoder and the renderer hold at once is open.
+
+**Decision (user, 2026-12-28): this path is not taken.** It only helps the videos that
+are drawn smaller for want of memory (8192×8192, 8K HDR), and costs mpv's own
+rendering for them (subtitles, shaders, equalizer, debanding, Dolby Vision profile 5)
+and a second playback path. What the probe showed stands for a feature that needs the
+native material anyway.
+
 ### HDR in the headset (2026-12-30)
 
 The first round of what is asked for under "Future work" below: files of patches with
@@ -1966,9 +1997,9 @@ that something can stand around the screen.
 On visionOS 27 the picture in the window can light the real surfaces near it, by
 [physical space lighting](https://developer.apple.com/videos/play/wwdc2026/279/?time=433).
 The user wants the picture to look like a screen that gives off light: brightest at the
-screen, gone within some tens of centimeters. Screen Lighting is under the bar's scene button while
-the picture is in the window, off by default. How it is done now is under "Yoru window
-trial with 40 point lights" below.
+screen, gone within some tens of centimeters. Screen Lighting is under the bar's scene
+button while the picture is in the window, off by default. How it is done now is under
+"Yoru window trial with 40 point lights" below.
 
 - **Only in the window (user, 2026-12-28).** The first version was tied to the space,
   where the user cannot move the picture. Two spotlights there, one projector behind or
@@ -1980,125 +2011,33 @@ trial with 40 point lights" below.
 - At serious thermal pressure eight lamps are left, at critical none.
 - **Dim Room** is gone, with the room itself, from the space (2026-12-31).
 
-### Native passthrough comparison (2026-12-28)
+### What was tried for the light (2026-12-28)
 
-The user found the B2 beam too long. Spikes/LightProbe is an isolated
-visionOS 27 window (Yoru Light). Run xcodegen generate in that directory.
-The supplied silent SDR chart can be rebuilt with sh make-reference.sh.
-Compare the same screen at the same distance in four modes.
+In a small app of its own (by Codex; its code is gone), before the strip below went into
+Yoru. The user had found the beam of the first spotlights too long.
 
-- Original disables VideoPlayerComponent.isPassthroughTintingEnabled.
-- Native enables it on AVPlayer, as in [WWDC23](https://developer.apple.com/videos/play/wwdc2023/10081/?time=605).
-- Samples enables it on AVSampleBufferVideoRenderer, feeding decoded BGRA
-  images from AVPlayerItemVideoOutput. No mpv bridge or HDR conversion is
-  under test here.
-- Yoru disables tinting and uses the B2 lamp, default strength and production
-  Metal kernels. It omits temporal smoothing for the static comparison.
+- **The system's own tint** (`isPassthroughTintingEnabled`, on `AVPlayer` and on
+  `AVSampleBufferVideoRenderer`): nothing obvious to be seen on the headset.
+- **Polygons laid over detected planes** in mixed immersion: the user rejected the look.
+- **Spotlights along the edges**, masked to fall off from the screen's plane: even by the
+  numbers, but on the simulator's floor each lamp threw two lobes.
+- **Point lights along the edges**: what was taken. Each has the color of the video beside
+  it, smoothed over 55 ms.
 
-Cycle full-screen warm red and blue, split colors, reversed halves, gray and
-black by default. The chart button holds the orange/blue plateau with playback
-running. The moon requests semiDark independently. The first device test
-showed no obvious native tint and unresponsive controls. A simulator sample
-found repeated layout and scaling. RealityView now only records the pending
-size, and playback applies scale changes once outside that callback. The
-LightProbeUITests simulator test tapped all modes, chart and moon successfully.
-Native playback now detaches the pixel-buffer output when unused. Look for local
-spill on nearby surfaces versus tint across the room. Debug launch argument
---cycle switches modes every four seconds. Both device and simulator builds
-passed. The simulator logged frames in both custom paths. The probe was
-installed separately. Actual tint, spatial falloff and sample-renderer parity
-still need a headset comparison.
+Found on the way, in the simulator (27.3):
 
-### Earlier local spill trials (Yoru Light)
-
-The staggered and regular point arrays had inconsistent visible output
-and did not produce the intended directional edge spill. The subsequent
-mixed-space trial overlaid reconstructed plane polygons. The user rejected
-the headset appearance. Both trials were removed, including world sensing.
-
-### Inset edge spotlights (Yoru Light)
-
-The earlier projector comparison uses 底边白. 四边白 adds the other edges.
-底边色 and 四边色 use the same geometry with smoothed 8 × 5 video samples
-at up to 15 Hz. 原画 is off and 单灯 retains the original B2 comparison.
-The first symmetric mask left a dark gap between the spill and the screen.
-
-EdgeLights now splits each edge into equal segments, targeting a pitch
-of at most twice the effective inset, capped at six lamps per edge.
-The axes tilt 25 degrees toward the viewer. EdgeFan computes a signed
-0–50 degree rolloff strongest at the screen plane and intersects each ray
-with the plane through the corresponding edge, perpendicular to the screen.
-Adjacent segments have complementary fades before incidence compensation.
-The radius slider sets a minimum, extended when necessary for overlap.
-The inset (16 cm default) moves the video sample strip and the lamps.
-Alignment assumes contact with the screen edge. Gaps and intersections
-can change the footprint because shared space provides no table coordinates.
-
-The device build was installed. Mac Metal tests at 82 × 46 cm found a
-center-column mask peak at 0.79 degrees, equal contributions at a seam
-and zero beyond the edge. Verify the projector V convention with 翻转,
-uniformity, left/right video mapping, and thermals on the headset.
-No production player changes.
-
-### Fixed white point strip B (Yoru Light)
-
-The original 16-emitter, 3 cm inset, 18 cm radius strip was barely
-visible on the simulator's virtual floor. The revised 底灯带 uses eight
-white PointLightComponent.SurroundingsLight emitters across the window
-width, 10 cm inset, 30 cm radius, exponent 2 and 1000 lm/m at 1×. Changing
-the count redistributes flux. 四边灯带 keeps an inset perimeter. Counts
-are requested lights, not proof that every lamp affects a receiver.
-
-### Virtual receiver test (Yoru Light, visionOS 27.3 simulator)
-
-虚拟地面 defaults off. When enabled it fits a smaller screen, floor and
-rear wall into the window. The matte gray SimpleMaterial receivers move
-with the screen. Height is relative to the lower edge, −10 to +15 cm.
-红灯 is an independent 1000 lm point 12 cm above the lower edge. It also
-works as a control with the virtual receivers disabled.
-
-After installing the Debug build, keep the simulator viewpoint fixed with
-the bottom edge visible. From Spikes/LightProbe run
-`sh capture-bench.sh <simulator-UDID> <output-directory>`. The --bench
-file reader is compiled only for simulator debug builds. Each height gets
-its own lights-off reference. The script relaunches the simulator probe.
-
-- Red and projected white spotlights both lit the virtual floor. The latter
-  produced two lobes. At 16 and 24 lights the visible strip was incomplete.
-  Eight gave better coverage in this simulation.
-- With the new defaults and floor flush, the central 860-pixel band of a
-  3840 × 2160 capture gained about 33 red-channel codes at the edge and
-  18, 9 and 3 at 60, 100 and 150 pixels forward. These are screenshot
-  differences. They do not measure luminance or physical room lighting.
-- At +6 cm slight scalloping appeared. At +9 cm individual spots were
-  obvious. At +10 and +12 cm the top surface lost the strip near the
-  intersection. The light positions remain fixed during the sweep.
-- Test hardware separately with 虚拟地面 off. Compare 原画, 红灯 and 底灯带.
-  Room brightness, light limits, hotspots and frame pacing remain unverified.
-
-### Video-driven point strips (Yoru Light)
-
-The probe now starts with 双色 and 跟随画面. Tap 跟随画面 to switch to
-固定白光 for the same strip. Both strips read the 8 × 5 linear RGB grid
-at up to 30 Hz. Each lamp bilinearly samples its own position in the video
-after a 55 ms exponential filter. Peak channel scales the lamp intensity,
-and normalized RGB is sRGB-encoded for UIColor. Near-black samples disable
-their lamps. Switching modes or charts discards pending samples.
-
-The four-edge count now means total lights, split into pairs by aspect
-ratio. Eight total restored both colors on the simulated floor, where
-eight per horizontal edge plus side lamps had lost most of the right side.
-The bottom-only count remains independent. The capture script includes
-split, fixed-white and black references. In the simulator the left side
-gained mostly red and the right mostly blue. The black floor sample matched
-lights off. Verify actual color, latency and brightness on hardware. This
-probe uses AVPlayer's SDR output and leaves the production player unchanged.
+- Lamps asked for are not lamps lit. With 16 and 24 on one edge the strip had gaps and with
+  eight it had none; eight on each long edge with more at the sides lost most of the right
+  side.
+- The strip looks even only close to a surface. 6 cm from it there was slight scalloping,
+  from 9 cm on single spots.
+- The simulator's room takes no light at all. To see any, the app needs a floor and a wall
+  of its own, which says nothing of real brightness.
 
 ### Yoru window trial with 40 point lights
 
-On visionOS 27 enable Screen Lighting in Viewing and leave Watch in the
-Space off. RoomLighting takes the colors, PointStrip holds the lamps. LightProbe has
-its own older copies of the strip and the kernels, with the sliders and the grid.
+On visionOS 27 turn on Screen Lighting under the bar's scene button, with the picture in
+the window. RoomLighting takes the colors, PointStrip holds the lamps.
 The window uses twelve lights each on top and bottom and eight on each side.
 Flux per meter stays constant as the spacing changes.
 The window uses the existing strength slider, zero lamp inset and a 30 cm
